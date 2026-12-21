@@ -23,6 +23,8 @@ signal eingriff(teil: String)
 signal temperatur_alarm(grad: float)
 ## POST meldet „CPU Fan Error!“ (Auftrag 1.6)
 signal luefter_fehler
+## Netzteil bricht unter Last ein, Gerät schlagartig aus (Auftrag 1.7)
+signal netzteil_abschaltung
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -66,6 +68,9 @@ var _cpu: Clickable
 var _cpu_form: CollisionShape3D
 var _wlp_mesh: MeshInstance3D
 var cpu_luefter: CpuLuefter
+var netzteil: Netzteil
+var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
+var _psu_last := 0.0
 var _fan_piep := false
 
 
@@ -318,10 +323,13 @@ func _g_stecker(ix: float) -> void:
 	atx.display_name = "ATX-24-Pin-Stecker"
 	atx.position = Vector3(ix + 0.014, 0.3, -0.07)
 	interior.add_child(atx)
-	Build.box(atx, Vector3(0.016, 0.052, 0.012), Vector3.ZERO, schwarz)
+	var atx_mesh := Build.box(atx, Vector3(0.016, 0.052, 0.012), Vector3.ZERO, schwarz)
 	Build.collider(atx, Vector3(0.03, 0.06, 0.03))
-	atx.prompt_cb = func(_p): return "ATX-24-Pin-Stecker – sitzt fest"
-	atx.inspect_text = "ATX-24-Pin-Stecker: Hauptstromversorgung des Mainboards (3,3 V, 5 V, 12 V).\nRastnase eingerastet, sitzt fest."
+	# Netzteil mit Tester (Auftrag 1.7) übernimmt Prompt und Handgriffe am ATX-Stecker
+	netzteil = Netzteil.new()
+	interior.add_child(netzteil)
+	netzteil.baue(self, ix)
+	netzteil.atx_stecker(atx, atx_mesh)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -495,6 +503,7 @@ func belastung_umschalten() -> void:
 	if last:
 		max_temp_last = cpu_temp
 		last_zeit = 0.0
+		_psu_last = 0.0
 		_alarm = 0
 	if Game.fall:
 		Game.fall.log_event("Belastungstest %s (CPU %d °C)" % ["gestartet" if last else "beendet", roundi(cpu_temp)])
@@ -537,10 +546,33 @@ func _temperatur(delta: float) -> void:
 		thermisch_aus = false
 
 
+## Schwaches Netzteil: Unter Dauerlast bricht +12 V ein, das Gerät geht ohne Vorwarnung aus.
+func _netzteil_pruefen(delta: float) -> void:
+	netzteil.aktualisieren()
+	if not netzteil.defekt or not last or state != S.RUNNING:
+		return
+	_psu_last += delta
+	if _psu_last < Netzteil.LAST_BIS_AUS:
+		return
+	last = false
+	Game.msg("Schlagartig aus – kein Signalton, keine Meldung. Die CPU hatte erst %d °C." % roundi(cpu_temp))
+	netzteil_aus = true
+	netzteil_abschaltung.emit()
+	_off(false)
+	netzteil_aus = false
+
+
+## +12 V laut Mainboard-Sensor (ungenau, zeigt aber die Tendenz).
+func _zwoelf_volt() -> float:
+	if netzteil.defekt:
+		return 11.25 if last else 11.62
+	return 12.0 if last else 12.05
+
+
 ## Anzeige für den Hardware-Monitor im OS.
 func temp_text() -> String:
 	var u := cpu_luefter.drehzahl_cpu_fan(cpu_temp)
-	return "CPU %d °C · CPU_FAN %d U/min · Last %s" % [roundi(cpu_temp), u, ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
+	return "CPU %d °C · CPU_FAN %d U/min · +12 V %.2f V · Last %s" % [roundi(cpu_temp), u, _zwoelf_volt(), ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
 
 
 ## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
@@ -686,6 +718,11 @@ func _ram_aus(meldung: String) -> void:
 
 
 func press_power() -> void:
+	if state == S.OFF and has_power() and not netzteil.versorgt_board():
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Der ATX-24-Pin steckt nicht am Mainboard.")
+		return
 	if _ram_piep:
 		_press_anim()
 		Game.add_time(2)
@@ -730,6 +767,7 @@ func _process(real_delta: float) -> void:
 		luefter_fehler.emit()
 	super(real_delta)
 	_temperatur(real_delta * Game.speed)
+	_netzteil_pruefen(real_delta * Game.speed)
 	var on := state != S.OFF
 	# Lüfter drehen mit der Temperatur hoch (zusätzlich zur Grunddrehzahl aus OfficePC)
 	cpu_luefter.drehen(real_delta, on, cpu_temp)
