@@ -29,6 +29,7 @@ game/                  Godot-Projekt (project.godot)
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood"/"pflaster"/"backstein"/"sandstein", kachelgröße)`) |
 | `ladenfront.gd`, `aussenbereich.gd` | Schaufensterfront (z = −5, Glastür, Kollision) und Einrichtung des Kundenbereichs; Außenkulisse ohne Kollision (Fußgängerzone, Backsteinhäuser, Linden, Kirche am Kirchplatz) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
+| `steckerform.gd` | Normformen von Steckern und Buchsen (Stirnumriss in mm, Kontakte, Rastnasen, Schraubbolzen); `prisma()` extrudiert einen Umriss |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
@@ -82,7 +83,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 
 ## Wichtige Bausteine
 
-- **Neuer Anschlusstyp:** Steckermodell in `Plug._spec()` (Kragen, Gehäuse, Aufschrift) ergänzen, Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
+- **Neuer Anschlusstyp:** Umriss, Buchse und Stecker in `Steckerform` (`umriss()`, `buchse()`, `stecker()`) ergänzen, Aufschrift in `Plug._spec()`; Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
 - **Neues Gerät:** eigene Klasse mit Ports (`device = self`), `has_power()`/Zustandsmaschine nach dem Muster von `OfficePC`. Gerätezeiten mit `delta * Game.speed` rechnen (Zeitraffer).
 - **Netzwerk:** Ports tragen Meta `net` (`nic`, `jack`, `panel`, `switch`, `fw`) und ggf. `idx`/`panel`. `Netzwerk.trace()` folgt Patchkabeln und den fest verlegten Strecken Dose ↔ Patchpanel. Neue Netzwerkgeräte bekommen eine passende `net`-Rolle.
 - **Ablagen in bewegten Objekten:** `Plug.set_rest_local(node, xform)` bzw. `set_rest(xform, node)` – der Stecker wandert mit (Schublade, getragener PC).
