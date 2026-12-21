@@ -19,14 +19,6 @@ var lohn := 0
 func _init() -> void:
 	auftrag = Game.tagesauftrag
 	fehler = auftrag.get("fehler", [])
-	kunde = auftrag.get("kunde", "Laufkunde")
-	kunde_bez = "Kundin" if kunde.begins_with("Frau") else "Kunde"
-	var teile: PackedStringArray = kunde.split(" ")
-	kuerzel = (teile[0].substr(0, 1) + teile[teile.size() - 1].substr(0, 1)).to_upper()
-	rolle = "%s · %s" % [auftrag.get("art", "Privatkunde"), auftrag.get("geraet", "Office-PC")]
-	titel = "Tagesauftrag %d: %s" % [auftrag.get("nr", 1), auftrag.get("titel", "")]
-	richtzeit = float(auftrag.get("richtzeit", 15)) * 60.0
-	ticket_nr = "#%s-T%d" % [str(auftrag.get("datum", "")).replace("-", ""), auftrag.get("nr", 1)]
 	last_line = "Hallo! Mein Rechner geht nicht mehr an. Können Sie da schnell mal draufschauen?"
 	var saetze := []
 	for f in fehler:
@@ -38,13 +30,32 @@ func hat(id: String) -> bool:
 	return fehler.has(id)
 
 
-## Baut nur die Fehler dieses Kunden ein; main.gd hat das Gerät mit allen 1.1-Fehlern aufgebaut.
-func fehler_einbauen() -> void:
-	var pc: OfficePC = Game.pc
-	if not hat("hw-kaltgeraet-lose") and pc.c14.plug:
-		pc.c14.plug.seated = true
-	if not hat("hw-netzteilschalter-aus"):
-		pc.set_psu(true)
+func titel() -> String:
+	return "Tagesauftrag %d: %s" % [auftrag.get("nr", 1), auftrag.get("titel", "")]
+
+
+func richtzeit() -> float:
+	return float(auftrag.get("richtzeit", 15)) * 60.0
+
+
+func ticket_nr() -> String:
+	return "#%s-T%d" % [str(auftrag.get("datum", "")).replace("-", ""), auftrag.get("nr", 1)]
+
+
+func kunde() -> Dictionary:
+	var name_: String = auftrag.get("kunde", "Laufkunde")
+	var teile := name_.split(" ")
+	var bez := "Kundin" if name_.begins_with("Frau") else "Kunde"
+	var rolle := "%s · %s" % [auftrag.get("art", "Privatkunde"), auftrag.get("geraet", "Office-PC")]
+	return {"name": name_, "kuerzel": (teile[0].substr(0, 1) + teile[teile.size() - 1].substr(0, 1)).to_upper(),
+		"rolle": rolle, "schild": "%s (%s)" % [name_, bez],
+		"info": "%s, %s. Hat den PC mitgebracht." % [name_, rolle], "farbe": Color(0.35, 0.3, 0.45)}
+
+
+## Baut nur die Fehler dieses Kunden ein.
+func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
+	c13.insert_into(pc.c14, not hat("hw-kaltgeraet-lose"), true)
+	pc.set_psu(not hat("hw-netzteilschalter-aus"))
 
 
 func _doc_truth(id: String, good: int, recabled_good: bool) -> bool:

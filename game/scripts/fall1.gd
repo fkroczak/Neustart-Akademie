@@ -2,6 +2,8 @@ class_name Fall1
 extends Node
 ## Fall 1 (Tutorial): „Der PC geht nicht an“ – Kaltgerätekabel steckt nur halb im Netzteil.
 ## Verwaltet Spielzeit, Kundengespräch, Ticket, Startzyklen und Bewertung.
+## Vorlage für weitere Fälle: Abgeleitete Fälle (z. B. Fall12) überschreiben die Falldaten-Funktionen
+## (fragen(), ticket_zeilen(), kunde() …), fehler_einbauen(), evaluate() und _idealer_weg().
 
 const AUFTRAG_ID := "1.1"        ## Eintrag in Auftraege.KATALOG
 const TITEL := "Auftrag 1.1: „Der PC geht nicht an“"
@@ -46,14 +48,6 @@ const DOC_LINES := [
 	{"id": "kunde", "text": "Kunde über Fehlerursache informiert"},
 ]
 
-## Fallangaben als Variablen, damit Varianten (FallTages) sie überschreiben können
-var titel: String = TITEL
-var richtzeit: float = RICHTZEIT
-var kunde := "Herr Albers"
-var kuerzel := "HA"
-var kunde_bez := "Kunde"         ## „Kunde“ bzw. „Kundin“ am Namensschild
-var rolle := "Privatkunde · Office-PC"
-var ticket_nr := "#20261221-01"
 var ursache_antwort := "Ach, so einfach! Beim Umräumen hab ich das Kabel wohl halb rausgezogen und den kleinen Schalter hinten umgelegt. Danke für den Hinweis!"
 
 var game_time := 0.0
@@ -79,6 +73,55 @@ var _pc_tip_shown := false
 var last_line := "Guten Tag! Mein PC geht einfach nicht mehr an. Gestern lief er noch. Können Sie mal draufschauen?"
 
 
+# ---------------------------------------------------------------- Falldaten (in abgeleiteten Fällen überschreiben)
+
+func auftrag_id() -> String:
+	return AUFTRAG_ID
+
+
+func titel() -> String:
+	return TITEL
+
+
+func richtzeit() -> float:
+	return RICHTZEIT
+
+
+func fragen() -> Array:
+	return QUESTIONS
+
+
+func ticket_zeilen() -> Array:
+	return DOC_LINES
+
+
+func ticket_nr() -> String:
+	return "#20261221-01"
+
+
+## Kunde: Name, Kürzel fürs Porträt, Rolle/Gerät, Nahansicht, Kleidungsfarbe
+func kunde() -> Dictionary:
+	return {"name": "Herr Albers", "kuerzel": "HA", "rolle": "Privatkunde · Office-PC",
+		"info": "Herr Albers, Privatkunde. Hat seinen Office-PC mitgebracht.", "farbe": Color(0.25, 0.35, 0.55)}
+
+
+## Ab wann der Kunde über die Ursache informiert werden kann
+func _ursache_bekannt() -> bool:
+	return ever_powered
+
+
+## Kundengerät dieses Falls (wird von main.gd am Tresen abgestellt)
+func neuer_pc() -> OfficePC:
+	return OfficePC.new()
+
+
+## Fehler am Gerät einbauen. c13 = Kaltgerätestecker des Kundenkabels.
+func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
+	# Kundenkabel steckt nur halb im Netzteil, Netzteilschalter beim Umräumen auf O gestellt
+	c13.insert_into(pc.c14, false, true)
+	pc.set_psu(false)
+
+
 func _process(delta: float) -> void:
 	var pc = Game.pc
 	for m in Game.monitors:
@@ -98,7 +141,7 @@ func _process(delta: float) -> void:
 			if m.shows_desktop():
 				cur["with_image"] = true
 	if Game.hud:
-		Game.hud.set_clock(_clock_text(), game_time > richtzeit)
+		Game.hud.set_clock(_clock_text(), game_time > richtzeit())
 		Game.hud.set_objective(_objective())
 
 
@@ -118,7 +161,7 @@ static func mmss(s: float) -> String:
 
 func _clock_text() -> String:
 	var now := int(START_CLOCK + game_time)
-	var t := "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(richtzeit)]
+	var t := "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(richtzeit())]
 	if Game.speed > 1.0:
 		t += "      >> ZEITRAFFER x%d  [Z] beendet" % int(Game.speed)
 	return t
@@ -126,7 +169,7 @@ func _clock_text() -> String:
 
 func _objective() -> String:
 	if not ticket_created:
-		return "%s wartet am Tresen. Sprich %s an." % [kunde, "sie" if kunde_bez == "Kundin" else "ihn"]
+		return "%s wartet am Tresen. Sprich %s an." % [kunde()["name"], "sie" if str(kunde()["name"]).begins_with("Frau") else "ihn"]
 	if carrying:
 		if ever_powered:
 			return "Stelle den PC an einer Werkbank oder auf dem Tresen ab [E]."
@@ -156,7 +199,7 @@ func tipp() -> String:
 func _tipp_text() -> String:
 	var pc: OfficePC = Game.pc
 	if not ticket_created:
-		return "Sprich %s am Tresen an [E]. Frag nach, was genau passiert, und nimm dann das Gerät an." % kunde
+		return "Sprich %s am Tresen an [E]. Frag nach, was genau passiert, und nimm dann das Gerät an." % kunde()["name"]
 	if carrying:
 		return "Stell den PC an einer Werkbank ab. Schau vorher, welche Bildausgänge er hat: Der Monitor muss dazu passen."
 	if not pc_on_bench and not ever_powered:
@@ -180,7 +223,7 @@ func _tipp_text() -> String:
 	if not doc.get("test1", false):
 		return "Dokumentiere im Ticket [N] nur, was du wirklich festgestellt und getan hast. Falsche Haken kosten Silber und Gold."
 	if not informed:
-		return "Erkläre %s die Ursache, bevor du das Gerät übergibst." % kunde
+		return "Erkläre %s die Ursache, bevor du das Gerät übergibst." % kunde()["name"]
 	return "Alles erledigt? Bring den PC zum Tresen und übergib ihn."
 
 
@@ -191,23 +234,24 @@ func talk_customer() -> void:
 		return
 	var opts: Array = []
 	if not ticket_created:
-		for q in QUESTIONS:
+		for q in fragen():
 			if not asked.has(q["id"]):
 				opts.append([q["frage"], ask_question.bind(q["id"])])
 		opts.append(["> Gerät annehmen und Ticket anlegen", accept_device])
 	else:
-		if ever_powered and not informed:
+		if _ursache_bekannt() and not informed:
 			opts.append(["Kunden über die Fehlerursache informieren", inform])
 		var lbl := "> Gerät übergeben und abrechnen"
 		if Game.pc.state != OfficePC.S.OFF:
 			lbl += "   (Achtung: Der PC läuft noch!)"
 		opts.append([lbl, handover_dialog])
 	opts.append(["Gespräch beenden", Game.hud.close_dialog])
-	Game.hud.show_dialog(kunde, last_line, opts, kuerzel, rolle)
+	var k := kunde()
+	Game.hud.show_dialog(k["name"], last_line, opts, k["kuerzel"], k["rolle"])
 
 
 func ask_question(id: String) -> void:
-	for q in QUESTIONS:
+	for q in fragen():
 		if q["id"] == id:
 			asked[id] = true
 			if q.get("falle", false):
@@ -224,7 +268,7 @@ func accept_device() -> void:
 	last_line = "Alles klar, ich warte hier vorne. Danke!"
 	log_event("Gerät angenommen, Ticket angelegt")
 	Game.hud.close_dialog()
-	Game.msg("Ticket %s angelegt. [N] öffnet das Ticket." % ticket_nr)
+	Game.msg("Ticket %s angelegt. [N] öffnet das Ticket." % ticket_nr())
 
 
 func inform() -> void:
@@ -237,7 +281,7 @@ func inform() -> void:
 
 func handover_dialog() -> void:
 	Game.hud.show_dialog("Übergabe", "Gerät jetzt übergeben und abrechnen? Danach wird der Fall bewertet.",
-		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]], kuerzel, "Abrechnung")
+		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]], kunde()["kuerzel"], "Abrechnung")
 
 
 func handover() -> Dictionary:
@@ -252,14 +296,9 @@ func handover() -> Dictionary:
 	return result
 
 
-## Fehler am Gerät anpassen, nachdem main.gd es aufgebaut hat (1.1: beide Fehler bleiben).
-func fehler_einbauen() -> void:
-	pass
-
-
 ## Speichert das Ergebnis (Pflichtauftrag: Auftragsbuch). FallTages überschreibt das.
 func _ergebnis_speichern(r: Dictionary) -> void:
-	Auftraege.eintragen(AUFTRAG_ID, r["medal"])
+	Auftraege.eintragen(auftrag_id(), r["medal"])
 
 
 func restart() -> void:
@@ -457,7 +496,8 @@ func open_ticket() -> void:
 	if not ticket_created:
 		Game.msg("Noch kein Ticket – erst den Kunden ansprechen und das Gerät annehmen.")
 		return
-	Game.hud.show_ticket("Ticket %s · %s · Office-PC" % [ticket_nr, kunde], DOC_LINES, doc, save_doc)
+	var k := kunde()
+	Game.hud.show_ticket("Ticket %s · %s · %s" % [ticket_nr(), k["name"], str(k["rolle"]).split(" · ")[-1]], ticket_zeilen(), doc, save_doc)
 
 
 func save_doc(d: Dictionary) -> void:
@@ -539,12 +579,12 @@ func evaluate() -> Dictionary:
 			if good >= 2 and c["recabled"]:
 				recabled_good = true
 	var false_claims: Array = []
-	for l in DOC_LINES:
+	for l in ticket_zeilen():
 		if doc.get(l["id"], false) and not _doc_truth(l["id"], good, recabled_good):
 			false_claims.append(l["text"])
 	var doc_core: bool = _doc_core()
 	var doc_ok: bool = false_claims.is_empty() and doc_core
-	var in_time := game_time <= richtzeit
+	var in_time := game_time <= richtzeit()
 	var bronze := ever_powered
 	var silver: bool = bronze and good >= 1 and doc_ok and doc.get("test1", false)
 	var gold: bool = silver and recabled_good and doc.get("test2", false) and informed and in_time
@@ -558,10 +598,10 @@ func evaluate() -> Dictionary:
 		[recabled_good, "Sonderleistung: komplett abgesteckt, neu verkabelt, 2. Kaltstart mit Bild i. O."],
 		[doc.get("test2", false), "Ticket: Wiederholungstest dokumentiert"],
 		[informed, "Kunde über die Ursache informiert"],
-		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit)]],
+		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit())]],
 	]
 	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
-	for q in QUESTIONS:
+	for q in fragen():
 		if asked.has(q["id"]) and not q.get("falle", false):
 			points += 2
 	for m in malus:
@@ -579,7 +619,7 @@ func _extra_bbcode(_r: Dictionary) -> String:
 func _result_bbcode(r: Dictionary) -> String:
 	var colors := {"gold": "#ffd34d", "silber": "#d8dde3", "bronze": "#d08a4e", "keine": "#ff6b6b"}
 	var names := {"gold": "GOLD", "silber": "SILBER", "bronze": "BRONZE", "keine": "NICHT BEHOBEN – Reklamation"}
-	var s := "[center][b][font_size=20]%s[/font_size][/b]\n[font_size=28][color=%s]%s[/color][/font_size][/center]\n\n" % [titel, colors[r["medal"]], names[r["medal"]]]
+	var s := "[center][b][font_size=20]%s[/font_size][/b]\n[font_size=28][color=%s]%s[/color][/font_size][/center]\n\n" % [titel(), colors[r["medal"]], names[r["medal"]]]
 	s += "[b]Kriterien[/b]\n"
 	for c in r["criteria"]:
 		s += "[color=%s]%s[/color]  %s\n" % ["#7be07b" if c[0] else "#ff7b7b", "[+]" if c[0] else "[  ]", c[1]]
@@ -600,8 +640,7 @@ func _result_bbcode(r: Dictionary) -> String:
 
 
 func _idealer_weg() -> String:
-	var s := ""
-	s += "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
+	var s := "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
 	s += "An einer Werkbank mit passendem Monitor arbeiten, Monitor ans Netz (Kabelkanal), Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
 	s += "Starten, OS-Start abwarten, ordnungsgemäß herunterfahren. Alles abstecken, neu verkabeln, zweiter Kaltstart. "
 	s += "Gehäuse bleibt zu. Ticket wahrheitsgemäß dokumentieren, Kunden auf die Ursache hinweisen, übergeben."

@@ -1,6 +1,7 @@
 extends Node
-## Automatischer Durchlauf von Auftrag 1.1 ohne Spielereingaben.
+## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
+## Auftrag 1.2: zusätzlich --auftrag=1.2 (Modi gold, silber, bronze, keine, shot).
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -25,7 +26,10 @@ func _ready() -> void:
 		_menu_test.call_deferred()
 		return
 	Auftraege.zuruecksetzen()
-	_run.call_deferred()
+	if Game.auftrag == "1.2":
+		_run12.call_deferred()
+	else:
+		_run.call_deferred()
 
 
 func wait(sec: float) -> void:
@@ -425,7 +429,8 @@ func _menu_test() -> void:
 			check(not Auftraege.freigeschaltet("1.3"), "1.3 bleibt gesperrt")
 			m._fill()
 			await get_tree().process_frame
-			check(m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Bald", "1.2 frei, aber noch nicht spielbar")
+			check(not m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Starten", "1.2 frei und startbar")
+			check(m.start_buttons["1.3"].disabled and m.start_buttons["1.3"].text == "Gesperrt", "1.3 gesperrt")
 			check(m.start_buttons["1.1"].text == "Nochmal", "1.1 zeigt „Nochmal“")
 			var heute := Tagesauftraege.fuer_tag("2026-12-21")
 			check(heute.size() == 3, "Drei Tagesaufträge nach 1.1")
@@ -478,8 +483,8 @@ func _tages_test() -> void:
 	var wb: Workbench = Game.benches[1]
 	var kab: Dictionary = wb.cables
 	var buch_vorher := Auftraege.medaille("1.1")
-	check(f is FallTages and f.kunde == "Frau Okafor" and f.kuerzel == "FO", "Tagesauftrag: Laufkundin Frau Okafor")
-	check(is_equal_approx(f.richtzeit, 600.0), "Richtzeit aus dem Tagesauftrag (10 min)")
+	check(f is FallTages and f.kunde()["name"] == "Frau Okafor" and f.kunde()["kuerzel"] == "FO", "Tagesauftrag: Laufkundin Frau Okafor")
+	check(is_equal_approx(f.richtzeit(), 600.0), "Richtzeit aus dem Tagesauftrag (10 min)")
 	check(pc.c14.plug.seated and not pc.psu_on, "Nur der Fehler der Kundin ist eingebaut (Kabel fest, Schalter auf O)")
 	var kunde_obj: Clickable = null
 	for c in get_parent().get_children():
@@ -647,6 +652,150 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
+
+
+# ---------------------------------------------------------------- Auftrag 1.2
+
+func _run12() -> void:
+	await wait(0.3)
+	var f: Fall12 = Game.fall
+	var pc: OfficePC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall12 and pc is GamingPC, "Auftrag 1.2: Fall12 mit Gaming-PC")
+	check(f.kunde()["name"] == "Frau Demir", "Kundin Frau Demir am Tresen")
+	check(pc.c14.plug != null and pc.c14.plug.seated and pc.psu_on, "Netzkabel steckt fest, Netzteilschalter auf I")
+	if mode == "shot":
+		await _shot12_tresen()
+	for q in Fall12.FRAGEN_12:
+		if mode == "gold" or q["id"] in ["was", "wo"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.ticket_created, "Ticket angelegt")
+	f.carry_pc()
+	check(f.carrying, "Gaming-PC wird getragen")
+	f.place_pc(wb)
+	await wait(1.0)
+	check(f.pc_on_bench and pc.global_position.distance_to(wb.pc_spot()) < 0.02, "Gaming-PC auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(pc.has_power(), "Gaming-PC hat Strom")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a), "Tastatur an USB")
+	# Grafikkarten-Ausgänge stehen hochkant in einer waagerechten Reihe
+	var gdp: Port = pc.port("gpu_dp1")
+	var ghd: Port = pc.port("gpu_hdmi")
+	check(is_equal_approx(gdp.rotation.z, PI / 2) and absf(gdp.global_position.y - ghd.global_position.y) < 0.001, "GPU-Ausgänge waagerecht nebeneinander, Buchsen hochkant")
+	check(gdp.global_position.y < pc.port("hdmi").global_position.y - 0.1, "GPU-Ausgänge liegen unter der I/O-Blende")
+	check(not pc.port("hdmi").try_insert(kab["dp"].plug_a), "DP passt nicht in HDMI")
+	# Fehlerbild wie bei der Kundin: HDMI am Mainboard
+	check(pc.port("hdmi").try_insert(kab["hdmi"].plug_a) and m2.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b), "HDMI vom Mainboard zum Monitor (wie bei der Kundin)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Gaming-PC startet bis zum Desktop")
+	await wait(0.3)
+	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Mainboard-HDMI: „Kein Signal“ (%s)" % m2.status_text())
+	check(f.nachgestellt and not f.bild_ok, "Fehlerbild nachgestellt, noch nicht behoben")
+	# USB-C mit DP-Alt-Mode hängt ebenfalls an der iGPU
+	var wb3: Workbench = Game.benches[2]
+	var m3: Monitor = wb3.monitor
+	check(wb3.duct.sockets[3].try_insert(wb3.cables["mpower"].plug_a), "Monitor 3 ans Netz")
+	check(pc.port("usbc").try_insert(kab["usbc"].plug_a) and m3.port_by_type("usbc").try_insert(kab["usbc"].plug_b), "USB-C (DP-Alt-Mode) zu Monitor 3")
+	await wait(0.3)
+	check(not m3.shows_desktop(), "USB-C am Mainboard: ebenfalls kein Bild (iGPU aus)")
+	if mode == "shot":
+		await _shot12_rueckseite(m2)
+	if mode == "keine":
+		f.save_doc({"fa": true, "monitor": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Bild: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1, "„Monitor defekt“ als falsche Angabe erkannt")
+		_check_fortschritt12("keine")
+		_finish()
+		return
+	# Richtig: DisplayPort der Grafikkarte, Monitor wählt den Eingang mit Signal
+	check(gdp.try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "DP von der Grafikkarte zum Monitor 2")
+	await wait(0.3)
+	check(m2.shows_desktop(), "Grafikkarte: Monitor zeigt Desktop (Eingangs-Automatik)")
+	check("demir" in m2.status_text(), "Desktop der Kundin (angemeldet: demir)")
+	check(f.bild_ok and f._ursache_bekannt(), "Fehler behoben")
+	if mode == "shot":
+		await _shot12_bild(m2, wb)
+	if mode == "bronze":
+		pc.force_off()
+		await wait(0.2)
+		f.save_doc({"fa": true, "ursache": true, "inst": true, "kabel": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		check(rb["false_claims"].size() == 1, "„Kabel defekt“ als falsche Angabe erkannt")
+		_check_fortschritt12("bronze")
+		_finish()
+		return
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "nachgestellt": mode != "silber", "ursache": true, "inst": true, "test1": true, "kunde": mode != "silber"})
+	if mode != "silber":
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "silber" if mode == "silber" else "gold"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt12(r["medal"])
+	if mode == "shot":
+		await _shot("1_2_08_ergebnis")
+	_finish()
+
+
+func _check_fortschritt12(medal: String) -> void:
+	check(Auftraege.medaille("1.2") == medal, "Fortschritt gespeichert: 1.2 = %s (%s)" % [medal, Auftraege.medaille("1.2")])
+	check(Auftraege.freigeschaltet("1.3") == (medal != "keine"), "Auftrag 1.3 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot12_tresen() -> void:
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	aim(Vector3(0.1, 0, -1.9), Vector3(0.2, 1.2, -3.3))
+	await _shot("1_2_01_tresen")
+	Game.fall.talk_customer()
+	await _shot("1_2_02_dialog")
+	Game.hud.close_dialog()
+
+
+func _shot12_rueckseite(m2: Monitor) -> void:
+	var pc: OfficePC = Game.pc
+	Engine.time_scale = 1.0
+	pc.rotate_180()
+	await wait(0.8)
+	var io: Port = pc.port("usb10_1")
+	var back := io.global_transform.basis.z
+	var ziel := pc.port("gpu_dp3").global_position.lerp(io.global_position, 0.5)
+	aim(Vector3(ziel.x + back.x * 0.7, 0, ziel.z + back.z * 0.7), ziel)
+	await _shot("1_2_03_rueckseite")
+	Game.player.inspecting = true
+	var gp: Port = pc.port("gpu_hdmi")
+	aim(Vector3(gp.global_position.x + back.x * 0.55, 0, gp.global_position.z + back.z * 0.55), gp.global_position)
+	await _shot("1_2_04_nah_gpu")
+	Game.player.inspecting = false
+	pc.rotate_180()
+	await wait(0.8)
+	var sc: Vector3 = m2.bildschirm_pose()[0]
+	aim(Vector3(sc.x + 0.35, 0, sc.z - 1.1), sc)
+	await _shot("1_2_05_kein_signal")
+	# Glasseite: Blick von schräg vorn links auf die Grafikkarte
+	var gx := pc.global_transform * Vector3(0.6, 0, -0.1)
+	aim(Vector3(gx.x, 0, gx.z), pc.global_transform * Vector3(0, 0.22, 0.05))
+	await _shot("1_2_06_glasseite")
+	Engine.time_scale = 4.0
+
+
+func _shot12_bild(m2: Monitor, wb: Workbench) -> void:
+	Engine.time_scale = 1.0
+	var sc: Vector3 = m2.bildschirm_pose()[0]
+	aim(Vector3(sc.x + 0.25, 0, sc.z - 1.2), sc + Vector3(0, -0.15, 0))
+	await _shot("1_2_07_bild")
+	Engine.time_scale = 4.0
 
 
 func _finish() -> void:

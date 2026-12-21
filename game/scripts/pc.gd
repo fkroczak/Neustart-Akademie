@@ -27,6 +27,9 @@ var side_open := false
 var rotating := false
 ## true, solange der Spieler den PC trägt (Ports werden dann nicht angezielt).
 var carried := false
+## Firmware-Logo beim POST und Benutzername im OS (je Kundengerät)
+var post_logo := "KRONWERK"
+var os_benutzer := "albers"
 var c14: Port
 var ports: Dictionary = {}
 var fans: Array = []
@@ -222,6 +225,11 @@ func has_power() -> bool:
 		return false
 	var src = o.port.device
 	return src != null and src.has_method("is_on") and src.is_on()
+
+
+## Liefert dieser Ausgang gerade ein Bild? Beim Office-PC jeder Bildausgang (iGPU).
+func liefert_bild(p: Port) -> bool:
+	return p.video and p.device == self
 
 
 func has_input_device() -> bool:
