@@ -13,8 +13,13 @@ var inspect_label: Label
 var help_panel: PanelContainer
 var dialog_panel: PanelContainer
 var dialog_title: Label
+var dialog_role: Label
 var dialog_text: Label
 var dialog_buttons: VBoxContainer
+var dialog_portrait: PanelContainer
+var dialog_initials: Label
+var result_badge: PanelContainer
+var result_badge_label: Label
 var ticket_panel: PanelContainer
 var ticket_box: VBoxContainer
 var result_panel: PanelContainer
@@ -27,12 +32,18 @@ Du bist Level-1-Support im Systemhaus. Ein Kunde wartet am Tresen.
 
 STEUERUNG
 WASD – bewegen          Maus – umsehen
-E / Linksklick – benutzen, aufnehmen, einstecken
-R / Rechtsklick – Stecker andrücken, Gerät drehen
+E / Linksklick – benutzen, aufnehmen, einstecken, Schubladen öffnen
+R / Rechtsklick – Stecker andrücken, PC drehen, Monitor am Arm schwenken
 Q – gehaltenen Stecker ablegen
 F – Nahansicht (Inspektion) an/aus
 T – Zeitraffer an/aus (Warten auf Start/Updates; Arbeitszeit läuft mit)
 N – Ticket öffnen       H – Hilfe       Esc – Maus freigeben
+1–9 – Antwort im Dialog wählen
+
+WERKSTATT
+Drei Werkbänke mit unterschiedlichen Monitoren. Strom und Netzwerk kommen aus dem
+Kabelkanal; Monitore brauchen ihr eigenes Netzkabel. Netzwerkdosen müssen im
+Serverschrank auf den Switch gepatcht sein. Ersatzkabel liegen in den Schubladen.
 
 Blau umrandet = anvisiert. Grün = passende freie Buchse für den Stecker in deiner Hand.
 
@@ -44,11 +55,18 @@ Gold:   + Sonderleistung und innerhalb der Richtzeit
 Klicke ins Fenster, um zu starten."""
 
 
+const C_BG := Color(0.06, 0.08, 0.11, 0.94)
+const C_ACCENT := Color(0.3, 0.6, 0.95)
+const C_TEXT := Color(0.92, 0.94, 0.97)
+const C_MUTED := Color(0.62, 0.68, 0.76)
+
+
 func _ready() -> void:
 	layer = 10
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = _theme()
 	add_child(root)
 
 	crosshair = _label("+", 26)
@@ -102,16 +120,58 @@ func _ready() -> void:
 	var hl := _label(HELP, 18, help_panel)
 	hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	dialog_panel = _center_panel(760)
+	# Dialog: unten mittig, Porträt links, Sprechblase, nummerierte Antworten
+	dialog_panel = _panel()
+	dialog_panel.anchor_left = 0.5
+	dialog_panel.anchor_right = 0.5
+	dialog_panel.anchor_top = 1
+	dialog_panel.anchor_bottom = 1
+	dialog_panel.offset_left = -480
+	dialog_panel.offset_right = 480
+	dialog_panel.offset_top = -40
+	dialog_panel.offset_bottom = -40
+	dialog_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	dialog_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var dh := HBoxContainer.new()
+	dh.add_theme_constant_override("separation", 18)
+	dialog_panel.add_child(dh)
+	dialog_portrait = PanelContainer.new()
+	dialog_portrait.custom_minimum_size = Vector2(96, 96)
+	dialog_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	dh.add_child(dialog_portrait)
+	dialog_initials = _label("", 34, dialog_portrait)
+	dialog_initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dialog_initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 10)
-	dialog_panel.add_child(dv)
-	dialog_title = _label("", 22, dv)
-	dialog_title.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
-	dialog_text = _label("", 19, dv)
+	dv.add_theme_constant_override("separation", 8)
+	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dh.add_child(dv)
+	var head := HBoxContainer.new()
+	dv.add_child(head)
+	dialog_title = _label("", 22, head)
+	dialog_title.add_theme_color_override("font_color", Color(0.65, 0.85, 1.0))
+	dialog_role = _label("", 15, head)
+	dialog_role.add_theme_color_override("font_color", C_MUTED)
+	dialog_role.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialog_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var bubble := PanelContainer.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.93, 0.95, 0.98)
+	bs.set_corner_radius_all(10)
+	bs.corner_radius_top_left = 2
+	bs.set_content_margin_all(14)
+	bubble.add_theme_stylebox_override("panel", bs)
+	dv.add_child(bubble)
+	dialog_text = Label.new()
+	dialog_text.add_theme_font_size_override("font_size", 19)
+	dialog_text.add_theme_color_override("font_color", Color(0.1, 0.12, 0.16))
 	dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bubble.add_child(dialog_text)
 	dialog_buttons = VBoxContainer.new()
+	dialog_buttons.add_theme_constant_override("separation", 4)
 	dv.add_child(dialog_buttons)
+	var hint := _label("Antwort wählen: Klick oder Zifferntaste · Esc schließt", 13, dv)
+	hint.add_theme_color_override("font_color", C_MUTED)
 	dialog_panel.visible = false
 
 	ticket_panel = _center_panel(900)
@@ -123,9 +183,18 @@ func _ready() -> void:
 	result_panel = _center_panel(980)
 	var rv := VBoxContainer.new()
 	result_panel.add_child(rv)
+	var rh := HBoxContainer.new()
+	rh.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.add_child(rh)
+	result_badge = PanelContainer.new()
+	result_badge.custom_minimum_size = Vector2(200, 54)
+	rh.add_child(result_badge)
+	result_badge_label = _label("", 26, result_badge)
+	result_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	result_text = RichTextLabel.new()
 	result_text.bbcode_enabled = true
-	result_text.custom_minimum_size = Vector2(940, 620)
+	result_text.custom_minimum_size = Vector2(940, 580)
 	result_text.add_theme_font_size_override("normal_font_size", 17)
 	result_text.add_theme_font_size_override("bold_font_size", 17)
 	rv.add_child(result_text)
@@ -139,6 +208,58 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- Bausteine
+
+func _sb(bg: Color, border := Color(0, 0, 0, 0), radius := 6, margin := 10.0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(margin)
+	if border.a > 0:
+		sb.border_color = border
+		sb.set_border_width_all(1)
+	return sb
+
+
+## Kästchen für Checkboxen (prozedural, 20 px): leer mit Rahmen bzw. blau gefüllt mit Haken.
+func _check_icon(on: bool) -> ImageTexture:
+	var img := Image.create(20, 20, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	img.fill_rect(Rect2i(1, 1, 18, 18), Color(0.75, 0.82, 0.9))
+	img.fill_rect(Rect2i(3, 3, 14, 14), C_ACCENT if on else Color(0.08, 0.1, 0.14))
+	if on:
+		for i in 4:
+			img.fill_rect(Rect2i(5 + i, 9 + i, 2, 2), Color.WHITE)
+		for i in 6:
+			img.fill_rect(Rect2i(8 + i, 11 - i, 2, 2), Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+## Einheitliches Aussehen für Buttons und Checkboxen.
+func _theme() -> Theme:
+	var t := Theme.new()
+	var n := _sb(Color(0.13, 0.17, 0.23), Color(0.22, 0.3, 0.4))
+	n.content_margin_left = 14
+	var h := _sb(Color(0.17, 0.32, 0.52), C_ACCENT)
+	h.content_margin_left = 14
+	var pr := _sb(Color(0.25, 0.45, 0.7), C_ACCENT)
+	pr.content_margin_left = 14
+	for k in ["normal", "focus"]:
+		t.set_stylebox(k, "Button", n)
+	t.set_stylebox("hover", "Button", h)
+	t.set_stylebox("pressed", "Button", pr)
+	t.set_color("font_color", "Button", C_TEXT)
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	var cb := _sb(Color(0.1, 0.13, 0.18), Color(0, 0, 0, 0), 4, 6)
+	var cbh := _sb(Color(0.14, 0.2, 0.28), Color(0, 0, 0, 0), 4, 6)
+	for k in ["normal", "pressed", "focus"]:
+		t.set_stylebox(k, "CheckBox", cb)
+	t.set_stylebox("hover", "CheckBox", cbh)
+	t.set_stylebox("hover_pressed", "CheckBox", cbh)
+	t.set_icon("unchecked", "CheckBox", _check_icon(false))
+	t.set_icon("checked", "CheckBox", _check_icon(true))
+	t.set_color("font_color", "CheckBox", C_TEXT)
+	t.set_color("font_pressed_color", "CheckBox", Color(0.75, 0.95, 0.8))
+	return t
 
 func _label(text: String, size: int, parent: Node = null) -> Label:
 	var l := Label.new()
@@ -162,12 +283,11 @@ func _button(text: String, parent: Node) -> Button:
 
 func _panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.1, 0.9)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(18)
-	sb.border_color = Color(0.3, 0.5, 0.7, 0.8)
-	sb.set_border_width_all(1)
+	var sb := _sb(C_BG, Color(0.3, 0.5, 0.75, 0.9), 10, 20)
+	sb.border_width_top = 4
+	sb.border_color = C_ACCENT
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 12
 	p.add_theme_stylebox_override("panel", sb)
 	root.add_child(p)
 	return p
@@ -202,6 +322,13 @@ func _update_mouse() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if dialog_panel.visible and e is InputEventKey and e.pressed and not e.echo:
+		var k: int = e.physical_keycode - KEY_1
+		var bs := dialog_buttons.get_children()
+		if k >= 0 and k < bs.size():
+			bs[k].pressed.emit()
+			get_viewport().set_input_as_handled()
+			return
 	if e.is_action_pressed("ui_cancel"):
 		if dialog_panel.visible:
 			close_dialog()
@@ -268,14 +395,20 @@ func msg(t: String) -> void:
 	tw.tween_callback(func(): if log_box.get_child_count() <= 1: _last_msg = "")
 
 
-func show_dialog(title: String, text: String, options: Array) -> void:
+## options: [[Text, Callable], ...]. portrait: Kürzel im Porträt (leer = Systemdialog), role: Zusatzzeile rechts.
+func show_dialog(title: String, text: String, options: Array, portrait := "", role := "") -> void:
 	dialog_title.text = title
+	dialog_role.text = role
 	dialog_text.text = text
+	var ps := _sb(Color(0.25, 0.4, 0.62) if portrait != "" else Color(0.15, 0.2, 0.28), Color(0.6, 0.8, 1.0, 0.8), 48, 0)
+	dialog_portrait.add_theme_stylebox_override("panel", ps)
+	dialog_initials.text = portrait if portrait != "" else "i"
 	for c in dialog_buttons.get_children():
 		dialog_buttons.remove_child(c)
 		c.queue_free()
-	for o in options:
-		var b := _button(o[0], dialog_buttons)
+	for i in options.size():
+		var o: Array = options[i]
+		var b := _button("%d   %s" % [i + 1, o[0]], dialog_buttons)
 		b.pressed.connect(o[1])
 	dialog_panel.visible = true
 	_update_mouse()
@@ -290,9 +423,21 @@ func show_ticket(title: String, lines: Array, doc: Dictionary, on_save: Callable
 	for c in ticket_box.get_children():
 		ticket_box.remove_child(c)
 		c.queue_free()
-	var t := _label(title, 22, ticket_box)
-	t.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
-	_label("Dokumentiere nur, was du wirklich festgestellt und getan hast. Falsche Angaben kosten die Silber-/Gold-Medaille.", 16, ticket_box).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var hdr := PanelContainer.new()
+	hdr.add_theme_stylebox_override("panel", _sb(Color(0.16, 0.3, 0.5), Color(0, 0, 0, 0), 6, 10))
+	ticket_box.add_child(hdr)
+	var hv := VBoxContainer.new()
+	hdr.add_child(hv)
+	var parts := title.split(" · ")
+	var t := _label("SERVICETICKET  " + parts[0], 22, hv)
+	t.add_theme_color_override("font_color", Color.WHITE)
+	if parts.size() > 1:
+		var sub := _label("Kunde: %s     Gerät: %s     Status: in Bearbeitung     Techniker: Level 1" % [parts[1], parts[2] if parts.size() > 2 else "-"], 15, hv)
+		sub.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	var sec := _label("TÄTIGKEITEN UND BEFUND – nur ankreuzen, was wirklich festgestellt bzw. getan wurde", 14, ticket_box)
+	sec.add_theme_color_override("font_color", C_MUTED)
+	var warn := _label("Falsche Angaben kosten die Silber- und Gold-Medaille.", 14, ticket_box)
+	warn.add_theme_color_override("font_color", Color(1.0, 0.75, 0.45))
 	for l in lines:
 		var cb := CheckBox.new()
 		cb.text = l["text"]
@@ -316,8 +461,15 @@ func _save_ticket(on_save: Callable) -> void:
 	_update_mouse()
 
 
-func show_result(bbcode: String, on_restart: Callable) -> void:
+func show_result(bbcode: String, on_restart: Callable, medal := "") -> void:
 	_on_restart = on_restart
+	var cols := {"gold": Color(0.95, 0.75, 0.2), "silber": Color(0.78, 0.8, 0.84), "bronze": Color(0.75, 0.48, 0.25), "keine": Color(0.75, 0.25, 0.25)}
+	result_badge.visible = medal != ""
+	if medal != "":
+		result_badge.add_theme_stylebox_override("panel", _sb(cols.get(medal, Color.GRAY), Color(1, 1, 1, 0.7), 27, 8))
+		result_badge_label.text = medal.to_upper() if medal != "keine" else "OHNE MEDAILLE"
+		result_badge_label.add_theme_color_override("font_color", Color(0.08, 0.08, 0.1))
+		result_badge_label.add_theme_constant_override("outline_size", 0)
 	dialog_panel.visible = false
 	ticket_panel.visible = false
 	result_text.text = bbcode
