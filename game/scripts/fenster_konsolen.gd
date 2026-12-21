@@ -1,0 +1,485 @@
+class_name FensterKonsolen
+extends RefCounted
+## Verwaltungskonsolen von Fenster OS, aufgebaut und benannt wie unter Windows 11:
+## Geräte-Manager (devmgmt.msc), Datenträgerverwaltung (diskmgmt.msc), Computerverwaltung
+## (compmgmt.msc), Netzwerkverbindungen (ncpa.cpl), Systeminformationen (msinfo32), Task-Manager,
+## Programme und Features (appwiz.cpl), Ereignisanzeige (eventvwr.msc), Dienste (services.msc),
+## Systemsteuerung, Systemeigenschaften (sysdm.cpl), Druckverwaltung, Freigegebene Ordner, Remotedesktop.
+## Hersteller- und Produktnamen sind fiktiv; Daten kommen, wo es sie gibt, aus der Simulation.
+
+const TEXT := Color(0.1, 0.1, 0.12)
+const AKZENT := Color(0.0, 0.37, 0.72)
+
+
+## Alle Konsolen beim Fenster OS anmelden.
+static func registrieren(os) -> void:
+	for id in ["powercfg", "devmgmt", "diskmgmt", "compmgmt", "ncpa", "msinfo32", "taskmgr", "appwiz", "eventvwr",
+			"services", "control", "sysdm", "printmanagement", "fsmgmt", "mstsc"]:
+		var kennung: String = id
+		os.app_fabriken[kennung] = func(o): return oeffnen(o, kennung)
+	os.app_fabriken["cmd"] = func(o): return FensterCmd.oeffnen(o)
+
+
+static func oeffnen(os, id: String) -> FensterOSFenster:
+	var e: Array = _eintrag(id)
+	var f := FensterOSFenster.new(e[1], e[2])
+	f.custom_minimum_size = Vector2(820, 470)
+	match id:
+		"compmgmt":
+			_computerverwaltung(os, f)
+		"control":
+			_systemsteuerung(os, f)
+		"sysdm":
+			f.custom_minimum_size = Vector2(460, 0)
+			_systemeigenschaften(os, f)
+		"mstsc":
+			f.custom_minimum_size = Vector2(460, 0)
+			_remotedesktop(os, f)
+		"ncpa":
+			f.custom_minimum_size = Vector2(560, 0)
+			_netzwerkverbindungen(os, f)
+		_:
+			f.inhalt.add_child(inhalt(os, id))
+	return f
+
+
+static func _eintrag(id: String) -> Array:
+	for b in FensterBefehle.KATALOG:
+		if FensterBefehle.KATALOG[b][0] == id:
+			return FensterBefehle.KATALOG[b]
+	return [id, id, "app", 0]
+
+
+## Inhalt einer Konsole (auch für die rechte Seite der Computerverwaltung).
+static func inhalt(os, id: String) -> Control:
+	match id:
+		"devmgmt":
+			return _geraete_manager(os)
+		"diskmgmt":
+			return _datentraeger(os)
+		"msinfo32":
+			return _tabelle(["Element", "Wert"], _systeminfo(os.pc), [260, 460])
+		"taskmgr":
+			return _task_manager(os)
+		"appwiz":
+			return _programme(os)
+		"eventvwr":
+			return _ereignisse(os)
+		"services":
+			return _dienste(os)
+		"powercfg":
+			return _energie(os)
+		"printmanagement":
+			return _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge in der Warteschlange", "Treibername"],
+				[["Werkstatt-Laser", "Bereit", "0", "Kronwerk LaserPro 400 PCL6"], ["Fenster Druck als PDF", "Bereit", "0", "Fenster Druck als PDF"]], [200, 170, 200, 220])
+		"fsmgmt":
+			return _tabelle(["Freigabename", "Ordnerpfad", "Typ", "Beschreibung"],
+				[["ADMIN$", "C:\\Fenster", "Fenster", "Remoteverwaltung"], ["C$", "C:\\", "Fenster", "Standardfreigabe"], ["IPC$", "", "Fenster", "Remote-IPC"]], [150, 170, 110, 300])
+	return Label.new()
+
+
+# ---------------------------------------------------------------- Bausteine
+
+## Tabelle im Stil der Verwaltungskonsolen (helle Liste mit Spaltenköpfen).
+## Platz für Tabellen in Pixeln; die Computerverwaltung setzt ihn für den rechten Bereich kleiner.
+static var tabellen_breite: float = 770.0
+
+
+static func _tabelle(spalten: Array, zeilen: Array, breiten: Array = []) -> Tree:
+	var summe := 0.0
+	for b in breiten:
+		summe += float(b)
+	var faktor := minf(1.0, tabellen_breite / summe) if summe > 0.0 else 1.0
+	var t := Tree.new()
+	t.columns = spalten.size()
+	t.column_titles_visible = true
+	t.hide_root = true
+	t.select_mode = Tree.SELECT_ROW
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.custom_minimum_size = Vector2(0, 160)
+	_hell(t)
+	for i in spalten.size():
+		t.set_column_title(i, spalten[i])
+		t.set_column_title_alignment(i, HORIZONTAL_ALIGNMENT_LEFT)
+		if i < breiten.size():
+			# Mindestbreiten zählen zur Fenstergröße: auf den verfügbaren Platz herunterskalieren
+			t.set_column_custom_minimum_width(i, int(breiten[i] * faktor))
+			t.set_column_expand(i, i == spalten.size() - 1)
+			t.set_column_clip_content(i, true)
+	var wurzel := t.create_item()
+	for z in zeilen:
+		var it := t.create_item(wurzel)
+		for i in mini(z.size(), spalten.size()):
+			it.set_text(i, str(z[i]))
+	return t
+
+
+static func _hell(t: Tree) -> void:
+	t.add_theme_stylebox_override("panel", FensterOSFenster.stil(Color.WHITE, 2, Color(0.85, 0.86, 0.88)))
+	t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	t.add_theme_stylebox_override("selected", FensterOSFenster.stil(Color(0.8, 0.88, 0.98), 2))
+	t.add_theme_stylebox_override("selected_focus", FensterOSFenster.stil(Color(0.8, 0.88, 0.98), 2))
+	t.add_theme_stylebox_override("title_button_normal", FensterOSFenster.stil(Color(0.96, 0.96, 0.97), 0, Color(0.88, 0.88, 0.9)))
+	t.add_theme_stylebox_override("title_button_hover", FensterOSFenster.stil(Color(0.92, 0.93, 0.95), 0, Color(0.88, 0.88, 0.9)))
+	t.add_theme_stylebox_override("title_button_pressed", FensterOSFenster.stil(Color(0.9, 0.91, 0.93), 0))
+	for k in ["font_color", "title_button_color", "font_selected_color", "font_hovered_color"]:
+		t.add_theme_color_override(k, TEXT)
+	t.add_theme_color_override("guide_color", Color(0.9, 0.9, 0.92))
+	t.add_theme_font_size_override("font_size", 13)
+	t.add_theme_font_size_override("title_button_font_size", 13)
+
+
+static func _knopfleiste(knoepfe: Array) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for k in knoepfe:
+		h.add_child(k)
+	return h
+
+
+## Beschriftung; mit breite > 0 bricht sie um (feste Breite, sonst rechnet der Container eine Riesenhöhe).
+static func _label(t: String, groesse: int = 13, farbe: Color = TEXT, breite: float = 0.0) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", groesse)
+	l.add_theme_color_override("font_color", farbe)
+	if breite > 0.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = breite
+	return l
+
+
+static func _gaming(pc) -> bool:
+	return pc != null and pc.has_method("belastung_umschalten")
+
+
+# ---------------------------------------------------------------- Hardware
+
+## Gerätedaten des PCs (fiktive Hersteller).
+static func hardware(pc) -> Dictionary:
+	if _gaming(pc):
+		return {"modell": "Aerion X5 (Eigenbau)", "hersteller": "Eigenbau", "board": "Valtor B650 Pro", "cpu": "Arkon X8 7800, 8 Kerne, 4,2 GHz",
+			"gpu": "Nordlicht GX 7700", "ram": "32,0 GB", "ssd": "Kronwerk NVMe SSD 1 TB", "gb": 931.51, "bios": "Valtor UEFI 1.42, 12.03.2025"}
+	return {"modell": "Kronwerk M3", "hersteller": "Kronwerk", "board": "Kronwerk M3-Board", "cpu": "Arkon X4 5400, 4 Kerne, 3,6 GHz",
+		"gpu": "Arkon Onboard-Grafik", "ram": "16,0 GB", "ssd": "Kronwerk SSD 512 GB", "gb": 476.94, "bios": "Kronwerk UEFI 2.07, 05.11.2024"}
+
+
+static func _systeminfo(pc) -> Array:
+	var hw := hardware(pc)
+	return [["Betriebssystemname", "Fenster OS Pro"], ["Version", "11.4.2610"], ["Systemname", FensterCmd.hostname(pc)],
+		["Systemhersteller", hw["hersteller"]], ["Systemmodell", hw["modell"]], ["Prozessor", hw["cpu"]],
+		["BIOS-Version/-Datum", hw["bios"]], ["BIOS-Modus", "UEFI"], ["Hauptplatine", hw["board"]],
+		["Sicherer Start", "Ein"], ["Installierter physischer Speicher (RAM)", hw["ram"]],
+		["Grafik", hw["gpu"]], ["Datenträger", hw["ssd"]]]
+
+
+static func _geraete_manager(os) -> Control:
+	var pc = os.pc
+	var hw := hardware(pc)
+	var t := Tree.new()
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	t.custom_minimum_size = Vector2(0, 360)
+	_hell(t)
+	var wurzel := t.create_item()
+	wurzel.set_text(0, FensterCmd.hostname(pc))
+	var kats := [
+		["Audio, Video und Gamecontroller", ["High Definition Audio-Gerät"]],
+		["Bildschirmadapter", [hw["gpu"]]],
+		["Computer", ["ACPI x64-basierter PC"]],
+		["Laufwerke", [hw["ssd"]]],
+		["Monitore", ["Generischer PnP-Monitor"]],
+		["Netzwerkadapter", ["Kronwerk Gigabit-Netzwerkadapter"]],
+		["Prozessoren", [hw["cpu"]]],
+		["Systemgeräte", ["PCI-Express-Stammkomplex", "Hochpräzisionsereigniszeitgeber"]],
+		["USB-Controller", ["USB 3.20 eXtensible-Hostcontroller", "USB-Root-Hub (USB 3.0)"]],
+	]
+	if pc != null and pc.has_keyboard():
+		kats.insert(4, ["Tastaturen", ["HID-Tastatur"]])
+	if pc != null and pc.has_mouse():
+		kats.insert(4, ["Mäuse und andere Zeigegeräte", ["HID-konforme Maus"]])
+	for k in kats:
+		var it := t.create_item(wurzel)
+		it.set_text(0, k[0])
+		it.collapsed = k[0] not in ["Bildschirmadapter", "Netzwerkadapter"]
+		for g in k[1]:
+			t.create_item(it).set_text(0, g)
+	return t
+
+
+static func _datentraeger(os) -> Control:
+	var hw := hardware(os.pc)
+	var gb: float = hw["gb"]
+	var c := gb - 0.1 - 0.75
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], [
+		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(c * 0.74)],
+		["(Datenträger 0 Partition 1)", "Einfach", "Basis", "", "Fehlerfrei (EFI-Systempartition)", "100 MB", "100 MB"],
+		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"],
+	], [160, 70, 60, 90, 330, 90, 110]))
+	# Grafische Ansicht von Datenträger 0
+	var zeile := HBoxContainer.new()
+	zeile.custom_minimum_size.y = 70
+	zeile.add_theme_constant_override("separation", 2)
+	v.add_child(zeile)
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", FensterOSFenster.stil(Color(0.93, 0.94, 0.96), 2))
+	info.custom_minimum_size.x = 120
+	info.add_child(_label("Datenträger 0\nBasis\n%s\nOnline" % _gb(gb), 12))
+	zeile.add_child(info)
+	for p in [["100 MB\nFehlerfrei (EFI)", 60], ["(C:) System\n%s NTFS\nFehlerfrei (Startpartition)" % _gb(c), 470], ["750 MB\nFehlerfrei (Wiederherst.)", 110]]:
+		var feld := PanelContainer.new()
+		var s := FensterOSFenster.stil(Color.WHITE, 0, Color(0.7, 0.72, 0.75))
+		s.border_width_top = 6
+		s.border_color = Color(0.1, 0.25, 0.65)
+		feld.add_theme_stylebox_override("panel", s)
+		feld.custom_minimum_size.x = 40
+		feld.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		feld.size_flags_stretch_ratio = p[1]
+		var l := _label(p[0], 11)
+		l.clip_text = true
+		feld.add_child(l)
+		zeile.add_child(feld)
+	return v
+
+
+static func _gb(gb: float) -> String:
+	return ("%.2f GB" % gb).replace(".", ",")
+
+
+# ---------------------------------------------------------------- Software und Dienste
+
+static func _programme(os) -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_label("Programm deinstallieren oder ändern", 15, AKZENT))
+	v.add_child(_label("Wählen Sie ein Programm aus der Liste aus, und klicken Sie auf „Deinstallieren“."))
+	var t := _tabelle(["Name", "Herausgeber", "Installiert am", "Größe"], os.programme, [300, 200, 110, 90])
+	var ab := FensterOSFenster.knopf("Deinstallieren")
+	ab.pressed.connect(func():
+		var it := t.get_selected()
+		if it == null:
+			return
+		var name_ := it.get_text(0)
+		os.programme = os.programme.filter(func(p): return p[0] != name_)
+		it.free()
+		Game.add_time(30)
+		if Game.fall:
+			Game.fall.log_event("Programm deinstalliert: " + name_))
+	v.add_child(_knopfleiste([ab]))
+	v.add_child(t)
+	return v
+
+
+static func _dienste(os) -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var t := _tabelle(["Name", "Beschreibung", "Status", "Starttyp"], os.dienste, [230, 300, 90, 110])
+	var setzen := func(status: String):
+		var it := t.get_selected()
+		if it == null:
+			return
+		it.set_text(2, status)
+		for d in os.dienste:
+			if d[0] == it.get_text(0):
+				d[2] = status
+		Game.add_time(5)
+	var an := FensterOSFenster.knopf("Starten")
+	an.pressed.connect(func(): setzen.call("Wird ausgeführt"))
+	var aus := FensterOSFenster.knopf("Beenden")
+	aus.pressed.connect(func(): setzen.call(""))
+	v.add_child(_knopfleiste([an, aus]))
+	v.add_child(t)
+	return v
+
+
+static func _energie(os) -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_label("Energiesparplan auswählen oder anpassen", 15, AKZENT))
+	var t := _tabelle(["Energiesparplan", "Status"], [], [300, 200])
+	var wurzel := t.get_root()
+	for plan in ["Ausbalanciert (empfohlen)", "Höchstleistung", "Energiesparmodus"]:
+		var it := t.create_item(wurzel)
+		it.set_text(0, plan)
+		it.set_text(1, "Aktiv" if plan == os.energieplan else "")
+	var aktiv := FensterOSFenster.knopf("Aktivieren")
+	aktiv.pressed.connect(func():
+		var sel := t.get_selected()
+		if sel == null:
+			return
+		os.energieplan = sel.get_text(0)
+		for it in wurzel.get_children():
+			it.set_text(1, "Aktiv" if it.get_text(0) == os.energieplan else ""))
+	v.add_child(t)
+	v.add_child(_knopfleiste([aktiv]))
+	var schnell := CheckBox.new()
+	schnell.text = "Schnellstart aktivieren (empfohlen)"
+	schnell.button_pressed = os.schnellstart
+	schnell.add_theme_color_override("font_color", TEXT)
+	schnell.add_theme_color_override("font_hover_color", TEXT)
+	schnell.add_theme_color_override("font_pressed_color", TEXT)
+	schnell.toggled.connect(func(an: bool): os.schnellstart = an)
+	v.add_child(schnell)
+	v.add_child(_label("Mit Schnellstart fährt der PC nicht ganz herunter (Ruhezustand des Systemkerns).\nBei Hardware- und Treiberproblemen deshalb einen Neustart wählen.", 12, Color(0.42, 0.44, 0.48)))
+	return v
+
+
+static func _task_manager(os) -> Control:
+	var pc = os.pc
+	var last: bool = pc != null and pc.get("last") == true
+	var zeilen := [["Desktopfenster-Manager", "Wird ausgeführt", "1 %", "68,4 MB"], ["Explorer", "Wird ausgeführt", "0 %", "92,1 MB"],
+		["Fenster-Sicherheit", "Wird ausgeführt", "0 %", "41,7 MB"], ["Druckwarteschlange", "Wird ausgeführt", "0 %", "6,2 MB"]]
+	if last:
+		zeilen.insert(0, ["Kronwerk Belastungstest", "Wird ausgeführt", "98 %", "512,0 MB"])
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var t := _tabelle(["Name", "Status", "CPU", "Arbeitsspeicher"], zeilen, [300, 160, 80, 130])
+	var ende := FensterOSFenster.knopf("Task beenden")
+	ende.pressed.connect(func():
+		var it := t.get_selected()
+		if it == null:
+			return
+		if it.get_text(0) == "Kronwerk Belastungstest" and pc and pc.get("last"):
+			pc.belastung_umschalten()
+		it.free())
+	v.add_child(t)
+	v.add_child(_knopfleiste([ende]))
+	return v
+
+
+static func _ereignisse(os) -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_label("Fenster-Protokolle › System – %d Ereignisse" % os.ereignisse.size(), 13, AKZENT))
+	var zeilen: Array = []
+	for i in range(os.ereignisse.size() - 1, -1, -1):
+		zeilen.append(os.ereignisse[i])
+	var t := _tabelle(["Ebene", "Datum und Uhrzeit", "Quelle", "Ereignis-ID", "Beschreibung"], zeilen, [100, 140, 120, 80, 300])
+	v.add_child(t)
+	return v
+
+
+# ---------------------------------------------------------------- Zusammengesetzte Konsolen
+
+static func _computerverwaltung(os, f: FensterOSFenster) -> void:
+	var h := HSplitContainer.new()
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	f.inhalt.add_child(h)
+	var baum := Tree.new()
+	baum.custom_minimum_size = Vector2(220, 380)
+	_hell(baum)
+	h.add_child(baum)
+	var rechts := VBoxContainer.new()
+	rechts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rechts.custom_minimum_size.x = 560
+	h.add_child(rechts)
+	var wurzel := baum.create_item()
+	wurzel.set_text(0, "Computerverwaltung (Lokal)")
+	var gruppen := [["System", [["Ereignisanzeige", "eventvwr"], ["Freigegebene Ordner", "fsmgmt"], ["Geräte-Manager", "devmgmt"]]],
+		["Datenspeicher", [["Datenträgerverwaltung", "diskmgmt"]]], ["Dienste und Anwendungen", [["Dienste", "services"]]]]
+	for g in gruppen:
+		var gi := baum.create_item(wurzel)
+		gi.set_text(0, g[0])
+		for e in g[1]:
+			var ei := baum.create_item(gi)
+			ei.set_text(0, e[0])
+			ei.set_metadata(0, e[1])
+	baum.item_selected.connect(func():
+		var id = baum.get_selected().get_metadata(0)
+		if id == null:
+			return
+		for c in rechts.get_children():
+			c.queue_free()
+		tabellen_breite = 540.0
+		rechts.add_child(inhalt(os, str(id)))
+		tabellen_breite = 770.0)
+	rechts.add_child(_label("Wählen Sie links ein Element aus, z. B. „Datenträgerverwaltung“ oder „Geräte-Manager“.", 13, TEXT, 540))
+	f.set_meta("baum", baum)
+
+
+static func _systemsteuerung(os, f: FensterOSFenster) -> void:
+	f.custom_minimum_size = Vector2(620, 0)
+	f.text("Einstellungen des Computers anpassen", 16, AKZENT)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 30)
+	f.inhalt.add_child(g)
+	for e in [["Programme und Features", "appwiz.cpl"], ["Geräte-Manager", "devmgmt.msc"], ["Netzwerkverbindungen", "ncpa.cpl"],
+			["System", "sysdm.cpl"], ["Computerverwaltung", "compmgmt.msc"], ["Dienste", "services.msc"],
+			["Ereignisanzeige", "eventvwr.msc"], ["Druckverwaltung", "printmanagement.msc"]]:
+		var b := LinkButton.new()
+		b.text = e[0]
+		b.add_theme_color_override("font_color", AKZENT)
+		b.add_theme_font_size_override("font_size", 14)
+		var befehl: String = e[1]
+		b.pressed.connect(func(): os.ausfuehren(befehl))
+		g.add_child(b)
+
+
+static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
+	var d := FensterCmd.ip_daten(os.pc)
+	var status := "Netzwerkkabel wurde entfernt"
+	match d["art"]:
+		"dhcp":
+			status = str(d["suffix"])
+		"apipa":
+			status = "Nicht identifiziertes Netzwerk"
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	f.inhalt.add_child(h)
+	h.add_child(FensterSymbol.neu("netz" if d["art"] != "getrennt" else "netz_aus", 40, AKZENT))
+	var l := _label("Ethernet\n%s\nKronwerk Gigabit-Netzwerkadapter" % status)
+	h.add_child(l)
+	var det := FensterOSFenster.knopf("Details …")
+	det.pressed.connect(func(): os.meldung("Netzwerkverbindungsdetails", FensterCmd.ipconfig(os.pc, true).strip_edges(), "info"))
+	f.inhalt.add_child(_knopfleiste([det]))
+	f.set_meta("status", status)
+
+
+static func _systemeigenschaften(os, f: FensterOSFenster) -> void:
+	f.text("Computername", 15, AKZENT)
+	f.text("Folgende Informationen werden zur Identifizierung des Computers im Netzwerk verwendet.")
+	var name_l := f.text("Vollständiger Computername:   %s" % FensterCmd.hostname(os.pc))
+	f.text("Arbeitsgruppe:   WORKGROUP")
+	var hinweis := f.text("", 12, Color(0.6, 0.35, 0.0))
+	var feld := LineEdit.new()
+	feld.placeholder_text = "Neuer Computername"
+	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	feld.add_theme_stylebox_override("focus", FensterOSFenster.stil(Color.WHITE, 4, AKZENT))
+	feld.add_theme_color_override("font_color", TEXT)
+	f.inhalt.add_child(feld)
+	f.set_meta("fokus", feld)
+	var aendern := FensterOSFenster.knopf("Ändern …")
+	aendern.pressed.connect(func():
+		var n := feld.text.strip_edges().to_upper()
+		if n.length() < 1 or n.length() > 15 or " " in n:
+			hinweis.text = "Der Computername darf höchstens 15 Zeichen lang sein und keine Leerzeichen enthalten."
+			return
+		os.neuer_computername = n
+		name_l.text = "Vollständiger Computername:   %s (nach Neustart: %s)" % [FensterCmd.hostname(os.pc), n]
+		hinweis.text = "Starten Sie den Computer neu, um die Änderungen zu übernehmen.")
+	feld.text_submitted.connect(func(_t): aendern.pressed.emit())
+	f.inhalt.add_child(_knopfleiste([aendern]))
+
+
+static func _remotedesktop(os, f: FensterOSFenster) -> void:
+	f.text("Remotedesktopverbindung", 15, AKZENT)
+	var feld := LineEdit.new()
+	feld.placeholder_text = "Computer: z. B. fs01"
+	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	feld.add_theme_stylebox_override("focus", FensterOSFenster.stil(Color.WHITE, 4, AKZENT))
+	feld.add_theme_color_override("font_color", TEXT)
+	f.inhalt.add_child(feld)
+	f.set_meta("fokus", feld)
+	var verb := FensterOSFenster.knopf("Verbinden", true)
+	verb.pressed.connect(func():
+		var d := FensterCmd.ip_daten(os.pc)
+		var ziel := feld.text.strip_edges().to_lower()
+		if ziel in ["fs01", "fs01.werkstatt.local", "10.20.0.10"] and int(d.get("vlan", 0)) == 20:
+			os.meldung("Remotedesktopverbindung", "Verbindung mit fs01 wird hergestellt … Der Server-Desktop folgt mit Kapitel 6.", "info")
+		else:
+			os.meldung("Remotedesktopverbindung", "Remotedesktop kann aus einem der folgenden Gründe keine Verbindung mit dem Remotecomputer herstellen:\n1) Der Remotezugriff auf den Server ist nicht aktiviert.\n2) Der Remotecomputer ist ausgeschaltet.\n3) Der Remotecomputer ist nicht im Netzwerk verfügbar.", "fehler"))
+	feld.text_submitted.connect(func(_t): verb.pressed.emit())
+	f.inhalt.add_child(_knopfleiste([verb]))

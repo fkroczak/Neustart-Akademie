@@ -35,7 +35,9 @@ game/                  Godot-Projekt (project.godot)
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion, Hinhocken `[C]`, PC hinlegen `[L]` |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
-| `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
+| `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt; Maus- und Tastenereignisse werden auf das Fenster-OS-Bild umgerechnet (`os.push_input`, `taste_event`) |
+| `fenster_os.gd`, `fenster_os_fenster.gd`, `fenster_symbol.gd` | Fenster OS im Stil von Windows 11 (SubViewport 1280 × 720 auf dem Monitor): Taskleiste, Startmenü mit Suche, Win+X, Ausführen (Win+R), Energiemenü, Meldungen; Fenster mit Titelleiste; gezeichnete Symbole (fiktives Logo) |
+| `fenster_befehle.gd`, `fenster_cmd.gd`, `fenster_konsolen.gd` | Befehlskatalog wie unter Windows (`cmd`, `diskmgmt.msc`, `appwiz.cpl` … mit Kapitel), `shutdown`-Parameter; Eingabeaufforderung (ipconfig, ping über `Game.net`, chkdsk, sfc …); alle Konsolen (Geräte-Manager, Datenträgerverwaltung, Computerverwaltung, Programme, Dienste, Ereignisanzeige …) |
 | `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
 
