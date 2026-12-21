@@ -214,7 +214,9 @@ func evaluate() -> Dictionary:
 		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit())]],
 	]
 	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
-	points += asked.size() * 2
+	for q in fragen():
+		if asked.has(q["id"]) and not q.get("falle", false):
+			points += 2
 	for m in malus:
 		points += m[0]
 	var aw := int(ceil(game_time / (AW_MINUTEN * 60.0)))

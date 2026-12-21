@@ -126,7 +126,7 @@ func _fill_drawers() -> void:
 	var w: Drawer = by["Werkzeug"]
 	for i in 6:
 		w.add_item("Schraubendreher", Vector3(0.018, 0.018, 0.2), Vector3(-0.2 + i * 0.035, 0, 0.12), Color(0.85, 0.2, 0.15),
-			"Schraubendreher-Set: PH0, PH1, PH2, TX10, TX15, TX25.\nKreuzschlitz PH2 passt auf die meisten Gehäuse- und Netzteilschrauben.")
+			"Schraubendreher-Set: PH0, PH1, PH2, TX10, TX15, TX25.\nKreuzschlitz PH2 passt auf die meisten Gehäuse- und Netzteilschrauben.", _nehmen("Schraubendreher"))
 	w.add_item("Kunststoff-Hebelwerkzeug (Spudger)", Vector3(0.012, 0.006, 0.15), Vector3(0.05, 0, 0.12), Color(0.15, 0.15, 0.15),
 		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.")
 	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
@@ -134,9 +134,9 @@ func _fill_drawers() -> void:
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
 	var k: Drawer = by["Kleinteile"]
 	k.add_item("Wärmeleitpaste", Vector3(0.015, 0.015, 0.09), Vector3(-0.18, 0, 0.1), Color(0.75, 0.75, 0.78),
-		"Wärmeleitpaste (Spritze, 1 g). Dünn auftragen – alte Paste vorher mit Isopropanol entfernen.")
+		"Wärmeleitpaste (Spritze, 1 g). Dünn auftragen – alte Paste vorher mit Isopropanol entfernen.", _nehmen("Wärmeleitpaste"))
 	k.add_item("Isopropanol 99,9 %", Vector3(0.05, 0.12, 0.05), Vector3(-0.1, 0, 0.12), Color(0.85, 0.9, 0.95),
-		"Zum Reinigen von CPU und Kühler. Fusselfreie Tücher verwenden.")
+		"Zum Reinigen von CPU und Kühler. Fusselfreie Tücher verwenden.", _nehmen("Isopropanol 99,9 %"))
 	k.add_item("Schraubensortiment", Vector3(0.16, 0.03, 0.1), Vector3(0.05, 0, 0.1), Color(0.25, 0.45, 0.65),
 		"M3 (Laufwerke, M.2), 6-32 UNC (Netzteil, Gehäuse), Abstandshalter. Nicht mischen – 6-32 passt nicht in M3!")
 	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.")
@@ -163,11 +163,18 @@ func _fill_drawers() -> void:
 		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.")
 	l.add_item("CMOS-Batterie CR2032", Vector3(0.02, 0.0032, 0.02), Vector3(0.1, 0, 0.1), Color(0.75, 0.75, 0.78),
 		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.")
+	l.add_item("Druckluftspray", Vector3(0.06, 0.06, 0.2), Vector3(0.2, 0, 0.12), Color(0.2, 0.5, 0.75),
+		"Druckluftspray (nicht brennbar) zum Ausblasen von Kühlern, Lüftern und Staubfiltern.\nLüfter dabei festhalten, Dose aufrecht halten.", _nehmen("Druckluftspray"))
 	var ad: Drawer = by["Adapter"]
 	ad.add_item("Adapter DP auf HDMI", Vector3(0.025, 0.012, 0.06), Vector3(-0.1, 0, 0.1), Color(0.1, 0.1, 0.1),
 		"Passiver Adapter (DP++ / Dual-Mode). Für ältere Monitore – kommt in einem späteren Fall.")
 	ad.add_item("POST-Testkarte (gesperrt)", Vector3(0.1, 0.015, 0.06), Vector3(0.1, 0, 0.1), Color(0.1, 0.3, 0.15),
 		"Zeigt POST-Codes als Hex-Anzeige – hilfreich, wenn kein Speaker verbaut ist. Gibt es später im Shop.")
+
+
+## Werkzeug aus der Schublade nehmen: Der laufende Fall merkt es sich (z. B. Druckluft für Auftrag 1.5).
+func _nehmen(name_: String) -> Callable:
+	return func(_p): Game.fall.werkzeug_nehmen(name_)
 
 
 func _top() -> void:
