@@ -367,6 +367,9 @@ func _run() -> void:
 	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
 	f.place_pc_tresen(f.tresen)
 	await wait(0.5)
+	# Ein langer Einzelframe kann den Timer vor dem Tween ablaufen lassen: noch ein paar Frames geben
+	for i in 3:
+		await get_tree().process_frame
 	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
 	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
 	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
