@@ -24,8 +24,9 @@ func _ready() -> void:
 		p.position = Vector3(-0.09 + i * 0.06, 0.04, 0)
 		p.rotation_degrees.x = -90
 		add_child(p)
-		Build.cylinder(p, 0.019, 0.004, Vector3(0, 0, -0.001), Color(0.75, 0.75, 0.73), true)
-		Build.collider(p, Vector3(0.045, 0.045, 0.012))
+		p.build_face(Vector2(0.036, 0.036), Color(0.8, 0.8, 0.78), true)
+		Build.box(p, Vector3(0.003, 0.002, 0.003), Vector3(-0.0095, 0, 0.0015), Color(0.1, 0.1, 0.1))
+		Build.box(p, Vector3(0.003, 0.002, 0.003), Vector3(0.0095, 0, 0.0015), Color(0.1, 0.1, 0.1))
 		sockets.append(p)
 	var sw := Clickable.new()
 	sw.position = Vector3(0.145, 0.045, 0)

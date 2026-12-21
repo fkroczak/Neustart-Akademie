@@ -31,6 +31,18 @@ func check(cond: bool, text: String) -> void:
 		fails.append(text)
 
 
+## Spieler an pos stellen und auf ziel blicken.
+func aim(pos: Vector3, ziel: Vector3) -> void:
+	var p = Game.player
+	p.global_position = pos
+	var d: Vector3 = (ziel - (pos + Vector3(0, 1.65, 0))).normalized()
+	p.rotation.y = atan2(-d.x, -d.z)
+	p._pitch = asin(d.y)
+	p.camera.rotation.x = p._pitch
+	p.force_update_transform()
+	p.camera.force_update_transform()
+
+
 func _boot_and_shutdown(monitor) -> void:
 	Game.pc.press_power()
 	check(await wait_state(OfficePC.S.RUNNING), "PC erreicht Desktop")
@@ -84,6 +96,16 @@ func _run() -> void:
 		_finish()
 		return
 
+	# Zielhilfe: 2 cm neben der HDMI-Buchse zielen -> Buchse wird gewählt
+	await wait(0.6)
+	var hp: Port = pc.port("hdmi")
+	var ziel := hp.global_position + Vector3(0.02, 0.0, 0.0)
+	aim(Vector3(hp.global_position.x, 0, hp.global_position.z + 0.75), ziel)
+	await get_tree().process_frame
+	var t = Game.player.pick_target()
+	check(t == hp, "Zielhilfe fängt HDMI-Buchse 2 cm daneben ein (%s)" % (t.display_name if t else "nichts"))
+	Game.player.held_plug = null
+
 	# USB-C am PC ist nur Daten: kein Bild
 	var uc: Cable = Game.cables["usbc"]
 	check(pc.port("usbc").try_insert(uc.plug_a), "USB-C in PC")
@@ -133,16 +155,24 @@ func _screenshots() -> void:
 	var p = Game.player
 	Game.pc.press_power()
 	await wait_state(OfficePC.S.RUNNING)
+	var pc: OfficePC = Game.pc
+	var box := Vector3(-0.9, 0.904, 1.21)
 	var views := [
-		["01_tresen", Vector3(0, 0, -1.6), 0.0, -0.25],
-		["02_werkbank", Vector3(-0.1, 0, 0.15), PI, -0.5],
-		["03_rueckseite", Vector3(0.9, 0, 2.45), 0.0, -0.75],
+		["01_tresen", Vector3(0, 0, -1.6), Vector3(0, 1.3, -3.2), ""],
+		["02_werkbank", Vector3(-0.1, 0, 0.15), Vector3(-0.1, 0.9, 1.6), ""],
+		["03_rueckseite", Vector3(1.0, 0, 2.3), pc.port("usb3_1").global_position, ""],
+		["04_kabelkiste", Vector3(-0.9, 0, 0.75), box, ""],
+		["05_zielhilfe", Vector3(1.0, 0, 2.15), pc.port("dp").global_position + Vector3(0.01, 0.006, 0), "vga"],
+		["06_nah_hdmi", Vector3(1.0, 0, 2.2), pc.port("hdmi").global_position + Vector3(0.012, 0.004, 0), "hdmi"],
 	]
 	for v in views:
-		p.global_position = v[1]
-		p.rotation.y = v[2]
-		p._pitch = v[3]
-		p.camera.rotation.x = v[3]
+		if p.held_plug:
+			p.held_plug.go_rest()
+			p.held_plug = null
+		if v[3] != "":
+			Game.cables[v[3]].plug_a.take(p)
+		p.inspecting = v[0].begins_with("06")
+		aim(v[1], v[2])
 		await wait(1.5)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))

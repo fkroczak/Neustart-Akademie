@@ -7,6 +7,9 @@ const REACH := 2.3
 const HOLD_TIME := 4.0
 const FOV_NORMAL := 72.0
 const FOV_INSPECT := 32.0
+## Zielhilfe: Ports/Stecker in diesem Abstand (m) zum Blickstrahl werden „eingefangen“.
+const ASSIST_RADIUS := 0.035
+const ASSIST_RADIUS_HELD := 0.05
 
 var camera: Camera3D
 var ray: RayCast3D
@@ -71,10 +74,11 @@ func _process(delta: float) -> void:
 	var hud = Game.hud
 	if hud.is_modal():
 		hud.set_prompt("")
+		target = null
+		_update_highlights()
 		return
-	ray.force_raycast_update()
-	var c = ray.get_collider()
-	target = c if c is Interactable else null
+	target = pick_target()
+	_update_highlights()
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 	# Interaktion (mit Halten-Unterstützung für die Power-Taste)
@@ -127,3 +131,74 @@ func _process(delta: float) -> void:
 			hud.show_inspect("Nahansicht – ziele auf ein Objekt.")
 	else:
 		hud.show_inspect("")
+
+
+# ---------------------------------------------------------------- Zielhilfe
+
+## Ermittelt das anvisierte Objekt. Direkt getroffene Ports/Stecker gewinnen;
+## sonst wird der nächstgelegene Port bzw. liegende Stecker nahe am Blickstrahl gewählt.
+func pick_target():
+	ray.force_raycast_update()
+	var c = ray.get_collider()
+	if c is Port or c is Plug:
+		return c
+	var hit_dist := INF
+	if c:
+		hit_dist = camera.global_position.distance_to(ray.get_collision_point())
+	var a = _assist(c, hit_dist)
+	if a:
+		return a
+	return c if c is Interactable else null
+
+
+func _assist(hit, hit_dist: float):
+	var origin := camera.global_position
+	var fwd := -camera.global_transform.basis.z.normalized()
+	var radius := ASSIST_RADIUS_HELD if held_plug else ASSIST_RADIUS
+	var best = null
+	var best_score := INF
+	var cands: Array = get_tree().get_nodes_in_group("ports")
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		if pl.state == "rest":
+			cands.append(pl)
+	for o in cands:
+		var pos: Vector3 = o.center() if o is Plug else o.global_position
+		var to := pos - origin
+		var along := to.dot(fwd)
+		if along < 0.05 or along > REACH:
+			continue
+		var perp := (to - fwd * along).length()
+		if perp > radius:
+			continue
+		if o is Port:
+			# Buchsen auf der abgewandten Geräteseite nicht wählen
+			if o.global_transform.basis.z.dot(-to.normalized()) < 0.05:
+				continue
+			if hit and along > hit_dist + 0.04 and not o.device.is_ancestor_of(hit):
+				continue
+		elif hit and along > hit_dist + 0.06:
+			continue
+		var score := perp
+		if held_plug and o is Port and o.plug == null and o.accepts(held_plug):
+			score *= 0.5
+		if score < best_score:
+			best_score = score
+			best = o
+	return best
+
+
+func _update_highlights() -> void:
+	var hl_plug = null
+	if target is Plug:
+		hl_plug = target
+	elif target is Port and target.plug:
+		hl_plug = target.plug
+	for p in get_tree().get_nodes_in_group("ports"):
+		var mode := 0
+		if p == target and p.plug == null:
+			mode = 2
+		elif held_plug and p.plug == null and p.accepts(held_plug):
+			mode = 1
+		p.set_highlight(mode)
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		pl.set_highlight(pl == hl_plug)

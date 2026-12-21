@@ -1,13 +1,51 @@
 class_name Port
 extends Interactable
 ## Eine Buchse an einem Gerät. Lokale +Z-Achse zeigt aus dem Gerät heraus.
+## Hervorhebung: 0 = aus, 1 = passt zum gehaltenen Stecker (grün), 2 = anvisiert (gelb).
+
+const HL_TARGET := Color(1.0, 0.85, 0.15)
+const HL_MATCH := Color(0.25, 1.0, 0.4, 0.75)
 
 var port_type := ""      ## Steckertyp, der hineinpasst (z. B. "hdmi", "c13")
 var label_text := ""
+var short_label := ""    ## kurze Aufschrift neben der Buchse (z. B. "HDMI")
 var device: Node = null
 var video := false       ## liefert/empfängt Bildsignal
 var info := ""
 var plug = null          ## eingesteckter Plug oder null
+var face_size := Vector2(0.015, 0.008)
+var _hl: Node3D
+var _hl_mode := -1
+
+
+func _ready() -> void:
+	add_to_group("ports")
+
+
+## Baut die sichtbare Buchse: Metallkragen, dunkle Öffnung, Aufschrift, Hervorhebungsrahmen.
+func build_face(size: Vector2, inner: Color, round := false, label_pos := Vector3.INF) -> void:
+	face_size = size
+	if round:
+		Build.cylinder(self, maxf(size.x, size.y) / 2 + 0.0015, 0.003, Vector3(0, 0, -0.0005), Color(0.7, 0.71, 0.72), true)
+		Build.cylinder(self, maxf(size.x, size.y) / 2, 0.004, Vector3(0, 0, -0.0004), inner, true)
+	else:
+		Build.box(self, Vector3(size.x + 0.002, size.y + 0.002, 0.003), Vector3(0, 0, -0.0005), Color(0.7, 0.71, 0.72))
+		Build.box(self, Vector3(size.x, size.y, 0.004), Vector3(0, 0, -0.0004), inner)
+	Build.collider(self, Vector3(size.x + 0.01, size.y + 0.01, 0.014))
+	if short_label != "":
+		var lp := label_pos if label_pos != Vector3.INF else Vector3(0, -size.y / 2 - 0.0058, 0.0012)
+		Build.label(self, short_label, lp, 24, Color(0.95, 0.95, 0.95), 0.00028)
+	_hl = Build.frame(self, size + Vector2(0.004, 0.004), 0.004, 0.0018)
+	set_highlight(0)
+
+
+func set_highlight(mode: int) -> void:
+	if mode == _hl_mode or _hl == null:
+		return
+	_hl_mode = mode
+	_hl.visible = mode > 0
+	if mode > 0:
+		Build.set_frame_material(_hl, Build.glow(HL_TARGET if mode == 2 else HL_MATCH))
 
 
 func accepts(p) -> bool:
@@ -30,7 +68,8 @@ func get_prompt(player) -> String:
 	if plug:
 		return plug.get_prompt(player)
 	if player.held_plug:
-		return "[E] %s einstecken in: %s" % [player.held_plug.label_text, label_text]
+		var ok: bool = accepts(player.held_plug)
+		return "[E] %s einstecken in: %s%s" % [player.held_plug.label_text, label_text, "" if ok else "  (passt nicht!)"]
 	return label_text + " (frei)"
 
 

@@ -52,6 +52,7 @@ var doc := {}
 var malus: Array = []
 var events: Array = []
 var result: Dictionary = {}
+var _pc_tip_shown := false
 var last_line := "Guten Tag! Mein PC geht einfach nicht mehr an. Gestern lief er noch. Können Sie mal draufschauen?"
 
 
@@ -185,7 +186,8 @@ func pc_interact(_p) -> void:
 			carry_pc()
 		else:
 			Game.msg("Nimm das Gerät erst offiziell an: Kunden ansprechen und Ticket anlegen.")
-	else:
+	elif not _pc_tip_shown:
+		_pc_tip_shown = true
 		Game.msg("Tipp: [F] Nahansicht. Zur Rückseite: [R] drehen oder um die Werkbank laufen.")
 
 
@@ -203,7 +205,7 @@ func carry_pc() -> void:
 	var tw: Tween = pc.create_tween()
 	tw.tween_property(pc, "global_position", Game.bench_pc_pos, 0.6)
 	tw.parallel().tween_property(pc, "rotation:y", 0.0, 0.6)
-	Game.cables["power"].plug_a.rest_xform = Game.bench_schuko_rest
+	Game.cables["power"].plug_a.set_rest(Game.bench_schuko_rest)
 	log_event("PC zur Werkbank gebracht")
 	Game.msg("PC steht auf der Werkbank.")
 

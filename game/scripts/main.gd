@@ -201,25 +201,25 @@ func _cables() -> void:
 	# Kundenkabel: Schuko -> C13, steckt nur halb im Netzteil (der Fehler!)
 	var pw: Cable = Cable.new().setup("power", Color(0.05, 0.05, 0.05), 1.8, 0.0045)
 	add_child(pw)
-	pw.add_plug("schuko", "Schuko-Stecker (Kundenkabel)", Vector3(0.036, 0.03, 0.045), Color(0.08, 0.08, 0.08),
-		Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.3, COUNTER_TOP + 0.015, -3.2)))
-	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Vector3(0.027, 0.02, 0.038), Color(0.08, 0.08, 0.08), _rest(0.9, 1.6))
+	pw.add_plug("schuko", "Schuko-Stecker (Kundenkabel)", Color(0.08, 0.08, 0.08),
+		Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.3, COUNTER_TOP, -3.2)))
+	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Color(0.08, 0.08, 0.08), _rest(0.9, 1.6))
 	c13.insert_into(pc.c14, false, true)
 	Game.cables["power"] = pw
 
 	# Kabelkiste: Videokabel mit unterschiedlichen Steckern
 	var vids := [
-		["hdmi", "HDMI-Kabel", "HDMI-Stecker", Vector3(0.021, 0.008, 0.035), Color(0.12, 0.12, 0.12), -1.28],
-		["dp", "DisplayPort-Kabel", "DisplayPort-Stecker", Vector3(0.019, 0.008, 0.032), Color(0.1, 0.1, 0.18), -1.1],
-		["vga", "VGA-Kabel", "VGA-Stecker (D-Sub 15)", Vector3(0.033, 0.013, 0.03), Color(0.15, 0.25, 0.7), -0.92],
-		["dvi", "DVI-D-Kabel", "DVI-D-Stecker", Vector3(0.04, 0.013, 0.03), Color(0.85, 0.85, 0.85), -0.72],
-		["usbc", "USB-C-Kabel", "USB-C-Stecker", Vector3(0.0095, 0.004, 0.026), Color(0.4, 0.4, 0.42), -0.52],
+		["hdmi", "HDMI-Kabel", "HDMI-Stecker", null, Color(0.1, 0.1, 0.1), -1.3],
+		["dp", "DisplayPort-Kabel", "DisplayPort-Stecker", null, Color(0.12, 0.12, 0.2), -1.12],
+		["vga", "VGA-Kabel", "VGA-Stecker (D-Sub 15)", null, Color(0.15, 0.25, 0.7), -0.93],
+		["dvi", "DVI-D-Kabel", "DVI-D-Stecker", null, Color(0.85, 0.85, 0.85), -0.73],
+		["usbc", "USB-C-Kabel", "USB-C-Stecker", null, Color(0.4, 0.4, 0.42), -0.53],
 	]
 	for v in vids:
 		var c: Cable = Cable.new().setup("video", Color(0.1, 0.1, 0.1), 1.6, 0.003)
 		add_child(c)
-		c.add_plug(v[0], "%s (Ende A)" % v[2], v[3], v[4], _rest(v[5], 1.17, PI, v[3].y / 2))
-		c.add_plug(v[0], "%s (Ende B)" % v[2], v[3], v[4], _rest(v[5] + 0.07, 1.23, PI, v[3].y / 2))
+		c.add_plug(v[0], "%s (Ende A)" % v[2], v[4], _rest(v[5], 1.16, PI))
+		c.add_plug(v[0], "%s (Ende B)" % v[2], v[4], _rest(v[5] + 0.05, 1.26, PI))
 		Game.cables[v[0]] = c
 
 	# Tastatur und Maus (USB-A, Kabel fest am Gerät)
@@ -237,7 +237,7 @@ func _cables() -> void:
 	kb.add_child(kb_end)
 	var kc: Cable = Cable.new().setup("usb", Color(0.1, 0.1, 0.1), 1.5, 0.0025)
 	add_child(kc)
-	kc.add_plug("usb_a", "USB-A-Stecker (Tastatur)", Vector3(0.013, 0.0065, 0.03), Color(0.15, 0.15, 0.16), _rest(0.1, 1.2, PI, 0.003))
+	kc.add_plug("usb_a", "USB-A-Stecker (Tastatur)", Color(0.15, 0.15, 0.16), _rest(0.1, 1.2, PI))
 	kc.fixed_b = kb_end
 	Game.cables["kbd"] = kc
 
@@ -253,7 +253,7 @@ func _cables() -> void:
 	mouse.add_child(m_end)
 	var mc: Cable = Cable.new().setup("usb", Color(0.1, 0.1, 0.1), 1.5, 0.0025)
 	add_child(mc)
-	mc.add_plug("usb_a", "USB-A-Stecker (Maus)", Vector3(0.013, 0.0065, 0.03), Color(0.15, 0.15, 0.16), _rest(0.32, 1.18, PI, 0.003))
+	mc.add_plug("usb_a", "USB-A-Stecker (Maus)", Color(0.15, 0.15, 0.16), _rest(0.32, 1.18, PI))
 	mc.fixed_b = m_end
 	Game.cables["mouse"] = mc
 

@@ -62,11 +62,10 @@ func _ready() -> void:
 		p.video = true
 		p.info = "Bildeingang. Der Monitor wählt den aktiven Eingang automatisch."
 		p.position = Vector3((i - (n - 1) / 2.0) * 0.05, cy - screen_size.y / 2 + 0.035, 0.018)
+		p.short_label = str(inp[1]).split(" ")[0]
 		add_child(p)
 		var sz := _port_size(inp[0])
-		Build.box(p, Vector3(sz.x, sz.y, 0.004), Vector3(0, 0, -0.001), Color(0.02, 0.02, 0.02) if inp[0] != "vga" else Color(0.15, 0.25, 0.7))
-		Build.collider(p, Vector3(sz.x + 0.008, sz.y + 0.008, 0.012))
-		Build.label(p, str(inp[1]).split(" ")[0], Vector3(0, sz.y / 2 + 0.008, 0.001), 24, Color(0.8, 0.8, 0.8), 0.0004)
+		p.build_face(sz, Color(0.02, 0.02, 0.02) if inp[0] != "vga" else Color(0.15, 0.25, 0.7), false, Vector3(0, sz.y / 2 + 0.007, 0.0012))
 		ports.append(p)
 	_set_screen("nocable", "")
 

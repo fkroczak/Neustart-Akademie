@@ -55,10 +55,10 @@ func _ready() -> void:
 	prompt_label = _label("", 20)
 	prompt_label.anchor_left = 0
 	prompt_label.anchor_right = 1
-	prompt_label.anchor_top = 1
-	prompt_label.anchor_bottom = 1
-	prompt_label.offset_top = -190
-	prompt_label.offset_bottom = -110
+	prompt_label.anchor_top = 0.5
+	prompt_label.anchor_bottom = 0.5
+	prompt_label.offset_top = 36
+	prompt_label.offset_bottom = 110
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	clock_label = _label("", 18)
@@ -76,8 +76,8 @@ func _ready() -> void:
 	log_box.anchor_top = 1
 	log_box.anchor_bottom = 1
 	log_box.offset_left = 20
-	log_box.offset_right = 900
-	log_box.offset_top = -300
+	log_box.offset_right = 720
+	log_box.offset_top = -220
 	log_box.offset_bottom = -20
 	log_box.alignment = BoxContainer.ALIGNMENT_END
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,11 +231,17 @@ func show_help(v: bool) -> void:
 	help_panel.visible = v
 
 
+var _last_msg := ""
+
+
 func msg(t: String) -> void:
-	var l := _label(t, 17, log_box)
+	if t == _last_msg and log_box.get_child_count() > 0:
+		return
+	_last_msg = t
+	var l := _label(t, 16, log_box)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 860
-	while log_box.get_child_count() > 6:
+	l.custom_minimum_size.x = 700
+	while log_box.get_child_count() > 4:
 		var c = log_box.get_child(0)
 		log_box.remove_child(c)
 		c.queue_free()
@@ -243,6 +249,7 @@ func msg(t: String) -> void:
 	tw.tween_interval(8.0)
 	tw.tween_property(l, "modulate:a", 0.0, 1.5)
 	tw.tween_callback(l.queue_free)
+	tw.tween_callback(func(): if log_box.get_child_count() <= 1: _last_msg = "")
 
 
 func show_dialog(title: String, text: String, options: Array) -> void:

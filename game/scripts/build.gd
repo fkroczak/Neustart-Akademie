@@ -78,3 +78,47 @@ static func label(parent: Node3D, text: String, pos: Vector3, font_size := 32, c
 	l.position = pos
 	parent.add_child(l)
 	return l
+
+
+static var _glows := {}
+
+
+## Leuchtendes, unbeleuchtetes Material für Hervorhebungen (immer sichtbar).
+static func glow(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if _glows.has(key):
+		return _glows[key]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	m.no_depth_test = true
+	m.render_priority = 10
+	if color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glows[key] = m
+	return m
+
+
+## Rechteckiger Rahmen aus 4 Leisten (für Port-Hervorhebung).
+static func frame(parent: Node3D, size: Vector2, z: float, thick: float) -> Node3D:
+	var n := Node3D.new()
+	n.position.z = z
+	parent.add_child(n)
+	var w := size.x + thick * 2
+	var h := size.y + thick * 2
+	for spec in [[Vector3(w, thick, 0.001), Vector3(0, size.y / 2 + thick / 2, 0)],
+			[Vector3(w, thick, 0.001), Vector3(0, -size.y / 2 - thick / 2, 0)],
+			[Vector3(thick, h, 0.001), Vector3(size.x / 2 + thick / 2, 0, 0)],
+			[Vector3(thick, h, 0.001), Vector3(-size.x / 2 - thick / 2, 0, 0)]]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = spec[0]
+		mi.mesh = bm
+		mi.position = spec[1]
+		n.add_child(mi)
+	return n
+
+
+static func set_frame_material(f: Node3D, m: Material) -> void:
+	for c in f.get_children():
+		c.material_override = m

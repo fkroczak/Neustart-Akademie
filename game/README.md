@@ -24,6 +24,8 @@ godot --path game
 | R / Rechtsklick | Stecker andrücken, PC drehen |
 | Q | gehaltenen Stecker ablegen |
 | F | Nahansicht (Inspektion) – zeigt z. B., ob ein Stecker richtig sitzt |
+
+**Zielhilfe:** Ports und Stecker in der Nähe des Fadenkreuzes werden automatisch angewählt und **gelb** umrandet. Hältst du einen Stecker, leuchten alle freien, **passenden** Buchsen **grün**.
 | N | Ticket dokumentieren |
 | H | Hilfe · Esc: Maus freigeben |
 
@@ -32,7 +34,9 @@ godot --path game
 - Systemhaus mit Tresen, Kunde (Dialog mit Fragetechnik), Werkbank, Kabelkiste
 - Office-PC mit realistischer Rückseite: C14 + Netzteilschalter, DP/HDMI (iGPU), USB 2.0/3.2, USB-C (nur Daten), RJ45, Audio; Front mit Power-Taste, LED, USB
 - 3 Monitore mit unterschiedlichen Eingängen (VGA/DVI · HDMI/DP · USB-C/HDMI/DP)
-- Kabel als Seil-Physik, Stecker mit Zuständen *lose / fest*, falsche Stecker passen nicht
+- Kabel als ruhig durchhängende Kurven, die auf Tisch und Tresen aufliegen
+- Stecker nach Originalform (Metallkragen, Rändelschrauben, DP-Entriegelung, Schuko-Stifte) mit Aufschrift; Buchsen mit Kragen und Beschriftung
+- Stecker mit Zuständen *lose / fest*, falsche Stecker passen nicht
 - Start-Simulation: Strom → POST mit BIOS-Signalton (1× kurz) → OS-Start → Desktop → Herunterfahren / hart aus
 - Spielzeit mit Richtzeit (15 min), Ticket-Dokumentation, Bewertung Bronze/Silber/Gold mit Nachbesprechung
 

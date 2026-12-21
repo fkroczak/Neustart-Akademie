@@ -1,19 +1,22 @@
 class_name Cable
 extends Node3D
-## Kabel als einfache Verlet-Seilsimulation zwischen zwei Enden.
+## Kabel zwischen zwei Enden als ruhige, durchhängende Kurve.
+## Die Kurve verlässt jeden Stecker in Steckrichtung, hängt je nach Kabellänge durch,
+## liegt auf Tisch/Tresen auf und folgt Bewegungen weich (kein Zappeln).
 ## Ende B kann ein Stecker oder ein fester Punkt am Gerät sein (Tastatur, Maus).
+
+const FOLLOW := 14.0    ## Nachführgeschwindigkeit (höher = direkter)
 
 var kind := ""          ## "power", "video" oder "usb"
 var color := Color.BLACK
 var radius := 0.0035
 var length := 1.5
-var seg_count := 20
+var seg_count := 24
 var plug_a = null
 var plug_b = null
 var fixed_b: Node3D = null
 
 var _pts := PackedVector3Array()
-var _prev := PackedVector3Array()
 var _segs: Array = []
 
 
@@ -30,7 +33,7 @@ func _ready() -> void:
 	cm.top_radius = radius
 	cm.bottom_radius = radius
 	cm.height = 1.0
-	cm.radial_segments = 6
+	cm.radial_segments = 8
 	cm.rings = 1
 	var m := Build.mat(color)
 	for i in seg_count:
@@ -41,12 +44,12 @@ func _ready() -> void:
 		_segs.append(mi)
 
 
-func add_plug(conn: String, lbl: String, size: Vector3, col: Color, rest: Transform3D) -> Plug:
+func add_plug(conn: String, lbl: String, col: Color, rest: Transform3D) -> Plug:
 	var p := Plug.new()
 	add_child(p)
-	p.setup(self, conn, lbl, col, size)
-	p.rest_xform = rest
-	p.global_transform = rest
+	p.setup(self, conn, lbl, col)
+	p.set_rest(rest)
+	p.global_transform = p.rest_xform
 	if plug_a == null:
 		plug_a = p
 	else:
@@ -58,52 +61,47 @@ func other(p) -> Variant:
 	return plug_b if p == plug_a else plug_a
 
 
-func _end_b() -> Vector3:
-	return plug_b.cable_point() if plug_b else fixed_b.global_position
+static func _bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
+	var u := 1.0 - t
+	return p0 * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + p3 * (t * t * t)
 
 
-func _physics_process(delta: float) -> void:
+func _process(delta: float) -> void:
 	if plug_a == null or (plug_b == null and fixed_b == null):
 		return
 	var a: Vector3 = plug_a.cable_point()
-	var b: Vector3 = _end_b()
+	var da: Vector3 = plug_a.cable_dir()
+	var b: Vector3
+	var db: Vector3
+	if plug_b:
+		b = plug_b.cable_point()
+		db = plug_b.cable_dir()
+	else:
+		b = fixed_b.global_position
+		db = fixed_b.global_transform.basis.z.normalized()
+	var d := a.distance_to(b)
+	var slack := maxf(0.0, length - d)
+	var sag := minf(slack * 0.45, 0.7)
+	var lead := clampf(d * 0.3, 0.04, 0.22)
+	var c1 := a + da * lead
+	var c2 := b + db * lead
 	var n := seg_count
-	if _pts.size() != n + 1:
+	var first := _pts.size() != n + 1
+	if first:
 		_pts.resize(n + 1)
-		_prev.resize(n + 1)
-		for i in n + 1:
-			_pts[i] = a.lerp(b, float(i) / n)
-			_prev[i] = _pts[i]
-	var g := Vector3(0, -9.8, 0) * delta * delta
-	for i in range(1, n):
-		var p := _pts[i]
-		var v := (p - _prev[i]) * 0.92
-		_prev[i] = p
-		_pts[i] = p + v + g
-	var seg := length / n
-	for _it in 12:
-		_pts[0] = a
-		_pts[n] = b
-		for i in n:
-			var d := _pts[i + 1] - _pts[i]
-			var l := d.length()
-			if l < 0.00001:
-				continue
-			var corr := d * ((l - seg) / l) * 0.5
-			if i != 0:
-				_pts[i] += corr
-			if i + 1 != n:
-				_pts[i + 1] -= corr
-		# leichte Biegesteifigkeit gegen Zickzack
-		for i in range(1, n):
-			_pts[i] = _pts[i].lerp((_pts[i - 1] + _pts[i + 1]) * 0.5, 0.15)
-		for i in range(1, n):
-			var h: float = Game.surface_height(_pts[i]) + radius
-			if _pts[i].y < h:
-				_pts[i].y = h
-				# Reibung auf der Fläche
-				_prev[i].x = lerpf(_prev[i].x, _pts[i].x, 0.5)
-				_prev[i].z = lerpf(_prev[i].z, _pts[i].z, 0.5)
+	var k := 1.0 - exp(-delta * FOLLOW)
+	for i in n + 1:
+		var t := float(i) / n
+		var base := _bezier(a, c1, c2, b, t)
+		var p := base
+		p.y -= sin(PI * t) * sag
+		# auf Tisch/Tresen aufliegen (Fläche anhand der ungesenkten Kurve bestimmen)
+		var floor_h: float = Game.surface_height(Vector3(p.x, maxf(base.y, p.y), p.z)) + radius
+		p.y = maxf(p.y, floor_h)
+		if i == 0 or i == n or first:
+			_pts[i] = p
+		else:
+			_pts[i] = _pts[i].lerp(p, k)
 	_pts[0] = a
 	_pts[n] = b
 	_update_meshes()

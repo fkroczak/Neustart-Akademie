@@ -37,6 +37,11 @@ var beeper: AudioStreamPlayer3D
 const BLACK := Color(0.04, 0.04, 0.045)
 const USB3_BLUE := Color(0.1, 0.3, 0.85)
 const SILVER := Color(0.62, 0.64, 0.66)
+const SHORT := {
+	"dp": "DP", "hdmi": "HDMI", "usb2_1": "USB2", "usb2_2": "USB2", "usb3_1": "USB 5G", "usb3_2": "USB 5G",
+	"usbc": "USB-C", "rj45": "LAN", "line_in": "IN", "line_out": "OUT", "mic": "MIC", "c14": "230V~",
+	"front_usb1": "5G", "front_usb2": "5G",
+}
 
 
 func _ready() -> void:
@@ -191,9 +196,9 @@ func _port(id: String, type: String, lbl: String, pos: Vector3, size: Vector2, c
 	p.position = pos
 	if front:
 		p.rotation_degrees.y = 180
+	p.short_label = SHORT.get(id, "")
 	add_child(p)
-	Build.box(p, Vector3(size.x, size.y, 0.004), Vector3(0, 0, -0.001), color)
-	Build.collider(p, Vector3(size.x + 0.006, size.y + 0.006, 0.012))
+	p.build_face(size, color, type == "klinke")
 	ports[id] = p
 	return p
 
