@@ -1,13 +1,19 @@
 class_name Monitor
 extends Node3D
-## Monitor mit mehreren Eingängen (auf der Rückseite, +Z). Bildschirm zeigt nach -Z.
-## Eigene Stromversorgung wird im Prototyp vorausgesetzt.
+## Monitor mit mehreren Eingängen und Netzeingang C14 (auf der Rückseite, +Z). Bildschirm zeigt nach -Z.
+## arm = true: an einem schwenkbaren Monitorarm (VESA) statt auf dem Standfuß; [R] schwenkt um 180°,
+## damit die Anschlüsse auf der Rückseite erreichbar sind. Ursprung = Fußpunkt, Bildmitte bei y = 0,2 + Höhe/2.
 
 var model_name := "Monitor"
 var screen_size := Vector2(0.5, 0.28)
 var inputs: Array = []   ## [[typ, bezeichnung], ...]
 var info := ""
 var ports: Array = []
+var power_port: Port
+var arm := false
+var swiveled := false
+var _led: MeshInstance3D
+var _swiveling := false
 var shown := "?"
 var _screen_mat: StandardMaterial3D
 var _screen_label: Label3D
@@ -23,9 +29,14 @@ func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Moni
 
 func _ready() -> void:
 	var dark := Color(0.08, 0.08, 0.09)
-	Build.box(self, Vector3(0.24, 0.015, 0.16), Vector3(0, 0.0075, 0.02), dark)
-	Build.box(self, Vector3(0.05, 0.2, 0.025), Vector3(0, 0.11, 0.05), dark)
 	var cy := 0.2 + screen_size.y / 2
+	if arm:
+		# VESA-100-Platte auf der Rückseite, der Arm selbst gehört zur Werkbank
+		Build.box(self, Vector3(0.12, 0.12, 0.012), Vector3(0, cy, 0.024), Color(0.2, 0.2, 0.22))
+		Build.box(self, Vector3(0.05, 0.05, 0.03), Vector3(0, cy, 0.045), Color(0.25, 0.25, 0.27))
+	else:
+		Build.box(self, Vector3(0.24, 0.015, 0.16), Vector3(0, 0.0075, 0.02), dark)
+		Build.box(self, Vector3(0.05, 0.2, 0.025), Vector3(0, 0.11, 0.05), dark)
 	var body := Clickable.new()
 	body.display_name = model_name
 	body.position = Vector3(0, cy, 0)
@@ -33,8 +44,10 @@ func _ready() -> void:
 	var bs := Vector3(screen_size.x + 0.024, screen_size.y + 0.024, 0.035)
 	Build.box(body, bs, Vector3.ZERO, dark)
 	Build.collider(body, bs)
-	body.prompt_cb = func(_p): return "%s – [E] Bildschirm benutzen" % model_name
+	body.prompt_cb = func(_p): return "%s – [E] Bildschirm benutzen%s" % [model_name, " · [R] schwenken (Anschlüsse hinten)" if arm else ""]
 	body.on_interact = func(_p): Game.fall.on_monitor_click(self)
+	if arm:
+		body.on_alt = func(_p): swivel()
 	body.inspect_cb = func(): return _inspect()
 	_screen_mat = StandardMaterial3D.new()
 	_screen_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -48,8 +61,11 @@ func _ready() -> void:
 	body.add_child(scr)
 	_screen_label = Build.label(body, "", Vector3(0, 0, -0.019), 48, Color.WHITE, screen_size.x / 1100.0)
 	_screen_label.rotation_degrees.y = 180
+	_screen_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_screen_label.width = 1000.0
 	var brand := Build.label(body, model_name, Vector3(0, -screen_size.y / 2 - 0.007, -0.0181), 24, Color(0.6, 0.6, 0.62), 0.0004)
 	brand.rotation_degrees.y = 180
+	_led = Build.led(body, Vector3(screen_size.x / 2 - 0.01, -screen_size.y / 2 - 0.007, -0.0185), 0.003)
 	# Eingänge auf der Rückseite
 	var n := inputs.size()
 	for i in n:
@@ -67,7 +83,43 @@ func _ready() -> void:
 		var sz := _port_size(inp[0])
 		p.build_face(sz, Color(0.02, 0.02, 0.02) if inp[0] != "vga" else Color(0.15, 0.25, 0.7), false, Vector3(0, sz.y / 2 + 0.007, 0.0012))
 		ports.append(p)
-	_set_screen("nocable", "")
+	# Netzeingang (Kaltgerätebuchse C14) rechts unten auf der Rückseite
+	power_port = Port.new()
+	power_port.port_type = "c13"
+	power_port.label_text = "%s: Netzeingang (C14)" % model_name
+	power_port.display_name = power_port.label_text
+	power_port.short_label = "AC IN"
+	power_port.device = self
+	power_port.info = "Kaltgeräte-Einbaustecker C14 – das Kaltgerätekabel (C13) liefert 230 V. Ohne Strom bleibt der Bildschirm schwarz, die Betriebs-LED aus."
+	power_port.position = Vector3(screen_size.x / 2 - 0.06, cy - screen_size.y / 2 + 0.04, 0.018)
+	add_child(power_port)
+	power_port.build_face(Vector2(0.025, 0.019), Color(0.02, 0.02, 0.02), false, Vector3(0, 0.018, 0.0012))
+	_set_screen("off", "")
+
+
+## Strom liegt an, wenn das Kaltgerätekabel fest steckt und am anderen Ende eine eingeschaltete Quelle hängt.
+func has_power() -> bool:
+	var p = power_port.plug
+	if p == null or not p.seated:
+		return false
+	var o = p.cable.other(p)
+	if o == null or o.state != "plugged" or not o.seated:
+		return false
+	var src = o.port.device
+	return src != null and src.has_method("is_on") and src.is_on()
+
+
+## Schwenkt den Monitor am Arm um 180° (Bildschirm zur Wand, Anschlüsse nach vorn) und zurück.
+func swivel() -> void:
+	if _swiveling:
+		return
+	_swiveling = true
+	swiveled = not swiveled
+	Game.add_time(3)
+	var tw := create_tween()
+	tw.tween_property(self, "rotation:y", rotation.y + PI, 0.5)
+	tw.tween_callback(func(): _swiveling = false)
+	Game.msg("%s geschwenkt – %s." % [model_name, "Anschlüsse zeigen jetzt zu dir" if swiveled else "Bildschirm zeigt wieder nach vorn"])
 
 
 func _port_size(t: String) -> Vector2:
@@ -110,6 +162,9 @@ func has_cable() -> bool:
 
 
 func refresh(pc) -> void:
+	if not has_power():
+		_set_screen("off", "")
+		return
 	var src = current_source()
 	var st := "nocable"
 	var inp := ""
@@ -117,10 +172,13 @@ func refresh(pc) -> void:
 		st = "nosignal"
 	if src != null:
 		inp = str(src[0].label_text).split("Eingang ")[1]
+		inp = inp.replace("|", "/")
 		if src[1].video and src[1].device == pc:
 			var s: String = pc.screen_state()
 			if s != "":
 				st = s
+	if st == "desktop" and Game.net:
+		inp += "|" + Game.net.status_short(pc)
 	_set_screen(st, inp)
 
 
@@ -135,7 +193,11 @@ func _set_screen(st: String, inp: String) -> void:
 	shown = key
 	var bg := Color(0.02, 0.02, 0.025)
 	var txt := ""
+	if _led:
+		Build.set_led(_led, st != "off", Color(0.3, 0.7, 1.0) if st in ["post", "boot", "desktop", "shutdown"] else Color(1.0, 0.6, 0.1))
 	match st:
+		"off":
+			bg = Color(0.01, 0.01, 0.012)
 		"nocable":
 			txt = "Kein Kabel angeschlossen"
 		"nosignal":
@@ -148,7 +210,10 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Wird gestartet ..."
 		"desktop":
 			bg = Color(0.05, 0.35, 0.45)
+			var net := inp.split("|")[1] if "|" in inp else ""
 			txt = "Fenster OS (fiktiv)\nAngemeldet: albers\n\n[ Start ]   Desktop bereit"
+			if net != "":
+				txt += "\nNetzwerk: " + net
 		"shutdown":
 			bg = Color(0.05, 0.2, 0.45)
 			txt = "Wird heruntergefahren ..."
@@ -167,5 +232,6 @@ func _inspect() -> String:
 	for i in inputs:
 		names.append(i[1])
 	t += ", ".join(names)
-	t += "\nAnzeige: " + status_text()
+	t += "\nStrom: " + ("liegt an" if has_power() else "KEIN STROM – Kaltgerätekabel und Steckdose prüfen")
+	t += "\nAnzeige: " + (status_text() if status_text() != "" else "dunkel")
 	return t

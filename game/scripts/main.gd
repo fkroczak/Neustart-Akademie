@@ -1,11 +1,23 @@
 extends Node3D
-## Baut das Systemhaus (Graybox) per Code auf und startet Fall 1.
-## Koordinaten: Tresen bei z = -3, Kundenbereich dahinter, Werkbank frei stehend bei z = 1,5.
+## Baut das Systemhaus per Code auf und startet Fall 1.
+## Koordinaten: Raum x = -5 … 5, z = -5 … 4. Kundenbereich mit Tresen bei z = -3, Glaswand bei z = -1,
+## Werkstatt dahinter: drei Werkbänke an der Rückwand (z = 3,55), Serverschrank an der Wand bei x = -5.
 
-const BENCH_TOP := 0.904
 const COUNTER_TOP := 1.05
+const BENCH_Z := 3.55
+const BENCH_X := [2.25, 0.0, -2.25]   ## aus Spielersicht (Blick nach +Z) von links nach rechts
+const MONITORS := [
+	["Altgerät 19\" 4:3", Vector2(0.36, 0.28), [["vga", "VGA (D-Sub)"], ["dvi", "DVI-D"]],
+		"Analoger VGA- und digitaler DVI-D-Eingang. Kein HDMI/DP."],
+	["Office 24\"", Vector2(0.52, 0.29), [["hdmi", "HDMI"], ["dp", "DisplayPort"]],
+		"Standard-Büromonitor, Full HD."],
+	["Modern 27\" USB-C", Vector2(0.6, 0.34), [["usbc", "USB-C (DP-Alt-Mode)"], ["hdmi", "HDMI 2.0"], ["dp", "DisplayPort 1.4"]],
+		"WQHD. USB-C mit DisplayPort-Alt-Mode und 65 W Power Delivery."],
+]
 
 var mode := ""
+var _hand_h: Node3D
+var _hand_m: Node3D
 
 
 func _ready() -> void:
@@ -15,11 +27,14 @@ func _ready() -> void:
 	Game.cables = {}
 	Game.monitors = []
 	Game.surfaces = []
+	Game.benches = []
+	Game.bench = null
+	Game.strip = null
 	Game.speed = 1.0
 	_environment()
 	_room()
+	_partition()
 	_counter()
-	_bench()
 	var hud := HUD.new()
 	add_child(hud)
 	Game.hud = hud
@@ -27,9 +42,10 @@ func _ready() -> void:
 	add_child(fall)
 	Game.fall = fall
 	_customer()
-	_power_strip()
 	_pc(fall)
-	_monitors()
+	_benches()
+	_network()
+	_lab_details()
 	_cables()
 	_player()
 	hud.show_help(true)
@@ -39,92 +55,113 @@ func _ready() -> void:
 		add_child(r)
 
 
+func _process(_d: float) -> void:
+	# Wanduhr zeigt die Spielzeit
+	if Game.fall and _hand_h:
+		var t: float = Fall1.START_CLOCK + Game.fall.game_time
+		_hand_m.rotation.z = -fmod(t / 3600.0, 1.0) * TAU
+		_hand_h.rotation.z = -fmod(t / 43200.0, 1.0) * TAU
+
+
+# ---------------------------------------------------------------- Raum
+
 func _environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.5, 0.55, 0.6)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.78, 0.78, 0.82)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_color = Color(0.8, 0.8, 0.84)
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_energy = 0.35
+	sun.light_energy = 0.3
 	add_child(sun)
-	for p in [Vector3(0, 2.8, -2.6), Vector3(-3.0, 2.8, 0.5), Vector3(3.0, 2.8, 0.5)]:
+	for p in [Vector3(0, 2.75, -3.0), Vector3(-2.5, 2.75, 1.0), Vector3(2.5, 2.75, 1.0), Vector3(0, 2.75, 2.4)]:
 		var o := OmniLight3D.new()
 		o.position = p
-		o.omni_range = 7.0
-		o.light_energy = 0.9
+		o.omni_range = 6.5
+		o.light_energy = 0.75
 		add_child(o)
-	var bench_light := OmniLight3D.new()
-	bench_light.position = Vector3(0, 2.2, 1.3)
-	bench_light.omni_range = 4.0
-	bench_light.light_energy = 1.4
-	bench_light.shadow_enabled = true
-	add_child(bench_light)
 
 
 func _room() -> void:
-	var wall := Color(0.86, 0.86, 0.83)
-	Build.solid(self, Vector3(10, 0.1, 9), Vector3(0, -0.05, -0.5), Color(0.55, 0.57, 0.6))
+	var wall := Color(0.88, 0.88, 0.86)
+	var floor_ := Build.solid(self, Vector3(10, 0.1, 9), Vector3(0, -0.05, -0.5), Color(0.6, 0.62, 0.64))
+	floor_.get_child(0).material_override = Tex.mat("tiles", 0.6)
 	# Teppich im Kundenbereich (später relevant für ESD-Aufladung)
-	Build.box(self, Vector3(9.9, 0.01, 1.6), Vector3(0, 0.005, -4.2), Color(0.35, 0.22, 0.2))
+	Build.box(self, Vector3(9.9, 0.01, 3.9), Vector3(0, 0.005, -3.0), Color(0.33, 0.24, 0.22))
 	Build.solid(self, Vector3(10, 3, 0.1), Vector3(0, 1.5, -5.0), wall)
 	Build.solid(self, Vector3(10, 3, 0.1), Vector3(0, 1.5, 4.0), wall)
 	Build.solid(self, Vector3(0.1, 3, 9), Vector3(-5.0, 1.5, -0.5), wall)
 	Build.solid(self, Vector3(0.1, 3, 9), Vector3(5.0, 1.5, -0.5), wall)
-	Build.box(self, Vector3(10, 0.05, 9), Vector3(0, 3.02, -0.5), Color(0.93, 0.93, 0.92))
-	# Eingangstür (Optik)
+	# Sockelleisten
+	for s in [[Vector3(10, 0.08, 0.02), Vector3(0, 0.04, 3.94)], [Vector3(0.02, 0.08, 9), Vector3(-4.94, 0.04, -0.5)], [Vector3(0.02, 0.08, 9), Vector3(4.94, 0.04, -0.5)]]:
+		Build.box(self, s[0], s[1], Color(0.3, 0.3, 0.32))
+	# Rasterdecke mit LED-Panels
+	Build.box_m(self, Vector3(10, 0.04, 9), Vector3(0, 3.02, -0.5), Tex.mat("ceiling", 0.625))
+	for x in [-2.5, 0.0, 2.5]:
+		for z in [-3.0, -0.6, 1.4, 2.9]:
+			Build.box(self, Vector3(0.6, 0.012, 0.6), Vector3(x, 2.995, z), Color(0.97, 0.98, 1.0), 1.6)
+	# Eingangstür und Schild
 	Build.box(self, Vector3(1.0, 2.1, 0.03), Vector3(-3.5, 1.05, -4.94), Color(0.45, 0.6, 0.7))
-	Build.label(self, "NEUSTART-AKADEMIE  ·  IT-Systemhaus", Vector3(0, 2.6, -4.94), 96, Color(0.1, 0.25, 0.45), 0.0022)
-	var sign2 := Build.label(self, "Werkstatt", Vector3(0, 2.4, 3.94), 72, Color(0.15, 0.15, 0.2), 0.003)
-	sign2.rotation_degrees.y = 180
-	# Lager-Regal (Optik)
-	for i in 4:
-		Build.solid(self, Vector3(0.5, 0.03, 1.6), Vector3(4.65, 0.4 + i * 0.5, 1.8), Color(0.5, 0.4, 0.3))
-	for i in 6:
-		Build.box(self, Vector3(0.35, 0.22, 0.3), Vector3(4.65, 0.53 + (i % 3) * 0.5, 1.3 + (i / 3) * 0.8), Color(0.7, 0.6, 0.4))
-	var lager := Build.label(self, "Lager (später freischaltbar)", Vector3(4.94, 2.3, 1.8), 48, Color(0.2, 0.2, 0.2), 0.0025)
-	lager.rotation_degrees.y = -90
-	# Werkzeugwand mit dem Startwerkzeug
-	Build.box(self, Vector3(1.6, 1.0, 0.02), Vector3(0, 1.55, 3.94), Color(0.75, 0.68, 0.55))
-	for i in 5:
-		Build.cylinder(self, 0.008 + i * 0.001, 0.2, Vector3(-0.3 + i * 0.12, 1.55, 3.9), Color(0.85, 0.2, 0.15))
-	var tw := Build.label(self, "Werkzeugwand: Schraubendreher-Set\n(ESD-Armband, Piezo-Speaker ... im Shop)", Vector3(0, 1.2, 3.92), 32, Color(0.2, 0.15, 0.1), 0.0018)
-	tw.rotation_degrees.y = 180
+	Build.box(self, Vector3(0.04, 0.3, 0.04), Vector3(-3.1, 1.05, -4.91), Color(0.7, 0.7, 0.72))
+	Build.label(self, "NEUSTART-AKADEMIE  ·  IT-Systemhaus", Vector3(0.4, 2.6, -4.94), 96, Color(0.1, 0.25, 0.45), 0.0022)
+	Build.label(self, "Reparatur · Aufrüstung · Netzwerk · Vor-Ort-Service", Vector3(0.4, 2.38, -4.94), 48, Color(0.3, 0.35, 0.4), 0.0018)
+
+
+func _partition() -> void:
+	# Glaswand zwischen Kundenbereich und Werkstatt, Durchgang in der Mitte (x = -1 … 1)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.7, 0.85, 0.95, 0.18)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.1
+	var frame := Color(0.55, 0.57, 0.6)
+	for side in [-1, 1]:
+		var cx: float = side * 3.0
+		var sb := Build.solid(self, Vector3(4.0, 2.4, 0.03), Vector3(cx, 1.2, -1.0), frame)
+		sb.get_child(0).material_override = glass
+		Build.box(self, Vector3(4.0, 0.05, 0.06), Vector3(cx, 0.025, -1.0), frame)
+		Build.box(self, Vector3(4.0, 0.05, 0.06), Vector3(cx, 2.4, -1.0), frame)
+		Build.box(self, Vector3(0.06, 2.4, 0.06), Vector3(side * 1.0, 1.2, -1.0), frame)
+		Build.box(self, Vector3(4.0, 0.12, 0.005), Vector3(cx, 1.3, -1.02), Color(0.3, 0.42, 0.58))
+	Build.box(self, Vector3(10, 0.6, 0.06), Vector3(0, 2.7, -1.0), Color(0.85, 0.85, 0.83))
+	Build.box(self, Vector3(2.0, 0.06, 0.06), Vector3(0, 2.4, -1.0), frame)
+	var s := Build.label(self, "WERKSTATT · IT-Labor", Vector3(0, 2.7, -1.035), 72, Color(0.1, 0.25, 0.45), 0.0022)
+	s.rotation_degrees.y = 180
+	var s2 := Build.label(self, "Zutritt nur für Personal", Vector3(0, 2.55, -1.035), 40, Color(0.3, 0.3, 0.32), 0.0018)
+	s2.rotation_degrees.y = 180
+	var s3 := Build.label(self, "ESD-Schutzzone (EPA) – nur geerdet arbeiten", Vector3(0, 2.7, -0.965), 56, Color(0.15, 0.15, 0.15), 0.0018)
+	s3.rotation_degrees.y = 0
 
 
 func _counter() -> void:
-	Build.solid(self, Vector3(4, COUNTER_TOP - 0.03, 0.6), Vector3(0, (COUNTER_TOP - 0.03) / 2, -3.0), Color(0.3, 0.4, 0.5))
-	Build.box(self, Vector3(4.1, 0.03, 0.7), Vector3(0, COUNTER_TOP - 0.015, -3.0), Color(0.85, 0.85, 0.82))
-	var l := Build.label(self, "Annahme", Vector3(0, 0.7, -2.69), 64, Color(1, 1, 1), 0.002)
-	l.rotation_degrees.y = 0
+	Build.solid(self, Vector3(4, COUNTER_TOP - 0.03, 0.6), Vector3(0, (COUNTER_TOP - 0.03) / 2, -3.0), Color(0.3, 0.42, 0.58))
+	Build.box_m(self, Vector3(4.1, 0.03, 0.7), Vector3(0, COUNTER_TOP - 0.015, -3.0), Tex.mat("wood", 0.5))
+	Build.label(self, "Annahme · Abholung", Vector3(0, 0.7, -2.69), 64, Color(1, 1, 1), 0.002)
 	Game.surfaces.append([Rect2(-2.05, -3.35, 4.1, 0.7), COUNTER_TOP])
-	# Ticket-PC am Tresen (Optik)
-	Build.box(self, Vector3(0.5, 0.3, 0.03), Vector3(-1.4, COUNTER_TOP + 0.3, -3.1), Color(0.08, 0.08, 0.09))
-	Build.box(self, Vector3(0.46, 0.26, 0.005), Vector3(-1.4, COUNTER_TOP + 0.3, -3.082), Color(0.2, 0.45, 0.6), 0.6)
-
-
-func _bench() -> void:
-	var wood := Color(0.62, 0.5, 0.36)
-	Build.solid(self, Vector3(2.8, 0.04, 0.8), Vector3(0, 0.88, 1.5), wood)
-	for p in [Vector3(-1.35, 0.43, 1.15), Vector3(1.35, 0.43, 1.15), Vector3(-1.35, 0.43, 1.85), Vector3(1.35, 0.43, 1.85)]:
-		Build.solid(self, Vector3(0.05, 0.86, 0.05), p, Color(0.3, 0.3, 0.32))
-	Build.box(self, Vector3(2.6, 0.004, 0.7), Vector3(0, BENCH_TOP - 0.002, 1.5), Color(0.3, 0.33, 0.36))
-	var l := Build.label(self, "Werkbank 1", Vector3(-1.1, 0.875, 1.098), 48, Color(0.15, 0.1, 0.05), 0.0012)
-	l.rotation_degrees.y = 180
-	Game.surfaces.append([Rect2(-1.4, 1.1, 2.8, 0.8), BENCH_TOP])
-	Game.bench_pc_pos = Vector3(1.05, BENCH_TOP, 1.45)
-	Game.bench_schuko_rest = Transform3D(Basis(Vector3.UP, 2.6), Vector3(0.78, BENCH_TOP, 1.62))
-	# Kabelkiste
-	Build.box(self, Vector3(0.95, 0.004, 0.2), Vector3(-0.85, BENCH_TOP + 0.001, 1.2), Color(0.2, 0.22, 0.25))
-	var kl := Build.label(self, "Kabelkiste", Vector3(-0.85, BENCH_TOP + 0.003, 1.29), 40, Color(0.9, 0.9, 0.9), 0.0008)
-	kl.rotation_degrees.x = -90
-	kl.rotation_degrees.z = 180
+	# Ticket-PC und Etikettendrucker am Tresen (Optik)
+	Build.box(self, Vector3(0.5, 0.3, 0.03), Vector3(-1.4, COUNTER_TOP + 0.32, -3.1), Color(0.08, 0.08, 0.09))
+	Build.box(self, Vector3(0.46, 0.26, 0.005), Vector3(-1.4, COUNTER_TOP + 0.32, -3.082), Color(0.2, 0.45, 0.6), 0.6)
+	var tl := Build.label(self, "Ticketsystem\nAnnahme #20261221-01", Vector3(-1.4, COUNTER_TOP + 0.32, -3.078), 32, Color(1, 1, 1), 0.0009)
+	tl.rotation_degrees.y = 0
+	Build.box(self, Vector3(0.05, 0.17, 0.05), Vector3(-1.4, COUNTER_TOP + 0.085, -3.14), Color(0.1, 0.1, 0.1))
+	Build.box(self, Vector3(0.2, 0.012, 0.16), Vector3(-1.4, COUNTER_TOP + 0.006, -3.14), Color(0.1, 0.1, 0.1))
+	Build.box(self, Vector3(0.44, 0.02, 0.14), Vector3(-1.4, COUNTER_TOP + 0.01, -2.85), Color(0.12, 0.12, 0.13))
+	Build.box(self, Vector3(0.12, 0.1, 0.2), Vector3(-0.8, COUNTER_TOP + 0.05, -3.1), Color(0.9, 0.9, 0.88))
+	var lp := Build.label(self, "Etikettendrucker", Vector3(-0.8, COUNTER_TOP + 0.06, -2.999), 24, Color(0.2, 0.2, 0.2), 0.0007)
+	lp.rotation_degrees.y = 0
+	# Regal „Abholung“ hinter dem Tresen
+	for i in 3:
+		Build.solid(self, Vector3(1.4, 0.03, 0.4), Vector3(3.6, 0.5 + i * 0.55, -1.3), Color(0.55, 0.57, 0.6))
+	for i in 4:
+		Build.box(self, Vector3(0.18, 0.38, 0.36), Vector3(3.15 + i * 0.3, 0.705, -1.3), Color(0.12, 0.12, 0.14))
+		Build.box(self, Vector3(0.08, 0.05, 0.002), Vector3(3.15 + i * 0.3, 0.8, -1.52), Color(0.95, 0.9, 0.4))
+	var ab := Build.label(self, "Fertig zur Abholung", Vector3(3.6, 1.85, -1.52), 48, Color(0.2, 0.2, 0.2), 0.0018)
+	ab.rotation_degrees.y = 180
 
 
 func _customer() -> void:
@@ -159,13 +196,6 @@ func _customer() -> void:
 	c.inspect_text = "Herr Albers, Privatkunde. Hat seinen Office-PC mitgebracht."
 
 
-func _power_strip() -> void:
-	var s := PowerStrip.new()
-	s.position = Vector3(0.62, BENCH_TOP, 1.22)
-	add_child(s)
-	Game.strip = s
-
-
 func _pc(fall: Fall1) -> void:
 	var pc := OfficePC.new()
 	pc.position = Vector3(0.55, COUNTER_TOP, -3.0)
@@ -175,26 +205,110 @@ func _pc(fall: Fall1) -> void:
 	pc.post_started.connect(fall.on_post_start)
 	pc.os_started.connect(fall.on_os_started)
 	pc.powered_off.connect(fall.on_pc_off)
+	var nic: Port = pc.port("rj45")
+	nic.set_meta("net", "nic")
+	nic.add_led(Vector3(-0.0055, 0.0085, 0.001), Color(0.3, 1.0, 0.3))
 
 
-func _monitors() -> void:
-	var defs := [
-		["Altgerät 19\" 4:3", Vector2(0.36, 0.28), [["vga", "VGA (D-Sub)"], ["dvi", "DVI-D"]],
-			"Analoger VGA- und digitaler DVI-D-Eingang. Kein HDMI/DP.", -1.05],
-		["Office 24\"", Vector2(0.52, 0.29), [["hdmi", "HDMI"], ["dp", "DisplayPort"]],
-			"Standard-Büromonitor, Full HD.", -0.4],
-		["Modern 27\" USB-C", Vector2(0.6, 0.34), [["usbc", "USB-C (DP-Alt-Mode)"], ["hdmi", "HDMI 2.0"], ["dp", "DisplayPort 1.4"]],
-			"WQHD. USB-C mit DisplayPort-Alt-Mode und 65 W Power Delivery.", 0.32],
-	]
-	for d in defs:
-		var m := Monitor.new().setup(d[0], d[1], d[2], d[3])
-		m.position = Vector3(d[4], BENCH_TOP, 1.72)
-		add_child(m)
-		Game.monitors.append(m)
+func _benches() -> void:
+	for i in 3:
+		var b := Workbench.new().setup(i + 1, MONITORS[i])
+		b.position = Vector3(BENCH_X[i], 0, BENCH_Z)
+		add_child(b)
+		Game.benches.append(b)
 
 
-func _rest(x: float, z: float, angle := PI, h := 0.0) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, angle), Vector3(x, BENCH_TOP + h, z))
+func _network() -> void:
+	var rack := ServerRack.new()
+	rack.position = Vector3(-4.63, 0, 0.9)
+	rack.rotation.y = -PI / 2
+	add_child(rack)
+	var net := Netzwerk.new()
+	add_child(net)
+	net.rack = rack
+	for b in Game.benches:
+		net.register_duct(b.duct)
+	Game.net = net
+	var sl := Build.label(self, "Serverschrank · Rack 01", Vector3(-4.94, 1.55, 0.9), 48, Color(0.2, 0.2, 0.25), 0.0018)
+	sl.rotation_degrees.y = 90
+
+
+func _lab_details() -> void:
+	# ESD-Zone: gelb-schwarze Bodenmarkierung vor den Werkbänken
+	var x0 := -3.4
+	var x1 := 3.4
+	var z0 := 2.35
+	for i in int((x1 - x0) / 0.2):
+		Build.box(self, Vector3(0.1, 0.003, 0.06), Vector3(x0 + 0.05 + i * 0.2, 0.0015, z0), Color(0.95, 0.8, 0.1))
+		Build.box(self, Vector3(0.1, 0.003, 0.06), Vector3(x0 + 0.15 + i * 0.2, 0.0015, z0), Color(0.08, 0.08, 0.08))
+	for x in [x0, x1]:
+		Build.box(self, Vector3(0.06, 0.003, 3.95 - z0), Vector3(x, 0.0015, (z0 + 3.95) / 2), Color(0.95, 0.8, 0.1))
+	var epa := Build.label(self, "EPA · ESD-Schutzzone", Vector3(0, 0.004, z0 + 0.15), 64, Color(0.95, 0.8, 0.1), 0.002)
+	epa.rotation_degrees.x = -90
+	epa.rotation_degrees.z = 180
+	# ESD-Prüfstation (Optik) neben dem Durchgang
+	Build.box(self, Vector3(0.12, 0.2, 0.05), Vector3(1.25, 1.3, -0.95), Color(0.2, 0.3, 0.5))
+	var et := Build.label(self, "ESD-Tester\nArmband/Schuhe", Vector3(1.25, 1.3, -0.924), 24, Color(1, 1, 1), 0.0008)
+	et.rotation_degrees.y = 180
+	# Whiteboard an der rechten Wand
+	Build.box(self, Vector3(0.02, 1.0, 1.6), Vector3(4.94, 1.6, -0.2), Color(0.97, 0.97, 0.97))
+	Build.box(self, Vector3(0.03, 0.03, 1.64), Vector3(4.93, 1.09, -0.2), Color(0.6, 0.6, 0.62))
+	var wb := Build.label(self, "HEUTE  21.12.\n- Fall 1: PC geht nicht an (Herr Albers)\n- 11:00 Abholung Drucker Fr. Sommer\n\nANNAHME-CHECKLISTE\n1. Fehlerbild erfragen  2. Daten/Sicherung?\n3. Zubehör notieren  4. Ticket anlegen\n\nNETZ:  VLAN 20 Werkstatt · 30 Gäste · 99 Mgmt", Vector3(4.925, 1.62, -0.2), 40, Color(0.1, 0.2, 0.5), 0.0016)
+	wb.rotation_degrees.y = -90
+	# Wanduhr (zeigt Spielzeit)
+	var clock := Node3D.new()
+	clock.position = Vector3(4.93, 2.45, -0.2)
+	clock.rotation_degrees.y = 90
+	add_child(clock)
+	Build.cylinder(clock, 0.16, 0.03, Vector3.ZERO, Color(0.95, 0.95, 0.95), true)
+	Build.cylinder(clock, 0.17, 0.025, Vector3(0, 0, 0.004), Color(0.15, 0.15, 0.17), true)
+	for i in 12:
+		var tick := Node3D.new()
+		tick.rotation.z = i * TAU / 12
+		tick.position.z = -0.016
+		clock.add_child(tick)
+		Build.box(tick, Vector3(0.006, 0.02, 0.002), Vector3(0, 0.135, 0), Color(0.1, 0.1, 0.1))
+	_hand_h = Node3D.new()
+	_hand_h.position.z = -0.018
+	clock.add_child(_hand_h)
+	Build.box(_hand_h, Vector3(0.01, 0.08, 0.002), Vector3(0, 0.04, 0), Color(0.1, 0.1, 0.1))
+	_hand_m = Node3D.new()
+	_hand_m.position.z = -0.02
+	clock.add_child(_hand_m)
+	Build.box(_hand_m, Vector3(0.006, 0.12, 0.002), Vector3(0, 0.06, 0), Color(0.1, 0.1, 0.1))
+	# Lagerregal mit beschrifteten Kisten
+	for i in 4:
+		Build.solid(self, Vector3(0.5, 0.03, 1.6), Vector3(4.7, 0.4 + i * 0.5, 1.4), Color(0.55, 0.57, 0.6))
+	for p in [Vector3(4.47, 1.0, 0.62), Vector3(4.47, 1.0, 2.18)]:
+		Build.box(self, Vector3(0.04, 2.0, 0.04), p, Color(0.3, 0.42, 0.58))
+	var boxes := ["HDD/SSD", "RAM", "Netzteile", "Lüfter", "Kabel", "Mainboards", "Tastaturen", "Mäuse", "Adapter"]
+	for i in boxes.size():
+		var y := 0.53 + (i / 3) * 0.5
+		var z := 0.9 + (i % 3) * 0.5
+		Build.box(self, Vector3(0.38, 0.22, 0.42), Vector3(4.7, y, z), Color(0.3, 0.45, 0.65) if i % 2 == 0 else Color(0.75, 0.6, 0.4))
+		var bl := Build.label(self, boxes[i], Vector3(4.505, y, z), 32, Color(1, 1, 1), 0.0011)
+		bl.rotation_degrees.y = -90
+		bl.outline_size = 6
+	var lager := Build.label(self, "Ersatzteillager", Vector3(4.94, 2.3, 1.4), 56, Color(0.2, 0.2, 0.2), 0.0022)
+	lager.rotation_degrees.y = -90
+	# Feuerlöscher (CO2, für Elektronik) und Elektroschrott-Tonne
+	Build.cylinder(self, 0.07, 0.5, Vector3(-4.85, 0.35, -0.6), Color(0.8, 0.1, 0.08))
+	Build.cylinder(self, 0.03, 0.08, Vector3(-4.85, 0.64, -0.6), Color(0.1, 0.1, 0.1))
+	var fl := Build.label(self, "CO2", Vector3(-4.78, 0.4, -0.6), 32, Color(1, 1, 1), 0.0008)
+	fl.rotation_degrees.y = 90
+	Build.cylinder(self, 0.25, 0.8, Vector3(3.75, 0.4, 2.8), Color(0.1, 0.35, 0.2))
+	var wl := Build.label(self, "Elektroschrott\n(WEEE)", Vector3(3.75, 0.6, 2.54), 32, Color(1, 1, 1), 0.0012)
+	wl.rotation_degrees.y = 180
+	# Werkstatt-Tisch für Abholgeräte in der Mitte (Optik): Rollwagen
+	var cart := Vector3(-3.6, 0, 1.0)
+	for h in [0.25, 0.85]:
+		Build.solid(self, Vector3(0.6, 0.03, 0.45), cart + Vector3(0, h, 0), Color(0.5, 0.52, 0.55))
+	for dx in [-0.28, 0.28]:
+		for dz in [-0.2, 0.2]:
+			Build.box(self, Vector3(0.025, 0.85, 0.025), cart + Vector3(dx, 0.45, dz), Color(0.3, 0.3, 0.32))
+	Build.box(self, Vector3(0.45, 0.2, 0.35), cart + Vector3(0, 0.98, 0), Color(0.12, 0.12, 0.14))
+	var cl := Build.label(self, "Eingang heute: Laptop (Fr. Sommer)", Vector3(-3.6, 1.1, 0.77), 24, Color(0.95, 0.9, 0.4), 0.0011)
+	cl.rotation_degrees.y = 180
 
 
 func _cables() -> void:
@@ -204,61 +318,12 @@ func _cables() -> void:
 	add_child(pw)
 	pw.add_plug("schuko", "Schuko-Stecker (Kundenkabel)", Color(0.08, 0.08, 0.08),
 		Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.3, COUNTER_TOP, -3.2)))
-	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Color(0.08, 0.08, 0.08), _rest(0.9, 1.6))
+	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Color(0.08, 0.08, 0.08),
+		Transform3D(Basis.IDENTITY, Vector3(0.55, COUNTER_TOP, -3.3)))
 	c13.insert_into(pc.c14, false, true)
 	# Zweiter Fehler: Netzteilschalter beim Umräumen versehentlich auf O gestellt
 	pc.set_psu(false)
 	Game.cables["power"] = pw
-
-	# Kabelkiste: Videokabel mit unterschiedlichen Steckern
-	var vids := [
-		["hdmi", "HDMI-Kabel", "HDMI-Stecker", null, Color(0.1, 0.1, 0.1), -1.3],
-		["dp", "DisplayPort-Kabel", "DisplayPort-Stecker", null, Color(0.12, 0.12, 0.2), -1.12],
-		["vga", "VGA-Kabel", "VGA-Stecker (D-Sub 15)", null, Color(0.15, 0.25, 0.7), -0.93],
-		["dvi", "DVI-D-Kabel", "DVI-D-Stecker", null, Color(0.85, 0.85, 0.85), -0.73],
-		["usbc", "USB-C-Kabel", "USB-C-Stecker", null, Color(0.4, 0.4, 0.42), -0.53],
-	]
-	for v in vids:
-		var c: Cable = Cable.new().setup("video", Color(0.1, 0.1, 0.1), 1.6, 0.003)
-		add_child(c)
-		c.add_plug(v[0], "%s (Ende A)" % v[2], v[4], _rest(v[5], 1.16, PI))
-		c.add_plug(v[0], "%s (Ende B)" % v[2], v[4], _rest(v[5] + 0.05, 1.26, PI))
-		Game.cables[v[0]] = c
-
-	# Tastatur und Maus (USB-A, Kabel fest am Gerät)
-	var kb := Clickable.new()
-	kb.display_name = "USB-Tastatur"
-	kb.position = Vector3(-0.15, BENCH_TOP, 1.3)
-	add_child(kb)
-	Build.box(kb, Vector3(0.44, 0.022, 0.14), Vector3(0, 0.011, 0), Color(0.12, 0.12, 0.13))
-	for row in 5:
-		Build.box(kb, Vector3(0.4, 0.004, 0.018), Vector3(0, 0.024, -0.05 + row * 0.024), Color(0.22, 0.22, 0.24))
-	Build.collider(kb, Vector3(0.44, 0.03, 0.14), Vector3(0, 0.015, 0))
-	kb.inspect_text = "USB-Tastatur, deutsches Layout (QWERTZ)."
-	var kb_end := Node3D.new()
-	kb_end.position = Vector3(0, 0.012, 0.075)
-	kb.add_child(kb_end)
-	var kc: Cable = Cable.new().setup("usb", Color(0.1, 0.1, 0.1), 1.5, 0.0025)
-	add_child(kc)
-	kc.add_plug("usb_a", "USB-A-Stecker (Tastatur)", Color(0.15, 0.15, 0.16), _rest(0.1, 1.2, PI))
-	kc.fixed_b = kb_end
-	Game.cables["kbd"] = kc
-
-	var mouse := Clickable.new()
-	mouse.display_name = "USB-Maus"
-	mouse.position = Vector3(0.22, BENCH_TOP, 1.3)
-	add_child(mouse)
-	Build.box(mouse, Vector3(0.06, 0.035, 0.105), Vector3(0, 0.0175, 0), Color(0.12, 0.12, 0.13))
-	Build.collider(mouse, Vector3(0.06, 0.035, 0.105), Vector3(0, 0.0175, 0))
-	mouse.inspect_text = "Optische USB-Maus."
-	var m_end := Node3D.new()
-	m_end.position = Vector3(0, 0.015, 0.055)
-	mouse.add_child(m_end)
-	var mc: Cable = Cable.new().setup("usb", Color(0.1, 0.1, 0.1), 1.5, 0.0025)
-	add_child(mc)
-	mc.add_plug("usb_a", "USB-A-Stecker (Maus)", Color(0.15, 0.15, 0.16), _rest(0.32, 1.18, PI))
-	mc.fixed_b = m_end
-	Game.cables["mouse"] = mc
 
 
 func _player() -> void:

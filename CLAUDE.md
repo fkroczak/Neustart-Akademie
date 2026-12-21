@@ -17,7 +17,10 @@ game/                  Godot-Projekt (project.godot)
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
 | `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf |
 | `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
-| `pc.gd`, `monitor.gd`, `power_strip.gd` | Geräte mit Anschlüssen und Simulation |
+| `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
+| `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
+| `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
+| `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
@@ -62,11 +65,15 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 - **Stecker:** Kontaktspitze bei lokal z = 0, Körper erstreckt sich nach +Z. `insert_depth` legt fest, wie weit der Stecker in der Buchse verschwindet; lose Stecker stehen `LOOSE_GAP` (1,2 cm) weiter heraus.
 - Realistische Größen verwenden (z. B. HDMI-Buchse 15 × 5,5 mm, Mini-Tower 18 × 38 × 40 cm).
 - Neue Tische/Ablagen in `Game.surfaces` eintragen, damit Kabel darauf aufliegen.
+- **Raum:** Kundenbereich z < −1 (Tresen z = −3), Glaswand bei z = −1, Werkstatt dahinter. Werkbänke an der Rückwand (z = 3,55), aus Spielersicht von links nach rechts Werkbank 1–3; Serverschrank an der Wand x = −5.
+- **Blickrichtung:** Wer vor einem Gerät steht (Blick nach +Z), hat lokal +X links. Das gilt auch für Werkbank-Layouts.
 
 ## Wichtige Bausteine
 
 - **Neuer Anschlusstyp:** Steckermodell in `Plug._spec()` (Kragen, Gehäuse, Aufschrift) ergänzen, Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
 - **Neues Gerät:** eigene Klasse mit Ports (`device = self`), `has_power()`/Zustandsmaschine nach dem Muster von `OfficePC`. Gerätezeiten mit `delta * Game.speed` rechnen (Zeitraffer).
+- **Netzwerk:** Ports tragen Meta `net` (`nic`, `jack`, `panel`, `switch`, `fw`) und ggf. `idx`/`panel`. `Netzwerk.trace()` folgt Patchkabeln und den fest verlegten Strecken Dose ↔ Patchpanel. Neue Netzwerkgeräte bekommen eine passende `net`-Rolle.
+- **Ablagen in bewegten Objekten:** `Plug.set_rest_local(node, xform)` bzw. `set_rest(xform, node)` – der Stecker wandert mit (Schublade, getragener PC).
 - **Interaktion:** `Clickable` mit `prompt_cb`, `on_interact` (E), `on_alt` (R), `on_hold` (4 s halten), `inspect_text`/`inspect_cb` (Nahansicht F). Prompts nennen die Taste: `"[E] ..."`.
 - **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[T]` schaltet Zeitraffer ×10.
 - **Meldungen:** `Game.msg(text)` für kurze Rückmeldungen; Fall-Ereignisse mit `fall.log_event()` für die Nachbesprechung protokollieren.

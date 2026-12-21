@@ -25,6 +25,8 @@ var restart_pending := false
 var psu_on := true
 var side_open := false
 var rotating := false
+## true, solange der Spieler den PC trägt (Ports werden dann nicht angezielt).
+var carried := false
 var c14: Port
 var ports: Dictionary = {}
 var fans: Array = []

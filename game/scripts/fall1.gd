@@ -43,6 +43,8 @@ var finished := false
 var asked := {}
 var ticket_created := false
 var pc_on_bench := false
+var carrying := false
+var bench = null               ## Workbench, auf der der PC steht
 var informed := false
 var case_opened := false
 var ever_powered := false
@@ -64,6 +66,13 @@ func _process(delta: float) -> void:
 	if finished:
 		return
 	game_time += delta * TIME_SCALE * Game.speed
+	if carrying and Game.player:
+		var cam: Camera3D = Game.player.camera
+		var yaw: float = Game.player.rotation.y
+		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+		pc.global_position = pc.global_position.lerp(Game.player.global_position + fwd * 0.55 + Vector3(0, 0.72, 0), minf(1.0, delta * 12.0))
+		pc.rotation.y = lerp_angle(pc.rotation.y, yaw, minf(1.0, delta * 12.0))
+		cam.force_update_transform()
 	if cur != null and pc.state == OfficePC.S.RUNNING:
 		for m in Game.monitors:
 			if m.shows_desktop():
@@ -98,8 +107,10 @@ func _clock_text() -> String:
 func _objective() -> String:
 	if not ticket_created:
 		return "Ein Kunde wartet am Tresen. Sprich ihn an."
+	if carrying:
+		return "Trage den PC zu einer Werkbank und stelle ihn ab [E]. Welcher Monitor passt zu den Anschlüssen?"
 	if not pc_on_bench:
-		return "Bring den PC des Kunden zur Werkbank."
+		return "Bring den PC des Kunden in die Werkstatt."
 	if not ever_powered:
 		return "Finde heraus, warum der PC nicht startet."
 	return "Teste das Gerät gründlich, dokumentiere im Ticket [N] und übergib es dem Kunden."
@@ -124,7 +135,7 @@ func talk_customer() -> void:
 			lbl += "   (Achtung: Der PC läuft noch!)"
 		opts.append([lbl, handover_dialog])
 	opts.append(["Gespräch beenden", Game.hud.close_dialog])
-	Game.hud.show_dialog("Herr Albers (Kunde)", last_line, opts)
+	Game.hud.show_dialog("Herr Albers", last_line, opts, "HA", "Privatkunde · Office-PC")
 
 
 func ask_question(id: String) -> void:
@@ -156,7 +167,7 @@ func inform() -> void:
 
 func handover_dialog() -> void:
 	Game.hud.show_dialog("Übergabe", "Gerät jetzt übergeben und abrechnen? Danach wird der Fall bewertet.",
-		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]])
+		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]], "HA", "Abrechnung")
 
 
 func handover() -> Dictionary:
@@ -166,7 +177,7 @@ func handover() -> Dictionary:
 	log_event("Übergabe und Abrechnung")
 	finished = true
 	result = evaluate()
-	Game.hud.show_result(_result_bbcode(result), restart)
+	Game.hud.show_result(_result_bbcode(result), restart, result["medal"])
 	return result
 
 
@@ -179,20 +190,16 @@ func restart() -> void:
 func pc_prompt(_p) -> String:
 	if not pc_on_bench:
 		if ticket_created:
-			return "PC des Kunden – [E] zur Werkbank tragen"
+			return "PC des Kunden – [E] aufnehmen und in die Werkstatt tragen"
 		return "PC des Kunden – erst annehmen (Kunden ansprechen)"
-	return "PC-Gehäuse – [R] drehen (Vorder-/Rückseite)"
+	return "PC-Gehäuse – [R] drehen (Vorder-/Rückseite) · [E] aufnehmen (andere Werkbank)"
 
 
 func pc_interact(_p) -> void:
-	if not pc_on_bench:
-		if ticket_created:
-			carry_pc()
-		else:
-			Game.msg("Nimm das Gerät erst offiziell an: Kunden ansprechen und Ticket anlegen.")
-	elif not _pc_tip_shown:
-		_pc_tip_shown = true
-		Game.msg("Tipp: [F] Nahansicht. Zur Rückseite: [R] drehen oder um die Werkbank laufen.")
+	if ticket_created:
+		carry_pc()
+	else:
+		Game.msg("Nimm das Gerät erst offiziell an: Kunden ansprechen und Ticket anlegen.")
 
 
 func pc_alt(_p) -> void:
@@ -200,18 +207,70 @@ func pc_alt(_p) -> void:
 		Game.pc.rotate_180()
 
 
+## PC aufnehmen: Er folgt dem Spieler, bis er auf einer Werkbank abgestellt wird.
+## Steckt noch etwas an der Werkbank, wird es vorher abgezogen (das Kundenkabel bleibt am PC).
 func carry_pc() -> void:
-	if pc_on_bench:
+	if carrying or Game.pc.state != OfficePC.S.OFF:
+		if Game.pc.state != OfficePC.S.OFF:
+			Game.msg("Erst herunterfahren – ein laufender PC wird nicht herumgetragen.")
 		return
+	var pc: OfficePC = Game.pc
+	var pulled := 0
+	for p in pc.ports.values():
+		if p.plug and p != pc.c14:
+			p.plug.pull_out(null)
+			pulled += 1
+	var cust = pc.c14.plug.cable.other(pc.c14.plug) if pc.c14.plug else null
+	if cust != null and cust.state == "plugged":
+		cust.pull_out(null)
+		pulled += 1
+	if cust != null:
+		cust.set_rest_local(pc, Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.04, 0.0, 0.28)))
+		cust.go_rest()
+	carrying = true
+	pc.carried = true
+	_set_collision(pc, false)
+	for b in Game.benches:
+		b.set_place_mode(true)
+	add_time(15)
+	if pulled > 0:
+		Game.msg("%d Kabel abgezogen. PC aufgenommen." % pulled)
+	else:
+		Game.msg("PC aufgenommen. Stell ihn an einer Werkbank ab – blau markiert ist der Stellplatz.")
+	log_event("PC aufgenommen")
+
+
+func place_pc(b) -> void:
+	if not carrying:
+		return
+	carrying = false
 	pc_on_bench = true
-	add_time(30)
-	var pc = Game.pc
+	bench = b
+	Game.bench = b
+	Game.strip = b.duct
+	var pc: OfficePC = Game.pc
+	pc.carried = false
+	for x in Game.benches:
+		x.set_place_mode(false)
 	var tw: Tween = pc.create_tween()
-	tw.tween_property(pc, "global_position", Game.bench_pc_pos, 0.6)
-	tw.parallel().tween_property(pc, "rotation:y", 0.0, 0.6)
-	Game.cables["power"].plug_a.set_rest(Game.bench_schuko_rest)
-	log_event("PC zur Werkbank gebracht")
-	Game.msg("PC steht auf der Werkbank.")
+	tw.tween_property(pc, "global_position", b.pc_spot(), 0.35)
+	tw.parallel().tween_property(pc, "rotation:y", b.global_rotation.y, 0.35)
+	tw.tween_callback(func(): _set_collision(pc, true))
+	if pc.c14.plug:
+		var cust = pc.c14.plug.cable.other(pc.c14.plug)
+		if cust != null and cust.state == "rest":
+			cust.set_rest(b.schuko_rest())
+			cust.go_rest()
+	add_time(15)
+	log_event("PC auf Werkbank %d gestellt" % b.no)
+	Game.msg("PC steht auf Werkbank %d (Monitor: %s). [F] Nahansicht, [R] drehen." % [b.no, b.monitor.model_name])
+
+
+static func _set_collision(n: Node, on: bool) -> void:
+	if n is CollisionObject3D:
+		n.collision_layer = 1 if on else 0
+	for c in n.get_children():
+		_set_collision(c, on)
 
 
 func on_case_opened() -> void:
@@ -358,7 +417,7 @@ func evaluate() -> Dictionary:
 func _result_bbcode(r: Dictionary) -> String:
 	var colors := {"gold": "#ffd34d", "silber": "#d8dde3", "bronze": "#d08a4e", "keine": "#ff6b6b"}
 	var names := {"gold": "GOLD", "silber": "SILBER", "bronze": "BRONZE", "keine": "NICHT BEHOBEN – Reklamation"}
-	var s := "[center][b][font_size=20]%s[/font_size][/b]\n[font_size=44][color=%s]%s[/color][/font_size][/center]\n\n" % [TITEL, colors[r["medal"]], names[r["medal"]]]
+	var s := "[center][b][font_size=20]%s[/font_size][/b]\n[font_size=28][color=%s]%s[/color][/font_size][/center]\n\n" % [TITEL, colors[r["medal"]], names[r["medal"]]]
 	s += "[b]Kriterien[/b]\n"
 	for c in r["criteria"]:
 		s += "[color=%s]%s[/color]  %s\n" % ["#7be07b" if c[0] else "#ff7b7b", "[+]" if c[0] else "[  ]", c[1]]
@@ -375,7 +434,7 @@ func _result_bbcode(r: Dictionary) -> String:
 		s += "%s  %s\n" % [mmss(events[i][0]), events[i][1]]
 	s += "\n[b]Idealer Weg[/b]\n"
 	s += "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
-	s += "Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
+	s += "An einer Werkbank mit passendem Monitor arbeiten, Monitor ans Netz (Kabelkanal), Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
 	s += "Starten, OS-Start abwarten, ordnungsgemäß herunterfahren. Alles abstecken, neu verkabeln, zweiter Kaltstart. "
 	s += "Gehäuse bleibt zu. Ticket wahrheitsgemäß dokumentieren, Kunden auf die Ursache hinweisen, übergeben."
 	return s

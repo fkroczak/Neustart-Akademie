@@ -58,16 +58,25 @@ func _run() -> void:
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
-	var hd: Cable = Game.cables["hdmi"]
-	var m2: Monitor = Game.monitors[1]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var hd: Cable = kab["hdmi"]
+	var m2: Monitor = wb.monitor
 
+	check(Game.benches.size() == 3, "Drei Werkbänke")
+	for b in Game.benches:
+		check(b.duct.sockets.size() == 4 and b.duct.jacks.size() == 4, "Werkbank %d: Kabelkanal mit 4 Schuko + 4 RJ45" % b.no)
 	f.ask_question("was")
 	f.ask_question("seit")
 	f.accept_device()
 	f.carry_pc()
+	check(f.carrying, "PC wird getragen")
+	await wait(0.5)
+	f.place_pc(wb)
 	await wait(1.0)
-	check(f.pc_on_bench, "PC steht auf der Werkbank")
-	check(Game.strip.sockets[0].try_insert(pw.plug_a), "Schuko in Steckdosenleiste")
+	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
+	check(pc.global_position.distance_to(wb.pc_spot()) < 0.02, "PC auf dem Stellplatz")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
 
 	# Fehler: Kabel lose -> keine Reaktion
 	pc.press_power()
@@ -75,8 +84,8 @@ func _run() -> void:
 	check(pc.state == OfficePC.S.OFF, "Loses Kaltgerätekabel: PC bleibt aus")
 
 	# Falsche Stecker werden abgewiesen
-	check(not pc.port("hdmi").try_insert(Game.cables["vga"].plug_a), "VGA passt nicht in HDMI")
-	check(not pc.port("dp").try_insert(Game.cables["hdmi"].plug_a), "HDMI passt nicht in DP")
+	check(not pc.port("hdmi").try_insert(kab["vga"].plug_a), "VGA passt nicht in HDMI")
+	check(not pc.port("dp").try_insert(kab["hdmi"].plug_a), "HDMI passt nicht in DP")
 
 	if mode == "keine":
 		var r0 := f.handover()
@@ -101,29 +110,65 @@ func _run() -> void:
 		_finish()
 		return
 
-	# Zielhilfe: 2 cm neben der HDMI-Buchse zielen -> Buchse wird gewählt
+	# Zielhilfe: 2 cm neben der HDMI-Buchse zielen -> Buchse wird gewählt (Rückseite zum Spieler drehen)
+	pc.rotate_180()
 	await wait(0.6)
 	var hp: Port = pc.port("hdmi")
-	var ziel := hp.global_position + Vector3(0.02, 0.0, 0.0)
-	aim(Vector3(hp.global_position.x, 0, hp.global_position.z + 0.75), ziel)
+	var ziel := hp.global_position + hp.global_transform.basis.x * 0.02
+	var stand := hp.global_position + hp.global_transform.basis.z * 0.75
+	aim(Vector3(stand.x, 0, stand.z), ziel)
 	await get_tree().process_frame
 	var t = Game.player.pick_target()
 	check(t == hp, "Zielhilfe fängt HDMI-Buchse 2 cm daneben ein (%s)" % (t.display_name if t else "nichts"))
 	Game.player.held_plug = null
 
-	# USB-C am PC ist nur Daten: kein Bild
-	var uc: Cable = Game.cables["usbc"]
+	# USB-C am PC ist nur Daten: kein Bild (Monitor 3 an Werkbank 3 mit Strom versorgen)
+	var wb3: Workbench = Game.benches[2]
+	var m3: Monitor = wb3.monitor
+	check(wb3.duct.sockets[3].try_insert(wb3.cables["mpower"].plug_a), "Monitor 3 ans Netz")
+	var uc: Cable = kab["usbc"]
 	check(pc.port("usbc").try_insert(uc.plug_a), "USB-C in PC")
-	check(Game.monitors[2].port_by_type("usbc").try_insert(uc.plug_b), "USB-C in Monitor 3")
+	check(m3.port_by_type("usbc").try_insert(uc.plug_b), "USB-C in Monitor 3")
 
 	check(pc.port("hdmi").try_insert(hd.plug_a), "HDMI in PC")
 	check(m2.port_by_type("hdmi").try_insert(hd.plug_b), "HDMI in Monitor 2")
-	check(pc.port("usb2_1").try_insert(Game.cables["kbd"].plug_a), "Tastatur an USB")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a), "Tastatur an USB")
+	check(not m2.has_power(), "Monitor 2 ohne Netzkabel: kein Strom")
+	m2.swivel()
+	await wait(0.6)
+	check(m2.swiveled, "Monitor am Arm geschwenkt")
+	m2.swivel()
+	await wait(0.6)
+	check(not m2.swiveled, "Monitor zurückgeschwenkt")
+
+	# Netzwerk: Patchkabel aus der Schublade -> Dose WB2-1 -> (noch nicht rangiert)
+	var patch: Cable = wb.spawn_patch(null)
+	check(patch != null, "Patchkabel aus Schublade entnommen")
+	check(pc.port("rj45").try_insert(patch.plug_a), "Patchkabel in PC")
+	check(wb.duct.jacks[0].try_insert(patch.plug_b), "Patchkabel in Dose WB2-1")
 	pc.press_power()
 	check(await wait_state(OfficePC.S.RUNNING), "Start 1: Desktop")
 	await wait(0.3)
+	check(not m2.shows_desktop(), "Monitor 2 ohne Strom zeigt nichts")
+	check(wb.duct.sockets[1].try_insert(wb.cables["mpower"].plug_a), "Monitor 2 ans Netz")
+	await wait(0.3)
+	check(m2.has_power(), "Monitor 2 hat Strom")
 	check(m2.shows_desktop(), "Monitor 2 (HDMI) zeigt Desktop")
-	check(not Game.monitors[2].shows_desktop(), "Monitor 3 an USB-C-Datenport zeigt kein Bild")
+	check(not m3.shows_desktop(), "Monitor 3 an USB-C-Datenport zeigt kein Bild")
+	var net: Netzwerk = Game.net
+	check(not net.pc_status(pc)["link"], "Dose WB2-1 ohne Rangierung: kein Link")
+	var rk: ServerRack = net.rack
+	var rp: Cable = rk.spawn_patch(null)
+	check(rk.panel[4].try_insert(rp.plug_a) and rk.switch_ports[4].try_insert(rp.plug_b), "Patchpanel 5 auf Switch 5 rangiert")
+	await wait(0.4)
+	var ns: Dictionary = net.pc_status(pc)
+	check(ns["link"] and ns["vlan"] == 20, "PC im VLAN 20 Werkstatt (%s)" % ns["text"])
+	check(rk.switch_ports[4]._led_on and rk.switch_ports[23]._led_on, "Switch-LEDs Port 5 und Uplink leuchten")
+	check("VLAN 20" in m2.status_text(), "Desktop zeigt Netzwerkstatus")
+	rp.plug_b.pull_out(null)
+	rk.switch_ports[17].try_insert(rp.plug_b)
+	await wait(0.4)
+	check(net.pc_status(pc)["vlan"] == 30, "Umgepatcht auf Port 18: VLAN 30 Gäste")
 	pc.request_shutdown()
 	check(await wait_state(OfficePC.S.OFF), "Start 1: heruntergefahren")
 
@@ -132,10 +177,10 @@ func _run() -> void:
 			p.pull_out(null)
 		check(not pc.has_power(), "Abgesteckt: kein Strom")
 		pc.c14.try_insert(pw.plug_b)
-		Game.strip.sockets[1].try_insert(pw.plug_a)
+		wb.duct.sockets[2].try_insert(pw.plug_a)
 		pc.port("dp").try_insert(hd.plug_a) # absichtlich falsch: wird abgewiesen
-		Game.cables["dp"].plug_a.insert_into(pc.port("dp"))
-		Game.cables["dp"].plug_b.insert_into(m2.port_by_type("dp"))
+		kab["dp"].plug_a.insert_into(pc.port("dp"))
+		kab["dp"].plug_b.insert_into(m2.port_by_type("dp"))
 		await _boot_and_shutdown(m2)
 
 	if mode == "shot":
@@ -143,6 +188,10 @@ func _run() -> void:
 		_finish()
 		return
 
+	f.carry_pc()
+	check(f.carrying and pc.port("hdmi").plug == null, "Aufnehmen zieht Kabel an der Werkbank ab")
+	f.place_pc(wb)
+	await wait(0.5)
 	f.save_doc({"fa": true, "sicht": true, "inst": true, "schalter": true, "test1": true, "test2": mode == "gold", "kunde": true})
 	f.inform()
 	var r := f.handover()
@@ -158,26 +207,43 @@ func _screenshots() -> void:
 	Engine.time_scale = 1.0
 	Game.hud.show_help(false)
 	var p = Game.player
-	Game.pc.press_power()
-	await wait_state(OfficePC.S.RUNNING)
 	var pc: OfficePC = Game.pc
-	var box := Vector3(-0.9, 0.904, 1.21)
+	var wb: Workbench = Game.benches[1]
+	wb.duct.sockets[0].try_insert(Game.cables["power"].plug_a)
+	pc.press_power()
+	await wait_state(OfficePC.S.RUNNING)
+	var hp: Port = pc.port("hdmi")
+	var back := hp.global_transform.basis.z
+	var rk: ServerRack = Game.net.rack
+	var drawer: Drawer = wb.drawers[2]
+	drawer.toggle()
+	var front := func(pos: Vector3, d: float) -> Vector3: return Vector3(pos.x + back.x * d, 0, pos.z + back.z * d)
 	var views := [
-		["01_tresen", Vector3(0, 0, -1.6), Vector3(0, 1.3, -3.2), ""],
-		["02_werkbank", Vector3(-0.1, 0, 0.15), Vector3(-0.1, 0.9, 1.6), ""],
-		["03_rueckseite", Vector3(1.0, 0, 2.3), pc.port("usb3_1").global_position, ""],
-		["04_kabelkiste", Vector3(-0.9, 0, 0.75), box, ""],
-		["05_zielhilfe", Vector3(1.0, 0, 2.15), pc.port("dp").global_position + Vector3(0.01, 0.006, 0), "vga"],
-		["06_nah_hdmi", Vector3(1.0, 0, 2.2), pc.port("hdmi").global_position + Vector3(0.012, 0.004, 0), "hdmi"],
-		["07_power_taste", Vector3(1.0, 0, 0.75), pc.global_position + Vector3(0, 0.325, -0.2), ""],
+		["01_tresen", Vector3(0, 0, -1.6), Vector3(0, 1.3, -3.2), "", ""],
+		["02_werkstatt", Vector3(0.3, 0, -0.4), Vector3(0, 1.0, 3.5), "", ""],
+		["03_werkbank", Vector3(0.1, 0, 2.45), Vector3(0.1, 1.05, 3.65), "", ""],
+		["04_rueckseite", front.call(hp.global_position, 0.6), pc.port("usb3_1").global_position, "", ""],
+		["05_kabelkanal", Vector3(-0.35, 0, 2.75), wb.duct.sockets[1].global_position, "", ""],
+		["06_schublade", Vector3(-0.72, 0, 2.55), drawer.box.global_position + Vector3(0, 0.05, 0.15), "", ""],
+		["07_serverschrank", Vector3(-3.55, 0, 0.9), rk.switch_ports[11].global_position + Vector3(0, -0.12, 0), "", ""],
+		["08_zielhilfe", front.call(pc.port("dp").global_position, 0.55), pc.port("dp").global_position + Vector3(0.01, 0.006, 0), "vga", ""],
+		["09_nah_hdmi", front.call(hp.global_position, 0.6), hp.global_position + Vector3(0.012, 0.004, 0), "hdmi", ""],
+		["10_dialog", Vector3(0, 0, -2.4), Vector3(0, 1.4, -3.75), "", "dialog"],
+		["11_ticket", Vector3(0, 0, -2.4), Vector3(0, 1.4, -3.75), "", "ticket"],
 	]
 	for v in views:
 		if p.held_plug:
 			p.held_plug.go_rest()
 			p.held_plug = null
 		if v[3] != "":
-			Game.cables[v[3]].plug_a.take(p)
-		p.inspecting = v[0].begins_with("06") or v[0].begins_with("07")
+			wb.cables[v[3]].plug_a.take(p)
+		p.inspecting = v[0].begins_with("09")
+		match v[4]:
+			"dialog":
+				Game.fall.talk_customer()
+			"ticket":
+				Game.hud.close_dialog()
+				Game.fall.open_ticket()
 		aim(v[1], v[2])
 		await wait(1.5)
 		await RenderingServer.frame_post_draw
