@@ -74,6 +74,11 @@ var netzteil: Netzteil
 var speicher: Datentraeger
 ## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
 var bios_offen := false
+## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
+var bios_seite := "speicher"
+var cmos: CmosBatterie
+## POST hält bei CMOS-Fehler („Press F1 to Run SETUP“)
+var cmos_halt := false
 var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
 var _psu_last := 0.0
 var _fan_piep := false
@@ -339,6 +344,10 @@ func _g_stecker(ix: float) -> void:
 	speicher = Datentraeger.new()
 	interior.add_child(speicher)
 	speicher.baue(self, ix)
+	# CMOS-Batterie und UEFI-Einstellungen (Auftrag 1.9)
+	cmos = CmosBatterie.new()
+	interior.add_child(cmos)
+	cmos.baue(self, ix)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -690,8 +699,12 @@ func _start_post() -> void:
 		ram_fehler.emit()
 		return
 	if eps_sitzt:
-		post_logo = "VALTOR" + ("\n\nCPU Fan Error!" if cpu_luefter.fan_error() else "")
+		post_logo = "VALTOR" + ("\n\nCPU Fan Error!" if cpu_luefter.fan_error() else "") + cmos.post_meldung()
 		super()
+		# CMOS-Prüfsumme falsch: POST wartet auf [F1]
+		cmos_halt = cmos.fehler
+		if cmos_halt:
+			Game.msg("Startbildschirm: „CMOS Checksum Bad – CMOS Date/Time Not Set – Press F1 to Run SETUP“. Der Start hält an.")
 		# Lüfterfehler: eigener Signalton statt 1× kurz (siehe _process)
 		_fan_piep = cpu_luefter.fan_error()
 		beeped = beeped or _fan_piep
@@ -712,28 +725,41 @@ func screen_state() -> String:
 	return "" if _kurz or _ram_piep else super()
 
 
-## Taste im Bildschirmmodus während des POST: [F2] öffnet das UEFI-Setup, [Esc] verlässt es ohne Speichern.
+## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
+## [Esc] verlässt es ohne Speichern; auf der Seite „Main“ wählen Pfeile/Enter, [F10] speichert.
 func bios_taste(code: int) -> void:
-	if code == KEY_F2 and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
+	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
 		bios_offen = true
+		if bios_seite == "main":
+			cmos.setup_oeffnen()
 		Game.add_time(5)
 		if Game.fall:
-			Game.fall.log_event("UEFI-Setup geöffnet (F2)")
+			Game.fall.log_event("UEFI-Setup geöffnet (%s)" % ("F1" if code == KEY_F1 else "F2"))
 		bios_geoeffnet.emit()
 	elif code == KEY_ESCAPE and bios_offen:
-		bios_offen = false
-		t = POST_TIME - 1.0
+		_bios_verlassen()
 		Game.add_time(5)
 		if Game.fall:
 			Game.fall.log_event("UEFI-Setup ohne Speichern verlassen")
+	elif bios_offen and bios_seite == "main":
+		if cmos.setup_taste(code):
+			_bios_verlassen()
+			Game.msg("Einstellungen gespeichert, Neustart des POST.")
+
+
+func _bios_verlassen() -> void:
+	bios_offen = false
+	cmos_halt = false
+	t = POST_TIME - 1.0
 
 
 func bios_text() -> String:
-	return speicher.bios_text()
+	return cmos.bios_text() if bios_seite == "main" else speicher.bios_text()
 
 
+## Zusatzzeilen am Desktop: Laufwerke, Arbeitsspeicher, Uhr.
 func laufwerke_text() -> String:
-	return speicher.laufwerke_text()
+	return speicher.laufwerke_text() + "\nRAM: %s\nUhr: %s" % [cmos.ram_text(), cmos.uhr_text()]
 
 
 func _ram_signal() -> void:
@@ -798,6 +824,11 @@ func _process(real_delta: float) -> void:
 			bios_offen = false
 		else:
 			t = minf(t, 2.0)   # im UEFI-Setup läuft der POST nicht weiter
+	elif cmos_halt:
+		if state != S.POST:
+			cmos_halt = false
+		else:
+			t = minf(t, 2.0)   # „Press F1 to Run SETUP“: wartet auf Eingabe
 	elif _fan_piep and state == S.POST and t > 1.0:
 		# CPU_FAN unter dem Low Limit: Signalton 1× lang, 4× kurz statt 1× kurz, Start läuft weiter
 		_fan_piep = false
@@ -806,6 +837,7 @@ func _process(real_delta: float) -> void:
 		beep(c["muster"])
 		luefter_fehler.emit()
 	super(real_delta)
+	cmos.strom_pruefen(has_power())
 	_temperatur(real_delta * Game.speed)
 	_netzteil_pruefen(real_delta * Game.speed)
 	var on := state != S.OFF

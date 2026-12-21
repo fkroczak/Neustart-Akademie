@@ -106,7 +106,7 @@ const FEHLER := [
 		"signal": "Meldung zur CMOS-Prüfsumme beim POST",
 		"pruefweg": "Batteriespannung messen (Nennspannung 3 V).",
 		"loesung": "CR2032 tauschen, Uhrzeit und BIOS-Einstellungen neu setzen.",
-		"richtzeit": 20, "auftrag": "1.9", "status": "geplant"},
+		"richtzeit": 20, "auftrag": "1.9", "status": "spielbar", "geraet": "Gaming-PC"},
 	{"id": "bios-sata-deaktiviert", "bereich": "bios", "stufe": 1,
 		"titel": "„Zweite Festplatte ist weg“",
 		"ursache": "SATA-Port im BIOS deaktiviert.",

@@ -206,6 +206,11 @@ func zeigt_firmware() -> bool:
 
 func _set_screen(st: String, inp: String) -> void:
 	var key := st + "|" + inp
+	# Veränderliche Inhalte (UEFI-Auswahl, Uhr am Desktop) erneuern die Anzeige
+	if _pc and st == "bios" and _pc.has_method("bios_text"):
+		key += "|" + _pc.bios_text()
+	elif _pc and st == "desktop" and _pc.has_method("laufwerke_text"):
+		key += "|" + _pc.laufwerke_text()
 	if key == shown:
 		return
 	shown = key
