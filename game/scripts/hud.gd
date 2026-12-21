@@ -27,33 +27,37 @@ var result_panel: PanelContainer
 var result_text: RichTextLabel
 var _on_restart: Callable
 
-const HELP := """NEUSTART-AKADEMIE – Auftrag 1.1: „Der PC geht nicht an“
+const HELP_TITEL := "NEUSTART-AKADEMIE – Auftrag 1.1: „Der PC geht nicht an“"
 
-Du bist Level-1-Support im Systemhaus. Ein Kunde wartet am Tresen.
-
-STEUERUNG
-WASD – bewegen          Maus – umsehen
-E / Linksklick – benutzen, aufnehmen, einstecken, Schubladen öffnen
-R / Rechtsklick – Stecker andrücken, PC drehen, Monitor am Arm schwenken
-Q – gehaltenen Stecker ablegen
+const HELP_LINKS := """STEUERUNG
+WASD – bewegen
+Maus – umsehen
+E / Linksklick – benutzen, aufnehmen, einstecken
+R / Rechtsklick – andrücken, PC drehen, Monitor schwenken
+Q – gehaltenen Stecker hier ablegen
 F – Nahansicht (Inspektion) an/aus
-T – Zeitraffer an/aus (Warten auf Start/Updates; Arbeitszeit läuft mit)
-N – Ticket öffnen       H – Hilfe       Esc – Maus freigeben
+T – Zeitraffer an/aus (Arbeitszeit läuft mit)
+N – Ticket öffnen
+H – Hilfe
+Esc – Maus freigeben
 1–9 – Antwort im Dialog wählen
 
-WERKSTATT
-Drei Werkbänke mit unterschiedlichen Monitoren. Strom und Netzwerk kommen aus dem
-Kabelkanal; Monitore brauchen ihr eigenes Netzkabel. Netzwerkdosen müssen im
-Serverschrank auf den Switch gepatcht sein. Ersatzkabel liegen in den Schubladen.
+AM PC SITZEN
+Monitor mit [E] benutzen: alle Tasten gehen an Fenster OS.
+[Esc] 1 s halten – aufstehen"""
 
-Blau umrandet = anvisiert. Grün = passende freie Buchse für den Stecker in deiner Hand.
+const HELP_RECHTS := """WERKSTATT
+Du bist Level-1-Support im Systemhaus. Ein Kunde wartet am Tresen.
+Drei Werkbänke mit unterschiedlichen Monitoren. Strom und Netzwerk kommen aus dem Kabelkanal; Monitore brauchen ihr eigenes Netzkabel. Netzwerkdosen müssen im Serverschrank auf den Switch gepatcht sein. Ersatzkabel liegen in den Schubladen.
+
+Blau umrandet = anvisiert.
+Grün = passende freie Buchse für den Stecker in deiner Hand.
 
 BEWERTUNG
 Bronze: Fehler behoben
 Silber: + Funktionstest mit Bild und sauberem Herunterfahren, dokumentiert
-Gold:   + Sonderleistung und innerhalb der Richtzeit
+Gold: + Sonderleistung und innerhalb der Richtzeit"""
 
-Klicke ins Fenster, um zu starten."""
 
 
 const C_BG := Color(0.06, 0.08, 0.11, 0.94)
@@ -119,9 +123,21 @@ func _ready() -> void:
 	inspect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspect_panel.visible = false
 
-	help_panel = _center_panel(720)
-	var hl := _label(HELP, 18, help_panel)
-	hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Hilfe: zwei Spalten, damit sie auch bei kleinen Fenstern ganz aufs Bild passt
+	help_panel = _center_panel(1180)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 14)
+	help_panel.add_child(hv)
+	_label(HELP_TITEL, 22, hv).add_theme_color_override("font_color", Color(0.65, 0.85, 1.0))
+	var hc := HBoxContainer.new()
+	hc.add_theme_constant_override("separation", 36)
+	hv.add_child(hc)
+	for t in [HELP_LINKS, HELP_RECHTS]:
+		var hl := _label(t, 17, hc)
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hl.custom_minimum_size.x = 540
+	_label("Klicke ins Fenster, um zu starten.", 17, hv).add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
 
 	# Dialog: unten mittig, Porträt links, Sprechblase, nummerierte Antworten
 	dialog_panel = _panel()

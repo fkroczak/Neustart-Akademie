@@ -14,6 +14,7 @@ func _ready() -> void:
 	Engine.time_scale = 4.0
 	Game.speed = Game.FAST
 	Auftraege.pfad = "user://test_fortschritt.cfg"
+	Einstellungen.pfad = "user://test_einstellungen.cfg"
 	if mode == "menu":
 		fails = menu_fails
 		_menu_test.call_deferred()
@@ -32,6 +33,13 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 		await wait(0.1)
 		t += 0.1
 	return Game.pc.state == s
+
+
+func _aktion(name: String, gedrueckt: bool) -> InputEventAction:
+	var e := InputEventAction.new()
+	e.action = name
+	e.pressed = gedrueckt
+	return e
 
 
 func check(cond: bool, text: String) -> void:
@@ -112,7 +120,15 @@ func _run() -> void:
 	f.accept_device()
 	f.carry_pc()
 	check(f.carrying, "PC wird getragen")
+	# Mit dem PC in der Hand nach vorn laufen: die Kabel am PC dürfen nicht bremsen
+	var lp = Game.player
+	aim(Vector3(0.6, 0.05, -0.4), Vector3(0.6, 1.0, 3.0))
+	await wait(0.4)
+	var start_z: float = lp.global_position.z
+	Input.action_press("move_forward")
 	await wait(0.5)
+	Input.action_release("move_forward")
+	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
 	await wait(1.0)
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
@@ -127,6 +143,21 @@ func _run() -> void:
 	# Falsche Stecker werden abgewiesen
 	check(not pc.port("hdmi").try_insert(kab["vga"].plug_a), "VGA passt nicht in HDMI")
 	check(not pc.port("dp").try_insert(kab["hdmi"].plug_a), "HDMI passt nicht in DP")
+
+	# [Q] legt einen Stecker dort ab, wo man steht, nicht an seiner alten Ablage
+	var vs: Plug = kab["vga"].plug_a
+	var alt_ablage := vs.global_position
+	aim(Vector3(-2.0, 0, 2.95), Vector3(-2.0, 1.0, 3.6))
+	vs.take(lp)
+	await wait(0.1)
+	Input.parse_input_event(_aktion("drop", true))
+	await wait(0.1)
+	Input.parse_input_event(_aktion("drop", false))
+	await wait(0.1)
+	var ab := vs.global_position
+	check(lp.held_plug == null and vs.state == "rest", "Stecker mit [Q] abgelegt")
+	check(Vector2(ab.x, ab.z).distance_to(Vector2(-2.0, 2.95)) < 1.0 and ab.distance_to(alt_ablage) > 1.0, "Abgelegter Stecker liegt beim Spieler")
+	check(absf(ab.y - Workbench.TOP) < 0.05, "Abgelegter Stecker liegt auf der Werkbank (y = %.2f)" % ab.y)
 
 	if mode == "keine":
 		var r0 := f.handover()
@@ -324,6 +355,24 @@ func _menu_test() -> void:
 			check(m.start_buttons.size() == Auftraege.KATALOG.size(), "Alle Aufträge gelistet (%d)" % m.start_buttons.size())
 			check(not m.start_buttons["1.1"].disabled, "Auftrag 1.1 startbar")
 			check(m.start_buttons["1.2"].disabled, "Auftrag 1.2 gesperrt")
+			# Startseite und Unterseiten
+			check(m.seite == "start" and m.menue_buttons.has("spielen") and m.menue_buttons.has("tages") and m.menue_buttons.has("einstellungen"),
+				"Startseite: Spiel starten, Tagesaufträge, Einstellungen")
+			await _shot("12a_startseite")
+			m.menue_buttons["tages"].pressed.emit()
+			await get_tree().process_frame
+			check(m.seite == "tages" and m.tages_buttons.is_empty(), "Tagesaufträge vor 1.1: noch keine Kunden")
+			m.menue_buttons["einstellungen"].pressed.emit()
+			check(m.seite == "einstellungen", "Einstellungen geöffnet")
+			m.maus_regler.value = 1.7
+			m.laut_regler.value = 40
+			Einstellungen.maus = 1.0
+			Einstellungen.laden()
+			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40, "Einstellungen gespeichert und geladen")
+			check(AudioServer.get_bus_volume_db(0) < -7.0, "Lautstärke angewendet (%.1f dB)" % AudioServer.get_bus_volume_db(0))
+			await _shot("12c_einstellungen")
+			Einstellungen.zuruecksetzen()
+			m.zeige("start")
 			check(Auftraege.freigeschaltet("1.1") and not Auftraege.freigeschaltet("1.2"), "Neuer Spielstand: nur 1.1 frei")
 			Auftraege.eintragen("1.1", "keine")
 			check(not Auftraege.freigeschaltet("1.2"), "Ohne Medaille bleibt 1.2 gesperrt")
@@ -342,6 +391,20 @@ func _menu_test() -> void:
 			await get_tree().process_frame
 			check(m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Bald", "1.2 frei, aber noch nicht spielbar")
 			check(m.start_buttons["1.1"].text == "Nochmal", "1.1 zeigt „Nochmal“")
+			var heute := Tagesauftraege.fuer_tag("2026-12-21")
+			check(heute.size() == 3, "Drei Tagesaufträge nach 1.1")
+			check(heute == Tagesauftraege.fuer_tag("2026-12-21"), "Gleicher Tag, gleiche Kunden")
+			check(heute != Tagesauftraege.fuer_tag("2026-12-22"), "Neuer Kalendertag, neue Kunden")
+			var nur_bekannte := true
+			for t in heute:
+				for fid in t["fehler"]:
+					nur_bekannte = nur_bekannte and Fehlerkatalog.nach_id(fid).get("auftrag", "") == "1.1"
+			check(nur_bekannte, "Tagesaufträge nutzen nur bekannte Fehler")
+			m.zeige("tages")
+			await get_tree().process_frame
+			check(m.tages_buttons.size() == 3, "Tagesaufträge im Menü gelistet")
+			await _shot("12b_tagesauftraege")
+			m.zeige("auftraege")
 			await _shot("12_hauptmenue")
 			m.start_buttons["1.1"].pressed.emit()
 		2:
@@ -449,6 +512,15 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("16_bildschirmmodus.png"))
 	print("Screenshot 16_bildschirmmodus")
 	Game.hud.bildschirm.verlassen()
+	# Hilfe (H) muss auch in kleinen Fenstern ganz aufs Bild passen
+	Game.hud.show_help(true)
+	await wait(0.5)
+	await RenderingServer.frame_post_draw
+	var hp_rect: Rect2 = Game.hud.help_panel.get_global_rect()
+	check(Rect2(Vector2.ZERO, Game.hud.root.size).encloses(hp_rect), "Hilfe passt ins Fenster (%s in %s)" % [hp_rect, Game.hud.root.size])
+	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
+	print("Screenshot 17_hilfe")
+	Game.hud.show_help(false)
 
 
 func _finish() -> void:

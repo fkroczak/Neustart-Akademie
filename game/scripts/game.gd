@@ -36,6 +36,7 @@ func _ready() -> void:
 	_key("ticket", [KEY_N])
 	_key("help", [KEY_H, KEY_F1])
 	_key("fast", [KEY_T])
+	Einstellungen.anwenden()
 	_click = AudioStreamPlayer.new()
 	_click.stream = BeepCodes.tone(0.025, 2400.0)
 	_click.volume_db = -14

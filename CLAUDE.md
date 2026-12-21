@@ -16,7 +16,8 @@ game/                  Godot-Projekt (project.godot)
 |---|---|
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
 | `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf; ohne gewählten Auftrag nur Kulisse + Hauptmenü |
-| `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü mit Auftragsauswahl |
+| `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen) und Auftragsbuch |
+| `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
 | `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
@@ -42,6 +43,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 
 - **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
+- Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
 
 ## Grundprinzipien (aus dem Konzept)
