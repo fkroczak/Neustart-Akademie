@@ -1,14 +1,24 @@
 extends Node
-## Automatischer Durchlauf von Fall 1 ohne Spielereingaben.
-## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot)
+## Automatischer Durchlauf von Auftrag 1.1 ohne Spielereingaben.
+## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
+## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
 var fails: Array = []
+## Fortschritt des Menütests über Szenenwechsel hinweg
+static var menu_phase := 0
+static var menu_fails: Array = []
 
 
 func _ready() -> void:
 	Engine.time_scale = 4.0
 	Game.speed = Game.FAST
+	Auftraege.pfad = "user://test_fortschritt.cfg"
+	if mode == "menu":
+		fails = menu_fails
+		_menu_test.call_deferred()
+		return
+	Auftraege.zuruecksetzen()
 	_run.call_deferred()
 
 
@@ -90,6 +100,7 @@ func _run() -> void:
 	if mode == "keine":
 		var r0 := f.handover()
 		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt("keine")
 		_finish()
 		return
 
@@ -107,6 +118,7 @@ func _run() -> void:
 		check(await wait_state(OfficePC.S.OFF), "Kurzer Druck fährt herunter")
 		var rb := f.handover()
 		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt("bronze")
 		_finish()
 		return
 
@@ -197,7 +209,85 @@ func _run() -> void:
 	var r := f.handover()
 	print("Ergebnis: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
 	check(r["medal"] == ("gold" if mode == "gold" else "silber"), "Medaille %s (%s)" % [mode, r["medal"]])
+	_check_fortschritt(r["medal"])
 	_finish()
+
+
+func _check_fortschritt(medal: String) -> void:
+	check(Auftraege.medaille("1.1") == medal, "Fortschritt gespeichert: 1.1 = %s (%s)" % [medal, Auftraege.medaille("1.1")])
+	var frei := medal != "keine"
+	check(Auftraege.freigeschaltet("1.2") == frei, "Auftrag 1.2 %s" % ("freigeschaltet" if frei else "bleibt gesperrt"))
+	check(not Auftraege.freigeschaltet("1.3"), "Auftrag 1.3 bleibt gesperrt")
+
+
+func _menu() -> Hauptmenue:
+	for c in get_parent().get_children():
+		if c is Hauptmenue:
+			return c
+	return null
+
+
+func _shot(name: String) -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	if dir == "" or DisplayServer.get_name() == "headless":
+		return
+	await wait(0.5)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	print("Screenshot ", name)
+
+
+func _menu_test() -> void:
+	await wait(0.3)
+	menu_phase += 1
+	match menu_phase:
+		1:
+			check(Game.auftrag == "" and Game.fall == null, "Ohne Auswahl: Hauptmenü statt Fall")
+			Auftraege.zuruecksetzen()
+			var m := _menu()
+			check(m != null, "Hauptmenü angezeigt")
+			m._fill()
+			await get_tree().process_frame
+			check(m.start_buttons.size() == Auftraege.KATALOG.size(), "Alle Aufträge gelistet (%d)" % m.start_buttons.size())
+			check(not m.start_buttons["1.1"].disabled, "Auftrag 1.1 startbar")
+			check(m.start_buttons["1.2"].disabled, "Auftrag 1.2 gesperrt")
+			check(Auftraege.freigeschaltet("1.1") and not Auftraege.freigeschaltet("1.2"), "Neuer Spielstand: nur 1.1 frei")
+			Auftraege.eintragen("1.1", "keine")
+			check(not Auftraege.freigeschaltet("1.2"), "Ohne Medaille bleibt 1.2 gesperrt")
+			Auftraege.eintragen("1.1", "bronze")
+			check(Auftraege.freigeschaltet("1.2"), "Bronze schaltet 1.2 frei")
+			Auftraege.eintragen("1.1", "gold")
+			Auftraege.eintragen("1.1", "silber")
+			check(Auftraege.medaille("1.1") == "gold", "Beste Medaille bleibt erhalten")
+			check(not Auftraege.freigeschaltet("1.3"), "1.3 bleibt gesperrt")
+			m._fill()
+			await get_tree().process_frame
+			check(m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Bald", "1.2 frei, aber noch nicht spielbar")
+			check(m.start_buttons["1.1"].text == "Nochmal", "1.1 zeigt „Nochmal“")
+			await _shot("12_hauptmenue")
+			m.start_buttons["1.1"].pressed.emit()
+		2:
+			check(Game.auftrag == "1.1" and Game.fall is Fall1 and Game.pc != null, "Auftrag 1.1 aus dem Menü gestartet")
+			check(_menu() == null, "Im Auftrag kein Hauptmenü")
+			Game.hud.show_help(false)
+			Game.fall.handover()
+			check(Auftraege.medaille("1.1") == "gold", "Schlechteres Ergebnis überschreibt Gold nicht")
+			await _shot("13_ergebnis")
+			var btn: Button = null
+			for b in Game.hud.find_children("*", "Button", true, false):
+				if b.text == "Zum Hauptmenü":
+					btn = b
+			check(btn != null, "Ergebnis hat Button „Zum Hauptmenü“")
+			if btn:
+				btn.pressed.emit()
+			else:
+				_finish()
+		3:
+			check(Game.auftrag == "" and _menu() != null, "Zurück im Hauptmenü")
+			check(Game.pc == null and Game.fall == null, "Alte Fall-Referenzen zurückgesetzt")
+			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
+			Auftraege.zuruecksetzen()
+			_finish()
 
 
 func _screenshots() -> void:

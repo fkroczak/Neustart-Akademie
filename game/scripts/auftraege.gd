@@ -1,0 +1,73 @@
+class_name Auftraege
+extends RefCounted
+## Auftragsbuch: Katalog aller Aufträge (Reihenfolge nach Fallkatalog im Konzept, Abschnitt 9)
+## und gespeicherter Fortschritt (beste Medaille je Auftrag).
+## Ein Auftrag ist freigeschaltet, wenn der vorherige mindestens mit Bronze bestanden ist.
+## Keine Koordinaten; reine Daten und Speicherlogik.
+
+## id, Kapitel, Kundensicht (keine Ursache verraten), Richtzeit in Minuten, spielbar
+const KATALOG := [
+	{"id": "1.1", "kapitel": 1, "titel": "„Geht nicht an“", "richtzeit": 15, "spielbar": true},
+	{"id": "1.2", "kapitel": 1, "titel": "„Geht an, aber kein Bild“", "richtzeit": 15, "spielbar": false},
+	{"id": "1.3", "kapitel": 1, "titel": "„Geht kurz an und sofort wieder aus“", "richtzeit": 30, "spielbar": false},
+	{"id": "1.4", "kapitel": 1, "titel": "„Piept und startet nicht“", "richtzeit": 30, "spielbar": false},
+	{"id": "1.5", "kapitel": 1, "titel": "„Wird zu warm, wird laut, stürzt bei Last ab“", "richtzeit": 45, "spielbar": false},
+	{"id": "1.6", "kapitel": 1, "titel": "„Rattert und schleift“", "richtzeit": 30, "spielbar": false},
+	{"id": "1.7", "kapitel": 1, "titel": "„Geht manchmal einfach aus“", "richtzeit": 45, "spielbar": false},
+	{"id": "1.8", "kapitel": 1, "titel": "„Festplatte wird nicht erkannt“", "richtzeit": 30, "spielbar": false},
+	{"id": "1.9", "kapitel": 1, "titel": "„Uhrzeit falsch, BIOS-Meldung beim Start“", "richtzeit": 20, "spielbar": false},
+	{"id": "2.1", "kapitel": 2, "titel": "„PC wird immer langsamer, klickt“", "richtzeit": 90, "spielbar": false},
+	{"id": "2.2", "kapitel": 2, "titel": "„Zufällige Abstürze“", "richtzeit": 60, "spielbar": false},
+	{"id": "2.3", "kapitel": 2, "titel": "„Kein Internet“", "richtzeit": 45, "spielbar": false},
+	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": false},
+	{"id": "2.5", "kapitel": 2, "titel": "„Neue Grafikkarte, kein Bild“", "richtzeit": 30, "spielbar": false},
+	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": false},
+]
+
+const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch"}
+const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
+
+## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.
+static var pfad := "user://fortschritt.cfg"
+
+
+static func index_von(id: String) -> int:
+	for i in KATALOG.size():
+		if KATALOG[i]["id"] == id:
+			return i
+	return -1
+
+
+## Beste erreichte Medaille ("gold", "silber", "bronze", "keine") oder "" für nie abgeschlossen.
+static func medaille(id: String) -> String:
+	var cfg := ConfigFile.new()
+	if cfg.load(pfad) != OK:
+		return ""
+	return str(cfg.get_value("medaillen", id, ""))
+
+
+static func bestanden(id: String) -> bool:
+	return RANG.get(medaille(id), 0) >= RANG["bronze"]
+
+
+static func freigeschaltet(id: String) -> bool:
+	var i := index_von(id)
+	if i <= 0:
+		return i == 0
+	return bestanden(KATALOG[i - 1]["id"])
+
+
+## Ergebnis eintragen; eine bessere frühere Medaille bleibt erhalten.
+static func eintragen(id: String, medal: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(pfad)
+	var alt: String = str(cfg.get_value("medaillen", id, ""))
+	if alt != "" and RANG.get(alt, 0) >= RANG.get(medal, 0):
+		return
+	cfg.set_value("medaillen", id, medal)
+	cfg.save(pfad)
+
+
+static func zuruecksetzen() -> void:
+	if FileAccess.file_exists(pfad):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pfad))

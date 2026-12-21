@@ -1,5 +1,5 @@
 extends Node3D
-## Baut das Systemhaus per Code auf und startet Fall 1.
+## Baut das Systemhaus per Code auf und zeigt davor das Hauptmenü (Game.auftrag leer) oder startet den gewählten Auftrag.
 ## Koordinaten: Raum x = -5 … 5, z = -5 … 4. Kundenbereich mit Tresen bei z = -3, Glaswand bei z = -1,
 ## Werkstatt dahinter: drei Werkbänke an der Rückwand (z = 3,55), Serverschrank an der Wand bei x = -5.
 
@@ -31,10 +31,21 @@ func _ready() -> void:
 	Game.bench = null
 	Game.strip = null
 	Game.speed = 1.0
+	Game.hud = null
+	Game.fall = null
+	Game.pc = null
+	Game.player = null
+	Game.net = null
+	# Testmodi außer "menu" starten direkt Auftrag 1.1
+	if mode != "" and mode != "menu":
+		Game.auftrag = "1.1"
 	_environment()
 	_room()
 	_partition()
 	_counter()
+	if Game.auftrag == "":
+		_menu()
+		return
 	var hud := HUD.new()
 	add_child(hud)
 	Game.hud = hud
@@ -49,6 +60,24 @@ func _ready() -> void:
 	_cables()
 	_player()
 	hud.show_help(true)
+	_add_runner()
+
+
+## Hauptmenü vor der leeren Werkstatt als Kulisse.
+func _menu() -> void:
+	_benches()
+	_network()
+	_lab_details()
+	var cam := Camera3D.new()
+	cam.position = Vector3(1.2, 1.7, -2.2)
+	add_child(cam)
+	cam.look_at(Vector3(-0.6, 1.0, 3.0))
+	cam.current = true
+	add_child(Hauptmenue.new())
+	_add_runner()
+
+
+func _add_runner() -> void:
 	if mode != "":
 		var r = load("res://tests/test_runner.gd").new()
 		r.mode = mode

@@ -2,6 +2,8 @@ extends Node
 ## Globaler Zugriffspunkt (Autoload "Game"): Referenzen auf Spielobjekte,
 ## Eingabebelegung und kleine Hilfsfunktionen.
 
+## Gewählter Auftrag (Auftraege.KATALOG-id); leer = Hauptmenü zeigen
+var auftrag := ""
 var hud = null
 var player = null
 var pc = null

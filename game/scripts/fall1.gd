@@ -3,7 +3,8 @@ extends Node
 ## Fall 1 (Tutorial): „Der PC geht nicht an“ – Kaltgerätekabel steckt nur halb im Netzteil.
 ## Verwaltet Spielzeit, Kundengespräch, Ticket, Startzyklen und Bewertung.
 
-const TITEL := "Fall 1: „Der PC geht nicht an“"
+const AUFTRAG_ID := "1.1"        ## Eintrag in Auftraege.KATALOG
+const TITEL := "Auftrag 1.1: „Der PC geht nicht an“"
 const RICHTZEIT := 900.0          ## 15 min Spielzeit
 const TIME_SCALE := 1.0           ## Echtzeit; Zeitraffer über Game.speed ([T])
 const START_CLOCK := 9.0 * 3600.0
@@ -177,6 +178,7 @@ func handover() -> Dictionary:
 	log_event("Übergabe und Abrechnung")
 	finished = true
 	result = evaluate()
+	Auftraege.eintragen(AUFTRAG_ID, result["medal"])
 	Game.hud.show_result(_result_bbcode(result), restart, result["medal"])
 	return result
 
