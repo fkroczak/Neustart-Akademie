@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Bildschirmanzeige: Fadenkreuz, Hinweise, Uhr, Meldungen, Dialoge, Ticket, Ergebnis.
 
 var root: Control
-var prompt_label: Label
+var hinweis: TastenHinweis
 var crosshair: Label
 var clock_label: Label
 var objective_label: Label
@@ -74,14 +74,14 @@ func _ready() -> void:
 	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	prompt_label = _label("", 20)
-	prompt_label.anchor_left = 0
-	prompt_label.anchor_right = 1
-	prompt_label.anchor_top = 0.5
-	prompt_label.anchor_bottom = 0.5
-	prompt_label.offset_top = 36
-	prompt_label.offset_bottom = 110
-	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hinweis = TastenHinweis.new()
+	hinweis.anchor_left = 0
+	hinweis.anchor_right = 1
+	hinweis.anchor_top = 0.5
+	hinweis.anchor_bottom = 0.5
+	hinweis.offset_top = 30
+	hinweis.offset_bottom = 300
+	root.add_child(hinweis)
 
 	clock_label = _label("", 18)
 	clock_label.position = Vector2(20, 14)
@@ -354,7 +354,12 @@ func flash_crosshair() -> void:
 
 
 func set_prompt(t: String) -> void:
-	prompt_label.text = t
+	hinweis.anzeigen(t)
+
+
+## Fortschrittsring der Halten-Aktion (0–1, < 0 = aus).
+func set_hold(p: float) -> void:
+	hinweis.set_halten(p)
 
 
 func set_clock(t: String, over: bool) -> void:
