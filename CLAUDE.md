@@ -21,9 +21,10 @@ game/                  Godot-Projekt (project.godot)
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |
 | `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
-| `fall12.gd` … `fall15.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`), 1.4 „Piept und startet nicht“ und 1.5 „Wird zu warm“ (erben von `Fall13`: Gehäuse, ESD, Sicherheitsprüfung); `main.gd` wählt den Fall in `_neuer_fall()` |
+| `fall12.gd` … `fall16.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`), 1.4 „Piept und startet nicht“, 1.5 „Wird zu warm“, 1.6 „Rattert und schleift“ (erben von `Fall13`: Gehäuse, ESD, Sicherheitsprüfung); `main.gd` wählt den Fall in `_neuer_fall()` |
 | `esd_armband.gd` | ESD-Armband auf jeder Werkbank (`EsdArmband.angelegt`); löst sich, wenn man sich entfernt |
 | `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs, RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED) und Kühlung (`set_kuehlung()`, CPU-Temperatur, Belastungstest im Startmenü, Notabschaltung bei 100 °C), `[R]` am Seitenteil dreht um 90° |
+| `cpu_luefter.gd` | Lüfter am CPU-Kühler des Gaming-PC: Zustände (Lager defekt, abgenommen, neu, Header CPU_FAN/CHA_FAN), Drehzahl am CPU_FAN, POST-Warnung „CPU Fan Error!“ unter 200 U/min |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt (Werkzeug entnehmen merkt sich `Fall1.werkzeug`), Brüstungskanal (Stromquelle `is_on()`) |
 | `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Tastatur-Maus-Sets (Standard, Komfort, Profi): Katalog, Kauf aus der Werkstattkasse, aktives Set (`user://werkstatt.cfg`); detaillierte Modelle mit deutschem ISO-Layout; Werkstatt-PC mit Shop am Stehpult |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
@@ -44,12 +45,12 @@ game/                  Godot-Projekt (project.godot)
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
 for m in gold silber bronze keine menu tages; do godot --headless --path game -- --test=$m; done
-for a in 1.2 1.3 1.4 1.5; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
+for a in 1.2 1.3 1.4 1.5 1.6; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
-SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 1.5
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 1.6
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2` bis `1.5`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2` bis `1.6`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.

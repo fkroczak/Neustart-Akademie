@@ -34,6 +34,8 @@ func _ready() -> void:
 		_run14.call_deferred()
 	elif Game.auftrag == "1.5":
 		_run15.call_deferred()
+	elif Game.auftrag == "1.6":
+		_run16.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -1406,6 +1408,150 @@ func _shot15_cpu() -> void:
 	check(ziel != null and str(ziel.display_name).begins_with("CPU"), "CPU lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
 	Game.player.inspecting = true
 	await _shot("1_5_02_cpu")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run16() -> void:
+	await wait(0.3)
+	var f: Fall16 = Game.fall
+	var pc: GamingPC = Game.pc
+	var lu: CpuLuefter = pc.cpu_luefter
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall16 and lu.zustand == "defekt" and lu.fan_error(), "Auftrag 1.6: Lager des CPU-Lüfters defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall16.FRAGEN_16:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "meldung"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.5)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.speed = 1.0
+		Game.hud.show_help(false)
+		var mp := m2.global_position
+		aim(Vector3(mp.x + 0.15, 0, mp.z - 1.0), mp + Vector3(0, 0.25, 0))
+		await wait(0.3)
+		await _shot("1_6_01_post")
+		Game.speed = Game.FAST
+		Engine.time_scale = 4.0
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet trotz Warnung bis zum Desktop")
+	check(f.warnung_gesehen, "POST meldet 1× lang, 4× kurz und „CPU Fan Error!“")
+	if gm:
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		var dt := 0.0
+		while not f.drehzahl_gesehen and dt < 3.0:
+			await wait(0.1)
+			dt += 0.1
+		check(f.drehzahl_gesehen and "CPU_FAN 150" in Game.hud.bildschirm._status.text, "Drehzahl im Hardware-Monitor abgelesen")
+		Game.hud.bildschirm.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("warnung")
+		f.save_doc({"fa": true, "warnung": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Warnung abgeschaltet“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt16("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "defekt", "Bei geschlossenem Gehäuse kommt man nicht an den Lüfter")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot16_luefter()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "ab", "Defekten Lüfter abgenommen")
+	lu._taste_e()
+	check(lu.zustand == "ab", "Ohne Ersatzlüfter kein Einbau")
+	f.werkzeug_nehmen("Gehäuselüfter 120 mm")
+	lu._taste_e()
+	check(lu.zustand == "neu_lose", "Neuer Lüfter aufgeclipst")
+	lu._taste_r()
+	check(lu.zustand == "cha_fan" and lu.fan_error(), "Am CHA_FAN1: UEFI sieht am CPU_FAN keine Drehzahl")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "sicht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt16("bronze")
+		_finish()
+		return
+	lu._taste_e()
+	check(lu.zustand == "cpu_fan" and not lu.fan_error(), "Kabel auf CPU_FAN umgesteckt")
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "brandt" in m2.status_text(), "Monitor zeigt Desktop (brandt)")
+	if mode == "shot":
+		await _shot("1_6_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt16(r["medal"])
+	if mode == "shot":
+		await _shot("1_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt16(medal: String) -> void:
+	check(Auftraege.medaille("1.6") == medal, "Fortschritt gespeichert: 1.6 = %s (%s)" % [medal, Auftraege.medaille("1.6")])
+	check(Auftraege.freigeschaltet("1.7") == (medal != "keine"), "Auftrag 1.7 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot16_luefter() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var lf := pc.cpu_luefter.global_position
+	aim(Vector3(lf.x - 0.06, 0, 2.82), lf)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CPU-Lüfter"), "CPU-Lüfter lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_6_02_luefter")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()
