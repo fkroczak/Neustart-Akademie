@@ -13,6 +13,8 @@ extends OfficePC
 
 ## Netzteil schaltet nach kurzem Anlaufen wieder ab (EPS-Stecker nicht eingerastet)
 signal kurz_an
+## POST bricht mit Speicherfehler ab (Signalton 1× lang, 2× kurz), Gerät bleibt an
+signal ram_fehler
 ## Handgriff im Gehäuse (z. B. "eps"), damit der Fall Strom und ESD-Schutz prüfen kann
 signal eingriff(teil: String)
 
@@ -31,6 +33,11 @@ var _kurz := false
 var _eps_mesh: MeshInstance3D
 var _debug_leds: Dictionary = {}
 var _deckel: CollisionShape3D
+var _seite: Clickable
+## RAM-Riegel, die nicht eingerastet sind (Steckplatz-Namen, Auftrag 1.4)
+var ram_lose: Array = []
+var _riegel: Dictionary = {}
+var _ram_piep := false
 
 
 func _init() -> void:
@@ -183,6 +190,7 @@ func _g_rear() -> void:
 
 func _g_side() -> void:
 	var side := Clickable.new()
+	_seite = side
 	side.display_name = "Glas-Seitenteil"
 	side.position = Vector3(GW / 2 + 0.002, GH / 2, 0)
 	add_child(side)
@@ -215,11 +223,25 @@ func _g_side() -> void:
 	Build.box(interior, Vector3(0.12, 0.12, 0.05), Vector3(ix + 0.065, 0.35, 0.09), Color(0.62, 0.64, 0.66))
 	Build.box(interior, Vector3(0.12, 0.12, 0.025), Vector3(ix + 0.065, 0.35, 0.052), Color(0.09, 0.09, 0.1))
 	_rgb.append(Build.box(interior, Vector3(0.122, 0.006, 0.026), Vector3(ix + 0.065, 0.413, 0.052), Color(0.2, 0.2, 0.22)))
-	# RAM-Riegel DDR5 mit Leuchtleiste
-	for i in 2:
-		var rz2 := 0.005 - i * 0.012
-		Build.box(interior, Vector3(0.035, 0.135, 0.007), Vector3(ix + 0.019, 0.35, rz2), Color(0.1, 0.1, 0.12))
-		_rgb.append(Build.box(interior, Vector3(0.004, 0.13, 0.008), Vector3(ix + 0.038, 0.35, rz2), Color(0.2, 0.2, 0.22)))
+	# Vier DIMM-Steckplätze (von der CPU aus A1, A2, B1, B2), Riegel DDR5 in A2 und B2 (Dual-Channel laut Handbuch)
+	var slots := {"A1": 0.013, "A2": 0.004, "B1": -0.005, "B2": -0.014}
+	for sn in slots:
+		Build.box(interior, Vector3(0.006, 0.142, 0.006), Vector3(ix + 0.004, 0.35, slots[sn]), Color(0.08, 0.08, 0.09))
+		var sl := Build.label(interior, sn, Vector3(ix + 0.0022, 0.426, slots[sn]), 16, Color(0.9, 0.9, 0.9), 0.0002)
+		sl.rotation_degrees.y = 90
+	for sn in ["A2", "B2"]:
+		var riegel := Clickable.new()
+		riegel.display_name = "RAM-Riegel (DIMM %s)" % sn
+		riegel.position = Vector3(ix + 0.021, 0.35, slots[sn])
+		interior.add_child(riegel)
+		Build.box(riegel, Vector3(0.033, 0.133, 0.006), Vector3.ZERO, Color(0.1, 0.1, 0.12))
+		_rgb.append(Build.box(riegel, Vector3(0.004, 0.128, 0.007), Vector3(0.017, 0, 0), Color(0.2, 0.2, 0.22)))
+		Build.collider(riegel, Vector3(0.036, 0.135, 0.016))
+		var slot_name: String = sn
+		riegel.prompt_cb = func(_p): return "RAM-Riegel (DIMM %s) – %s" % [slot_name, "sitzt fest" if not ram_lose.has(slot_name) else "[E] eindrücken, bis beide Halteklammern einrasten"]
+		riegel.on_interact = func(_p): ram_einrasten(slot_name)
+		riegel.inspect_cb = func(): return "Arbeitsspeicher DDR5, 16 GB, Steckplatz %s.\nDie Kerbe sitzt bei DDR5 fast mittig – DDR4 passt nicht hinein.\nZustand: %s" % [slot_name, "eingerastet, beide Halteklammern zu" if not ram_lose.has(slot_name) else "NICHT eingerastet – obere Halteklammer offen, Riegel steht schief im Slot"]
+		_riegel[sn] = riegel
 	# Grafikkarte: Platine liegt waagerecht, Kühler mit drei Lüftern zeigt nach unten
 	var gy := 0.262 - 1.5 * SLOT
 	var gpu := Node3D.new()
@@ -310,6 +332,33 @@ func eps_einrasten() -> void:
 	Game.msg("Klick – EPS-12-V-Stecker eingerastet. Die CPU bekommt jetzt Strom.")
 
 
+## Fehler einbauen: RAM-Riegel nicht eingerastet (Fall-Vorbereitung).
+func set_ram_lose(slot: String, lose: bool) -> void:
+	if lose and not ram_lose.has(slot):
+		ram_lose.append(slot)
+	elif not lose:
+		ram_lose.erase(slot)
+	var rg: Node3D = _riegel.get(slot)
+	if rg:
+		rg.position.x = -GW / 2 + 0.006 + 0.021 + (0.004 if lose else 0.0)
+		rg.rotation_degrees.z = 3.0 if lose else 0.0
+
+
+func ram_einrasten(slot: String) -> void:
+	if not side_open:
+		Game.msg("Erst das Glas-Seitenteil abnehmen.")
+		return
+	eingriff.emit("ram")
+	if not ram_lose.has(slot):
+		Game.msg("Der Riegel in %s sitzt fest, beide Halteklammern sind zu." % slot)
+		return
+	set_ram_lose(slot, false)
+	Game.add_time(15)
+	if Game.fall:
+		Game.fall.log_event("RAM-Riegel %s eingerastet" % slot)
+	Game.msg("Klick, klick – der Riegel in %s ist eingerastet, beide Halteklammern sind zu." % slot)
+
+
 ## Lüfter (Rotor dreht um die lokale Z-Achse des Rückgabeknotens).
 func _luefter(parent: Node3D, pos: Vector3, r: float, b: Basis) -> Node3D:
 	var hub := Node3D.new()
@@ -349,6 +398,16 @@ func liefert_bild(p: Port) -> bool:
 
 
 func _start_post() -> void:
+	if eps_sitzt and not ram_lose.is_empty():
+		# Speicher nicht erkannt: POST bleibt hängen, der Mainboard-Lautsprecher meldet den Fehler
+		state = S.POST
+		t = 0.0
+		beeped = true
+		_ram_piep = true
+		debug_led("DRAM", true)
+		_ram_signal()
+		ram_fehler.emit()
+		return
 	if eps_sitzt:
 		super()
 		return
@@ -361,7 +420,40 @@ func _start_post() -> void:
 
 
 func screen_state() -> String:
-	return "" if _kurz else super()
+	return "" if _kurz or _ram_piep else super()
+
+
+func _ram_signal() -> void:
+	var c := BeepCodes.get_code(BIOS, "no_ram")
+	Game.msg("BIOS-Signalton: %s – Debug-LED DRAM leuchtet." % c["text"])
+	beep(c["muster"])
+
+
+## Ohne laufendes Betriebssystem geht beim Ausschalten nichts verloren: kein „hartes“ Ausschalten.
+func _ram_aus(meldung: String) -> void:
+	_ram_piep = false
+	state = S.OFF
+	t = 0.0
+	debug_led("DRAM", false)
+	if meldung != "":
+		Game.msg(meldung)
+
+
+func press_power() -> void:
+	if _ram_piep:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Kurzer Druck – es piept weiter. Ohne Betriebssystem schaltet nur 4 s Halten das Gerät aus.")
+		return
+	super()
+
+
+func force_off() -> void:
+	if _ram_piep:
+		_press_anim(true)
+		_ram_aus("Power-Taste 4 s gehalten – Gerät aus. Es lief noch kein Betriebssystem, also geht nichts verloren.")
+		return
+	super()
 
 
 func _process(real_delta: float) -> void:
@@ -373,6 +465,13 @@ func _process(real_delta: float) -> void:
 			debug_led("CPU", false)
 			Game.msg("Lüfter laufen kurz an – nach knapp einer Sekunde ist das Gerät wieder aus. Kein Signalton, kein Bild.")
 			kurz_an.emit()
+	elif _ram_piep:
+		if not has_power():
+			_ram_aus("Strom getrennt – das Piepen hört auf.")
+		elif t > 3.0:
+			# Der Speicherfehler wird wiederholt gemeldet; t bleibt unter POST_TIME, der POST kommt nie weiter
+			t = 0.0
+			beep(BeepCodes.get_code(BIOS, "no_ram")["muster"])
 	elif _kurz and state == S.OFF:
 		_kurz = false
 		debug_led("CPU", false)
@@ -400,7 +499,9 @@ func drehen_90() -> void:
 ## Glasseite abnehmen: Innenleben bleibt sichtbar (es ist ohnehin durch das Glas zu sehen).
 func toggle_side() -> void:
 	side_open = not side_open
-	side_mesh.visible = not side_open
+	# Abgenommene Glasscheibe lehnt hinter dem PC an der Wand und gibt den Blick ins Gehäuse frei
+	_seite.position = Vector3(GW / 2 + 0.17, GH / 2, 0.21) if side_open else Vector3(GW / 2 + 0.002, GH / 2, 0)
+	_seite.rotation.y = PI / 2 if side_open else 0.0
 	_deckel.disabled = side_open
 	Game.add_time(40)
 	if side_open:

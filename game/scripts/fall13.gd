@@ -118,9 +118,8 @@ func on_case_opened() -> void:
 	_sicherheit_pruefen("Gehäuse geöffnet")
 
 
-func _on_eingriff(teil: String) -> void:
-	if teil == "eps":
-		_sicherheit_pruefen("Am Mainboard gearbeitet")
+func _on_eingriff(_teil: String) -> void:
+	_sicherheit_pruefen("Am Mainboard gearbeitet")
 
 
 func _objective() -> String:
@@ -203,15 +202,15 @@ func evaluate() -> Dictionary:
 	var gold: bool = silver and sicher and doc.get("esd", false) and informed and in_time
 	var medal := "gold" if gold else ("silber" if silver else ("bronze" if bronze else "keine"))
 	var crit: Array = [
-		[bronze, "Fehler behoben: EPS-12-V-Stecker eingerastet, Gerät startet (POST, 1× kurz)"],
+		[bronze, _text_behoben()],
 		[good >= 1, "Kaltstart mit Bild, OS-Start beobachtet, ordnungsgemäß heruntergefahren"],
 		[zu, "Gehäuse wieder verschlossen"],
-		[doc_core, "Ticket: Fehleraufnahme, Sichtprüfung und Instandsetzung dokumentiert"],
+		[doc_core, "Ticket: Fehleraufnahme, Befund und Instandsetzung dokumentiert"],
 		[false_claims.is_empty(), "Ticket: keine falschen Angaben"],
 		[doc.get("test1", false), "Ticket: Funktionstest dokumentiert"],
 		[sicher, "Sonderleistung: stromlos und mit ESD-Armband im Gehäuse gearbeitet"],
 		[doc.get("esd", false), "Ticket: Arbeitsschutz dokumentiert"],
-		[informed, "Kunde über die Ursache informiert"],
+		[informed, "%s über die Ursache informiert" % ("Kundin" if str(kunde()["name"]).begins_with("Frau") else "Kunde")],
 		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit())]],
 	]
 	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
@@ -221,6 +220,11 @@ func evaluate() -> Dictionary:
 	var aw := int(ceil(game_time / (AW_MINUTEN * 60.0)))
 	return {"medal": medal, "criteria": crit, "false_claims": false_claims, "points": points,
 		"aw": aw, "preis": aw * AW_PREIS, "good_cycles": good, "time": game_time}
+
+
+## Text des Bronze-Kriteriums (abgeleitete Fälle mit anderem Bauteil überschreiben ihn)
+func _text_behoben() -> String:
+	return "Fehler behoben: EPS-12-V-Stecker eingerastet, Gerät startet (POST, 1× kurz)"
 
 
 func _idealer_weg() -> String:
