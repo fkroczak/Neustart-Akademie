@@ -314,7 +314,7 @@ func pc_prompt(_p) -> String:
 		if ticket_created:
 			return "PC des Kunden – [E] aufnehmen und in die Werkstatt tragen"
 		return "PC des Kunden – erst annehmen (Kunden ansprechen)"
-	return "PC-Gehäuse – [R] drehen (Vorder-/Rückseite) · [E] aufnehmen (andere Werkbank)"
+	return "PC-Gehäuse – [R] um 90° drehen · [L] %s · [E] aufnehmen (andere Werkbank)" % ("aufstellen" if Game.pc.liegt else "auf die Seite legen")
 
 
 func pc_interact(_p) -> void:
@@ -326,12 +326,30 @@ func pc_interact(_p) -> void:
 
 func pc_alt(_p) -> void:
 	if pc_on_bench:
-		Game.pc.rotate_180()
+		Game.pc.drehen()
+
+
+## [L] PC auf die Seite legen (Seitenteil oben) bzw. wieder aufstellen.
+func pc_legen() -> void:
+	var pc: OfficePC = Game.pc
+	if not pc_on_bench or pc.carried:
+		Game.msg("Hinlegen geht nur auf einer Werkbank.")
+		return
+	if pc.rotating:
+		return
+	pc.hinlegen()
+	if pc.liegt:
+		Game.msg("PC auf die Seite gelegt, Seitenteil oben. [L] stellt ihn wieder auf.")
+		log_event("PC zum Arbeiten hingelegt")
+	else:
+		Game.msg("PC wieder aufgestellt.")
 
 
 ## PC aufnehmen: Er folgt dem Spieler, bis er auf einer Werkbank abgestellt wird.
 ## Steckt noch etwas an der Werkbank, wird es vorher abgezogen (das Kundenkabel bleibt am PC).
 func carry_pc() -> void:
+	if Game.pc.rotating:
+		return
 	if carrying or Game.pc.state != OfficePC.S.OFF:
 		if Game.pc.state != OfficePC.S.OFF:
 			Game.msg("Erst herunterfahren – ein laufender PC wird nicht herumgetragen.")
@@ -349,6 +367,7 @@ func carry_pc() -> void:
 	if cust != null:
 		cust.set_rest_local(pc, Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.04, 0.0, 0.28)))
 		cust.go_rest()
+	pc.aufrichten()
 	carrying = true
 	pc.carried = true
 	_set_collision(pc, false)
@@ -394,7 +413,7 @@ func place_pc(b) -> void:
 			cust.go_rest()
 	add_time(15)
 	log_event("PC auf Werkbank %d gestellt" % b.no)
-	Game.msg("PC steht auf Werkbank %d (Monitor: %s). [F] Nahansicht, [R] drehen." % [b.no, b.monitor.model_name])
+	Game.msg("PC steht auf Werkbank %d (Monitor: %s). [F] Nahansicht, [R] drehen, [L] hinlegen." % [b.no, b.monitor.model_name])
 
 
 ## PC zurück auf den Tresen stellen (z. B. zur Übergabe). Er hat dort keinen Strom.

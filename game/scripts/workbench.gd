@@ -160,7 +160,7 @@ func _fill_drawers() -> void:
 	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.")
 	var l: Drawer = by["Lüfter & Kühlung"]
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),
-		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.")
+		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.", _nehmen("Gehäuselüfter 120 mm"))
 	l.add_item("CMOS-Batterie CR2032", Vector3(0.02, 0.0032, 0.02), Vector3(0.1, 0, 0.1), Color(0.75, 0.75, 0.78),
 		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.")
 	l.add_item("Druckluftspray", Vector3(0.06, 0.06, 0.2), Vector3(0.2, 0, 0.12), Color(0.2, 0.5, 0.75),

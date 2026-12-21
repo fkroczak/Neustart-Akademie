@@ -51,6 +51,8 @@ func _ready() -> void:
 				Game.auftrag = a.substr(10)
 	_environment()
 	_room()
+	add_child(Ladenfront.new())
+	add_child(Aussenbereich.new())
 	_partition()
 	_counter()
 	if Game.auftrag == "":
@@ -85,6 +87,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall14.new()
 		"1.5":
 			return Fall15.new()
+		"1.6":
+			return Fall16.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -124,8 +128,20 @@ func _process(_d: float) -> void:
 func _environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.5, 0.55, 0.6)
+	# Leicht bewölkter Himmel hinter der Glasfront
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.42, 0.58, 0.78)
+	sky_mat.sky_horizon_color = Color(0.8, 0.84, 0.88)
+	sky_mat.ground_horizon_color = Color(0.7, 0.7, 0.7)
+	sky_mat.ground_bottom_color = Color(0.35, 0.33, 0.3)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.78, 0.82, 0.86)
+	env.fog_density = 0.004
+	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.8, 0.8, 0.84)
 	env.ambient_light_energy = 0.55
@@ -133,14 +149,18 @@ func _environment() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_energy = 0.3
+	sun.rotation_degrees = Vector3(-42, 28, 0)
+	sun.light_energy = 0.75
+	sun.light_color = Color(1.0, 0.97, 0.9)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
+	# Innen fällt die Sonne nur durch die Glasfront; die Deckenpanels tragen das Raumlicht
 	for p in [Vector3(0, 2.75, -3.0), Vector3(-2.5, 2.75, 1.0), Vector3(2.5, 2.75, 1.0), Vector3(0, 2.75, 2.4)]:
 		var o := OmniLight3D.new()
 		o.position = p
 		o.omni_range = 6.5
-		o.light_energy = 0.75
+		o.light_energy = 0.9
 		add_child(o)
 
 
@@ -150,7 +170,7 @@ func _room() -> void:
 	floor_.get_child(0).material_override = Tex.mat("tiles", 0.6)
 	# Teppich im Kundenbereich (später relevant für ESD-Aufladung)
 	Build.box(self, Vector3(9.9, 0.01, 3.9), Vector3(0, 0.005, -3.0), Color(0.33, 0.24, 0.22))
-	Build.solid(self, Vector3(10, 3, 0.1), Vector3(0, 1.5, -5.0), wall)
+	# Vorderwand ist die Schaufensterfront (Ladenfront)
 	Build.solid(self, Vector3(10, 3, 0.1), Vector3(0, 1.5, 4.0), wall)
 	Build.solid(self, Vector3(0.1, 3, 9), Vector3(-5.0, 1.5, -0.5), wall)
 	Build.solid(self, Vector3(0.1, 3, 9), Vector3(5.0, 1.5, -0.5), wall)
@@ -162,11 +182,6 @@ func _room() -> void:
 	for x in [-2.5, 0.0, 2.5]:
 		for z in [-3.0, -0.6, 1.4, 2.9]:
 			Build.box(self, Vector3(0.6, 0.012, 0.6), Vector3(x, 2.995, z), Color(0.97, 0.98, 1.0), 1.6)
-	# Eingangstür und Schild
-	Build.box(self, Vector3(1.0, 2.1, 0.03), Vector3(-3.5, 1.05, -4.94), Color(0.45, 0.6, 0.7))
-	Build.box(self, Vector3(0.04, 0.3, 0.04), Vector3(-3.1, 1.05, -4.91), Color(0.7, 0.7, 0.72))
-	Build.label(self, "NEUSTART-AKADEMIE  ·  IT-Systemhaus", Vector3(0.4, 2.6, -4.94), 96, Color(0.1, 0.25, 0.45), 0.0022)
-	Build.label(self, "Reparatur · Aufrüstung · Netzwerk · Vor-Ort-Service", Vector3(0.4, 2.38, -4.94), 48, Color(0.3, 0.35, 0.4), 0.0018)
 
 
 func _partition() -> void:

@@ -34,6 +34,8 @@ func _ready() -> void:
 		_run14.call_deferred()
 	elif Game.auftrag == "1.5":
 		_run15.call_deferred()
+	elif Game.auftrag == "1.6":
+		_run16.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -48,6 +50,15 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 		await wait(0.1)
 		t += 0.1
 	return Game.pc.state == s
+
+
+## Wartet, bis der Abstell-Tween den PC ans Ziel gebracht hat (unter Last reicht keine feste Wartezeit).
+func _abgestellt(pc: Node3D, ziel: Vector3) -> void:
+	var t := 0.0
+	while pc.global_position.distance_to(ziel) > 0.01 and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.1)
 
 
 ## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
@@ -77,7 +88,7 @@ func check(cond: bool, text: String) -> void:
 func aim(pos: Vector3, ziel: Vector3) -> void:
 	var p = Game.player
 	p.global_position = pos
-	var d: Vector3 = (ziel - (pos + Vector3(0, 1.65, 0))).normalized()
+	var d: Vector3 = (ziel - (pos + Vector3(0, p.camera.position.y, 0))).normalized()
 	p.rotation.y = atan2(-d.x, -d.z)
 	p._pitch = asin(d.y)
 	p.camera.rotation.x = p._pitch
@@ -127,6 +138,7 @@ func _check_hinweise() -> void:
 func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
+	_check_laden()
 	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
@@ -161,7 +173,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
-	await wait(1.0)
+	await _abgestellt(pc, wb.pc_spot())
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
 	check(pc.global_position.distance_to(wb.pc_spot()) < 0.02, "PC auf dem Stellplatz")
 	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
@@ -681,6 +693,7 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
+	await _screenshots_laden(dir)
 	await _shot_stecker(pc, wb)
 
 
@@ -772,6 +785,54 @@ func _nah(cam: Camera3D, name: String, pos: Vector3, ziel: Vector3) -> void:
 	cam.global_position = pos
 	cam.look_at(ziel)
 	await _shot(name)
+
+
+## Ladenlokal: Glasfront ist dicht (Kollision), Außenbereich steht dahinter.
+func _check_laden() -> void:
+	var main := get_parent()
+	var front: Ladenfront = null
+	var aussen: Aussenbereich = null
+	for c in main.get_children():
+		if c is Ladenfront:
+			front = c
+		elif c is Aussenbereich:
+			aussen = c
+	check(front != null and aussen != null, "Ladenfront und Außenbereich aufgebaut")
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for x in [0.8, Ladenfront.TUER_X, 4.0]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, -4.5), Vector3(x, 1.2, -5.6))
+		var hit := space.intersect_ray(q)
+		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
+
+
+## Glasfront von innen, Ladenlokal und Außenansicht (eigene Kamera vor dem Laden).
+func _screenshots_laden(dir: String) -> void:
+	var views := [
+		["26_glasfront", Vector3(0.3, 0, -1.6), Vector3(-0.6, 1.6, -9.0)],
+		["27_ladenlokal", Vector3(-1.0, 0, -1.4), Vector3(2.0, 1.0, -4.6)],
+		["28_kunde_blick", Vector3(3.8, 0, -2.2), Vector3(-4.0, 1.3, -4.0)],
+	]
+	for v in views:
+		aim(v[1], v[2])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	var cam := Camera3D.new()
+	get_parent().add_child(cam)
+	for v in [["29_aussen_strasse", Vector3(-1.5, 1.7, -6.5), Vector3(3.0, 4.0, -40.0)],
+			["30_aussen_laden", Vector3(-3.0, 1.7, -16.0), Vector3(0.5, 2.0, -5.0)]]:
+		cam.position = v[1]
+		cam.look_at(v[2])
+		cam.current = true
+		Game.hud.visible = false
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	cam.queue_free()
+	Game.hud.visible = true
+	Game.player.camera.current = true
 
 
 # ---------------------------------------------------------------- Auftrag 1.2
@@ -989,6 +1050,8 @@ func _run13() -> void:
 		check(not f.strom_ok, "Unter Spannung geöffnet: Abzug")
 	if mode == "shot":
 		await _shot13_innen()
+	elif mode == "gold":
+		await _pc_hinlegen_test(pc)
 	pc.eps_einrasten()
 	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
 	if mode == "bronze":
@@ -1058,8 +1121,85 @@ func _shot13_innen() -> void:
 		pc.drehen_90()
 		await wait(0.6)
 	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
+	pc.drehen_90()
+	await wait(0.6)
+	await _pc_hinlegen_test(pc)
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
 	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
 	Engine.time_scale = 4.0
+
+
+## Unterste Kante des Gehäuses (Welt-y) und Mitte der Grundfläche.
+func _pc_unterkante(pc: OfficePC) -> float:
+	var m := pc.masse()
+	var y := INF
+	for ix in [-1, 1]:
+		for iy in [0, 1]:
+			for iz in [-1, 1]:
+				y = minf(y, (pc.global_transform * Vector3(ix * m.x / 2, iy * m.y, iz * m.z / 2)).y)
+	return y
+
+
+func _pc_mitte(pc: OfficePC) -> Vector3:
+	return pc.global_transform * Vector3(0, pc.masse().y / 2, 0)
+
+
+## [L] PC hinlegen, liegend drehen, [C] hinhocken, Seitenteil liegend abnehmen, wieder aufstellen.
+func _pc_hinlegen_test(pc: GamingPC) -> void:
+	var mitte := _pc_mitte(pc)
+	var glas_vorher := pc.global_transform.basis.x
+	var p = Game.player
+	aim(Vector3(mitte.x, 0, 2.75), mitte)
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99, "[L] am Gehäuse: PC liegt, Glasseite oben")
+	check(absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegender PC liegt auf der Platte (Unterkante %.3f, Platte %.3f)" % [_pc_unterkante(pc), Workbench.TOP])
+	var m2 := _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegt an derselben Stelle (Versatz %.3f m)" % Vector2(m2.x - mitte.x, m2.z - mitte.z).length())
+	check("aufstellen" in Game.fall.pc_prompt(p), "Prompt bietet [L] aufstellen an")
+	pc.drehen_90()
+	await wait(0.6)
+	m2 = _pc_mitte(pc)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99 and absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegend um 90° gedreht: bleibt flach auf der Platte")
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegend dreht der PC auf der Stelle")
+	pc.drehen(-PI / 2)
+	await wait(0.6)
+	# [C] hinhocken
+	Input.parse_input_event(_aktion("hocken", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("hocken", false))
+	await wait(0.6)
+	check(p.hockt and p.camera.position.y < Player.AUGE_HOCKE + 0.05, "[C] hinhocken senkt die Augenhöhe (%.2f m)" % p.camera.position.y)
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	check(pc.side_open, "Glasseite ist für den Liegend-Test abgenommen")
+	var s_ab: Vector3 = pc._seite.global_position
+	check(s_ab.y > Workbench.TOP + 0.1 and s_ab.z > _pc_mitte(pc).z + 0.2, "Liegend abgenommenes Glas steht hinter dem PC (y %.2f)" % s_ab.y)
+	var innen := pc.global_transform * Vector3(-0.06, 0.3, 0.05)
+	aim(Vector3(innen.x, 0, 2.85), innen)
+	await _shot("1_3_03_liegend")
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99 and absf(pc.global_position.y - Workbench.TOP) < 0.005, "[L] stellt den PC wieder auf")
+	m2 = _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01 and pc.global_transform.basis.x.dot(glas_vorher) > 0.99, "Aufgestellt an alter Stelle und Ausrichtung")
+	p.hockt = true
+	p.camera.position.y = Player.AUGE_HOCKE
+	aim(Vector3(mitte.x, 0, 2.85), mitte)
+	await _shot("1_3_03_hocke")
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	pc.hinlegen()
+	await wait(0.8)
+	pc.aufrichten()
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99, "Aufnehmen richtet einen liegenden PC sofort auf")
 
 
 # ---------------------------------------------------------------- Auftrag 1.4
@@ -1347,6 +1487,150 @@ func _shot15_cpu() -> void:
 	check(ziel != null and str(ziel.display_name).begins_with("CPU"), "CPU lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
 	Game.player.inspecting = true
 	await _shot("1_5_02_cpu")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run16() -> void:
+	await wait(0.3)
+	var f: Fall16 = Game.fall
+	var pc: GamingPC = Game.pc
+	var lu: CpuLuefter = pc.cpu_luefter
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall16 and lu.zustand == "defekt" and lu.fan_error(), "Auftrag 1.6: Lager des CPU-Lüfters defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall16.FRAGEN_16:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "meldung"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.5)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.speed = 1.0
+		Game.hud.show_help(false)
+		var mp := m2.global_position
+		aim(Vector3(mp.x + 0.15, 0, mp.z - 1.0), mp + Vector3(0, 0.25, 0))
+		await wait(0.3)
+		await _shot("1_6_01_post")
+		Game.speed = Game.FAST
+		Engine.time_scale = 4.0
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet trotz Warnung bis zum Desktop")
+	check(f.warnung_gesehen, "POST meldet 1× lang, 4× kurz und „CPU Fan Error!“")
+	if gm:
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		var dt := 0.0
+		while not f.drehzahl_gesehen and dt < 3.0:
+			await wait(0.1)
+			dt += 0.1
+		check(f.drehzahl_gesehen and "CPU_FAN 150" in Game.hud.bildschirm._status.text, "Drehzahl im Hardware-Monitor abgelesen")
+		Game.hud.bildschirm.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("warnung")
+		f.save_doc({"fa": true, "warnung": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Warnung abgeschaltet“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt16("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "defekt", "Bei geschlossenem Gehäuse kommt man nicht an den Lüfter")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot16_luefter()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "ab", "Defekten Lüfter abgenommen")
+	lu._taste_e()
+	check(lu.zustand == "ab", "Ohne Ersatzlüfter kein Einbau")
+	f.werkzeug_nehmen("Gehäuselüfter 120 mm")
+	lu._taste_e()
+	check(lu.zustand == "neu_lose", "Neuer Lüfter aufgeclipst")
+	lu._taste_r()
+	check(lu.zustand == "cha_fan" and lu.fan_error(), "Am CHA_FAN1: UEFI sieht am CPU_FAN keine Drehzahl")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "sicht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt16("bronze")
+		_finish()
+		return
+	lu._taste_e()
+	check(lu.zustand == "cpu_fan" and not lu.fan_error(), "Kabel auf CPU_FAN umgesteckt")
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "brandt" in m2.status_text(), "Monitor zeigt Desktop (brandt)")
+	if mode == "shot":
+		await _shot("1_6_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt16(r["medal"])
+	if mode == "shot":
+		await _shot("1_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt16(medal: String) -> void:
+	check(Auftraege.medaille("1.6") == medal, "Fortschritt gespeichert: 1.6 = %s (%s)" % [medal, Auftraege.medaille("1.6")])
+	check(Auftraege.freigeschaltet("1.7") == (medal != "keine"), "Auftrag 1.7 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot16_luefter() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var lf := pc.cpu_luefter.global_position
+	aim(Vector3(lf.x - 0.06, 0, 2.82), lf)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CPU-Lüfter"), "CPU-Lüfter lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_6_02_luefter")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()
