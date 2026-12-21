@@ -225,8 +225,23 @@ func has_power() -> bool:
 
 
 func has_input_device() -> bool:
+	return has_keyboard() or has_mouse()
+
+
+## Tastatur steckt fest in einem USB-A-Port.
+func has_keyboard() -> bool:
+	return _usb_geraet("tastatur")
+
+
+## Maus steckt fest in einem USB-A-Port.
+func has_mouse() -> bool:
+	return _usb_geraet("maus")
+
+
+func _usb_geraet(geraet: String) -> bool:
 	for p in ports.values():
-		if p.port_type == "usb_a" and p.plug != null and p.plug.seated and p.plug.cable.kind == "usb":
+		if p.port_type == "usb_a" and p.plug != null and p.plug.seated and p.plug.cable.kind == "usb" \
+				and p.plug.cable.get_meta("geraet", "") == geraet:
 			return true
 	return false
 

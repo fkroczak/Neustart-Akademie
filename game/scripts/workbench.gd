@@ -267,8 +267,11 @@ func _desk_items() -> void:
 		c.add_plug(v[0], "%s (Ende B)" % v[1], v[2], rest(x, -0.12, PI, 0.004))
 		cables[v[0]] = c
 	# Tastatur und Maus (USB-A, Kabel fest am Gerät)
-	cables["kbd"] = _usb_device("USB-Tastatur", Vector3(0.35, TOP, -0.25), Vector3(0.44, 0.022, 0.14), "USB-Tastatur, deutsches Layout (QWERTZ).", -0.02)
-	cables["mouse"] = _usb_device("USB-Maus", Vector3(0.72, TOP, -0.25), Vector3(0.06, 0.035, 0.105), "Optische USB-Maus.", 0.03)
+	# Aus Spielersicht (Blick nach +Z) liegt +X links: Tastatur vor dem Monitor, Maus rechts daneben.
+	cables["kbd"] = _usb_device("USB-Tastatur", Vector3(0.42, TOP, -0.25), Vector3(0.44, 0.022, 0.14), "USB-Tastatur, deutsches Layout (QWERTZ).\nOhne Tastatur nimmt der PC keine Tastenanschläge an.", -0.02)
+	cables["kbd"].set_meta("geraet", "tastatur")
+	cables["mouse"] = _usb_device("USB-Maus", Vector3(0.1, TOP, -0.25), Vector3(0.06, 0.035, 0.105), "Optische USB-Maus, liegt rechts.\nOhne Maus gibt es keinen Mauszeiger – Klicken auf dem Bildschirm geht nicht.", 0.03)
+	cables["mouse"].set_meta("geraet", "maus")
 	# Hocker
 	var st := Vector3(0.1, 0, -0.75)
 	Build.cylinder(self, 0.18, 0.05, st + Vector3(0, 0.68, 0), Color(0.15, 0.15, 0.17))

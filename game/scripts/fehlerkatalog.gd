@@ -1,0 +1,188 @@
+class_name Fehlerkatalog
+extends RefCounted
+## Fehlerkatalog: jeder Fehler als Datensatz mit eigener Ursache (Konzept v0.2: Ziel 200 eigenständige
+## Fehler in sechs Bereichen, Stufe 1–3). Aufträge und Zufallskunden (Tagesaufgaben) ziehen hieraus.
+## Keine Koordinaten; reine Daten.
+##
+## Felder: id, bereich, stufe (1–3), titel (Kundensicht, verrät die Ursache nicht), ursache, symptom,
+## signal (was Gerät/BIOS meldet), pruefweg (systematischer Weg zur Ursache), loesung,
+## richtzeit (min), auftrag (Pflichtauftrag, in dem der Fehler eingeführt wird, sonst ""),
+## status: "spielbar" (am Gerät eingebaut), "mechanik" (Spielmechanik vorhanden, noch kein Fall), "geplant".
+## Beep-Muster nach dem Schema der UEFI-Boards (AMI-basiert), Quelle: ASUS-FAQ 1029959
+## „How to use buzzer to troubleshoot monitor display issues“.
+
+const BEREICHE := ["hardware", "bios", "os", "software", "netzwerk", "server"]
+const STATUS := ["spielbar", "mechanik", "geplant"]
+const FELDER := ["id", "bereich", "stufe", "titel", "ursache", "symptom", "signal", "pruefweg", "loesung", "richtzeit", "auftrag", "status"]
+
+const FEHLER := [
+	# ---------------------------------------------------------------- Hardware
+	{"id": "hw-kaltgeraet-lose", "bereich": "hardware", "stufe": 1,
+		"titel": "„Geht nicht an“",
+		"ursache": "Kaltgerätekabel (C13) steckt nur halb in der C14-Buchse des Netzteils.",
+		"symptom": "Kein Lebenszeichen: keine LED, kein Lüfter.",
+		"signal": "keins",
+		"pruefweg": "Sichtprüfung Rückseite, Steckersitz in der Nahansicht prüfen.",
+		"loesung": "Kabel vollständig einstecken.",
+		"richtzeit": 10, "auftrag": "1.1", "status": "spielbar"},
+	{"id": "hw-netzteilschalter-aus", "bereich": "hardware", "stufe": 1,
+		"titel": "„Geht nicht an“",
+		"ursache": "Netzteilschalter steht auf O (aus).",
+		"symptom": "Kein Lebenszeichen, obwohl das Kabel steckt.",
+		"signal": "keins",
+		"pruefweg": "Sichtprüfung Rückseite: Schalterstellung am Netzteil.",
+		"loesung": "Netzteilschalter auf I stellen.",
+		"richtzeit": 5, "auftrag": "1.1", "status": "spielbar"},
+	{"id": "hw-bild-an-igpu", "bereich": "hardware", "stufe": 1,
+		"titel": "„Geht an, aber kein Bild“",
+		"ursache": "Monitor am Mainboard-Ausgang angeschlossen, obwohl eine Grafikkarte steckt.",
+		"symptom": "Lüfter laufen, Monitor meldet „Kein Signal“.",
+		"signal": "1× kurz (POST in Ordnung)",
+		"pruefweg": "Ein Signalton heißt: POST ok. Rückseite prüfen, welche Ausgänge belegt sind.",
+		"loesung": "Bildkabel an die Grafikkarte stecken.",
+		"richtzeit": 15, "auftrag": "1.2", "status": "geplant"},
+	{"id": "hw-eps-lose", "bereich": "hardware", "stufe": 1,
+		"titel": "„Geht an, aber es passiert nichts“",
+		"ursache": "EPS-12-V-Stecker (CPU, 4+4-Pin) nach Umbau nicht eingerastet.",
+		"symptom": "Lüfter drehen, kein Bild, kein Signalton.",
+		"signal": "kein Ton, Debug-LED CPU leuchtet",
+		"pruefweg": "Gehäuse stromlos öffnen (ESD), Stromstecker am Mainboard prüfen.",
+		"loesung": "EPS-Stecker bis zum Einrasten einstecken.",
+		"richtzeit": 30, "auftrag": "1.3", "status": "geplant"},
+	{"id": "hw-ram-nicht-eingerastet", "bereich": "hardware", "stufe": 1,
+		"titel": "„Piept und startet nicht“",
+		"ursache": "Arbeitsspeicher-Riegel nicht eingerastet.",
+		"symptom": "Kein Bild, wiederholte Signaltöne.",
+		"signal": "1× lang, 2× kurz (Arbeitsspeicher)",
+		"pruefweg": "Beep-Code nachschlagen, RAM-Sitz und Halteklammern prüfen.",
+		"loesung": "Riegel in den Slot laut Handbuch (A2/B2) drücken, bis beide Klammern einrasten.",
+		"richtzeit": 30, "auftrag": "1.4", "status": "geplant"},
+	{"id": "hw-waermeleitpaste", "bereich": "hardware", "stufe": 1,
+		"titel": "„Wird heiß und stürzt beim Spielen ab“",
+		"ursache": "Kühler verstaubt, Wärmeleitpaste eingetrocknet.",
+		"symptom": "Lauter Lüfter, Abschaltung unter Last.",
+		"signal": "CPU-Temperatur im BIOS deutlich über Normal",
+		"pruefweg": "Temperatur im BIOS ablesen, Kühler sichtprüfen.",
+		"loesung": "Reinigen, alte Paste mit Isopropanol entfernen, neue Paste auftragen.",
+		"richtzeit": 45, "auftrag": "1.5", "status": "geplant"},
+	{"id": "hw-cpu-luefter", "bereich": "hardware", "stufe": 1,
+		"titel": "„Rattert und schleift“",
+		"ursache": "Lager des CPU-Lüfters defekt.",
+		"symptom": "Schleifgeräusch, beim Start Lüfterwarnung.",
+		"signal": "1× lang, 4× kurz (CPU-Lüfter/Überhitzung)",
+		"pruefweg": "Geräusch orten, Lüfterdrehzahl im BIOS prüfen.",
+		"loesung": "Lüfter tauschen, an CPU_FAN (4-Pin PWM) anschließen.",
+		"richtzeit": 30, "auftrag": "1.6", "status": "geplant"},
+	{"id": "hw-netzteil-12v", "bereich": "hardware", "stufe": 1,
+		"titel": "„Geht manchmal einfach aus“",
+		"ursache": "Netzteil liefert instabile 12 V.",
+		"symptom": "Sporadisches Abschalten ohne Bluescreen.",
+		"signal": "keins",
+		"pruefweg": "Netzteiltester: +12 V außerhalb der ATX-Toleranz von ±5 %.",
+		"loesung": "Netzteil tauschen (Netzteile nie öffnen).",
+		"richtzeit": 45, "auftrag": "1.7", "status": "geplant"},
+	{"id": "hw-sata-kabel", "bereich": "hardware", "stufe": 1,
+		"titel": "„Festplatte wird nicht erkannt“",
+		"ursache": "SATA-Datenkabel defekt.",
+		"symptom": "Laufwerk fehlt im BIOS und im OS.",
+		"signal": "keins",
+		"pruefweg": "Laufwerksliste im BIOS, Kabel tauschen und erneut prüfen.",
+		"loesung": "SATA-Datenkabel ersetzen.",
+		"richtzeit": 30, "auftrag": "1.8", "status": "geplant"},
+	{"id": "hw-gpu-zusatzstrom", "bereich": "hardware", "stufe": 1,
+		"titel": "„Neue Grafikkarte, kein Bild“",
+		"ursache": "PCIe-Zusatzstromstecker der Grafikkarte nicht angeschlossen.",
+		"symptom": "Kein Bild, Signaltöne.",
+		"signal": "1× lang, 3× kurz (Grafikkarte)",
+		"pruefweg": "Beep-Code nachschlagen, Stromanschlüsse der Karte prüfen.",
+		"loesung": "PCIe 6+2-Pin bzw. 12V-2x6 vollständig anschließen.",
+		"richtzeit": 30, "auftrag": "2.5", "status": "geplant"},
+	# ---------------------------------------------------------------- BIOS/UEFI
+	{"id": "bios-cmos-batterie", "bereich": "bios", "stufe": 1,
+		"titel": "„Uhrzeit falsch, Meldung beim Start“",
+		"ursache": "CMOS-Batterie (CR2032) leer, Einstellungen gehen verloren.",
+		"symptom": "Datum und Uhrzeit nach jedem Kaltstart zurückgesetzt.",
+		"signal": "Meldung zur CMOS-Prüfsumme beim POST",
+		"pruefweg": "Batteriespannung messen (Nennspannung 3 V).",
+		"loesung": "CR2032 tauschen, Uhrzeit und BIOS-Einstellungen neu setzen.",
+		"richtzeit": 20, "auftrag": "1.9", "status": "geplant"},
+	{"id": "bios-sata-deaktiviert", "bereich": "bios", "stufe": 1,
+		"titel": "„Zweite Festplatte ist weg“",
+		"ursache": "SATA-Port im BIOS deaktiviert.",
+		"symptom": "Laufwerk fehlt, Kabel und Strom sind in Ordnung.",
+		"signal": "keins",
+		"pruefweg": "BIOS-Setup (Entf/F2): Speicherkonfiguration prüfen.",
+		"loesung": "Port aktivieren, speichern, neu starten.",
+		"richtzeit": 15, "auftrag": "", "status": "geplant"},
+	{"id": "bios-bootreihenfolge", "bereich": "bios", "stufe": 1,
+		"titel": "„Startet nicht mehr Fenster OS“",
+		"ursache": "Bootreihenfolge verstellt, ein USB-Stick ohne System steht vorn.",
+		"symptom": "Meldung statt OS-Start.",
+		"signal": "„Reboot and Select proper Boot device“",
+		"pruefweg": "Angeschlossene Datenträger prüfen, Bootreihenfolge im BIOS ansehen.",
+		"loesung": "Systemlaufwerk an erste Stelle setzen, Stick abziehen.",
+		"richtzeit": 15, "auftrag": "", "status": "geplant"},
+	# ---------------------------------------------------------------- Netzwerk
+	{"id": "net-dose-nicht-gepatcht", "bereich": "netzwerk", "stufe": 1,
+		"titel": "„Kein Internet“",
+		"ursache": "Netzwerkdose am Patchpanel nicht auf den Switch rangiert.",
+		"symptom": "Kein Link, Netzwerk-LED am PC aus.",
+		"signal": "Link-LED aus",
+		"pruefweg": "Dose am Patchpanel suchen, Switch-Port und Link-LED prüfen.",
+		"loesung": "Patchkabel vom Patchpanel-Port zum Switch stecken.",
+		"richtzeit": 15, "auftrag": "", "status": "mechanik"},
+	{"id": "net-falsches-vlan", "bereich": "netzwerk", "stufe": 1,
+		"titel": "„Internet geht, aber der Server nicht“",
+		"ursache": "Dose auf einen Switch-Port im Gäste-VLAN gepatcht.",
+		"symptom": "Internet geht, Werkstatt-Server nicht erreichbar.",
+		"signal": "IP-Adresse aus dem Gäste-Netz",
+		"pruefweg": "IP-Adresse ablesen, VLAN des Switch-Ports prüfen.",
+		"loesung": "Auf einen Port im Werkstatt-VLAN umpatchen.",
+		"richtzeit": 15, "auftrag": "", "status": "mechanik"},
+]
+
+
+static func alle() -> Array:
+	return FEHLER
+
+
+static func nach_id(id: String) -> Dictionary:
+	for f in FEHLER:
+		if f["id"] == id:
+			return f
+	return {}
+
+
+static func nach_bereich(bereich: String) -> Array:
+	return FEHLER.filter(func(f): return f["bereich"] == bereich)
+
+
+## Fehler, die Zufallskunden mitbringen dürfen: spielbar und schon aus einem bestandenen
+## Pflichtauftrag bekannt (Konzept: nur bekannte Fehlerbilder, auch mehrere zugleich).
+static func bekannte() -> Array:
+	return FEHLER.filter(func(f): return f["status"] == "spielbar" and f["auftrag"] != "" and Auftraege.bestanden(f["auftrag"]))
+
+
+## Leere Liste = Katalog in Ordnung; sonst je Problem ein Text.
+static func pruefen() -> Array:
+	var probleme: Array = []
+	var ids := {}
+	for f in FEHLER:
+		for k in FELDER:
+			if not f.has(k):
+				probleme.append("%s: Feld %s fehlt" % [f.get("id", "?"), k])
+		var id: String = f.get("id", "")
+		if ids.has(id):
+			probleme.append("%s: doppelte id" % id)
+		ids[id] = true
+		if not f.get("bereich", "") in BEREICHE:
+			probleme.append("%s: unbekannter Bereich" % id)
+		if not f.get("status", "") in STATUS:
+			probleme.append("%s: unbekannter Status" % id)
+		var stufe: int = f.get("stufe", 0)
+		if stufe < 1 or stufe > 3:
+			probleme.append("%s: Stufe außerhalb 1–3" % id)
+		var auftrag: String = f.get("auftrag", "")
+		if auftrag != "" and Auftraege.index_von(auftrag) < 0:
+			probleme.append("%s: Auftrag %s nicht im Katalog" % [id, auftrag])
+	return probleme
