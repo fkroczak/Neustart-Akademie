@@ -1,0 +1,273 @@
+class_name GamingPC
+extends OfficePC
+## Gaming-Midi-Tower „Aerion X5“ (fiktiv, Eigenbau) mit Grafikkarte und Glasseite (Auftrag 1.2).
+## Gleiche Start-Simulation wie OfficePC; Bild kommt nur aus der Grafikkarte: Ist eine Grafikkarte
+## verbaut, schaltet das UEFI die Prozessorgrafik (iGPU) ab (Primäre Anzeige: PCIe, Option
+## „iGPU Multi-Monitor“ ab Werk aus) – HDMI, DisplayPort und USB-C (DP-Alt-Mode) am Mainboard bleiben dunkel.
+## Lokal: Front zeigt nach -Z, Rückseite nach +Z, Boden bei y = 0, Glasseite bei +X.
+## Rückseite (von hinten gesehen): I/O-Blende oben links, 120-mm-Lüfter oben rechts,
+## sieben Slotblenden darunter (Grafikkarte in Slot 2–3, Ausgänge waagerecht in einer Reihe), Netzteil unten.
+
+const GW := 0.21    ## Breite
+const GH := 0.46    ## Höhe
+const GD := 0.45    ## Tiefe
+const SLOT := 0.02032   ## Raster der Slotblenden (0,8 Zoll)
+const ROT_10G := Color(0.8, 0.12, 0.12)
+
+var _rgb: Array = []    ## Leuchtstreifen, leuchten nur im Betrieb
+var _rgb_mat := StandardMaterial3D.new()
+var _rgb_t := 0.0
+
+
+func _build() -> void:
+	post_logo = "VALTOR"
+	os_benutzer = "demir"
+	var col := Color(0.07, 0.07, 0.08)
+	var body := Clickable.new()
+	body.display_name = "Gaming-PC"
+	add_child(body)
+	Build.collider(body, Vector3(GW, GH, GD), Vector3(0, GH / 2, 0))
+	# Gehäuse als Schale, damit das Innere durch die Glasseite sichtbar ist
+	Build.box(body, Vector3(0.003, GH, GD), Vector3(-GW / 2 + 0.0015, GH / 2, 0), col)
+	Build.box(body, Vector3(GW, 0.003, GD), Vector3(0, GH - 0.0015, 0), col)
+	Build.box(body, Vector3(GW, 0.003, GD), Vector3(0, 0.0015, 0), col)
+	Build.box(body, Vector3(GW, GH, 0.003), Vector3(0, GH / 2, -GD / 2 + 0.0015), col)
+	Build.box(body, Vector3(GW, GH, 0.003), Vector3(0, GH / 2, GD / 2 - 0.0015), col)
+	body.prompt_cb = func(p): return Game.fall.pc_prompt(p)
+	body.on_interact = func(p): Game.fall.pc_interact(p)
+	body.on_alt = func(p): Game.fall.pc_alt(p)
+	body.inspect_text = "Gaming-Midi-Tower „Aerion X5“ (fiktiv, Eigenbau)\nGlasseite, Netzteil unten, Grafikkarte im PCIe-x16-Steckplatz.\nBildausgänge gibt es zweimal: an der I/O-Blende (Mainboard) und waagerecht in den Slotblenden (Grafikkarte)."
+	for f in [Vector3(-0.08, 0.0, -0.19), Vector3(0.08, 0.0, -0.19), Vector3(-0.08, 0.0, 0.19), Vector3(0.08, 0.0, 0.19)]:
+		Build.box(self, Vector3(0.03, 0.012, 0.03), f, BLACK)
+	_g_front()
+	_g_rear()
+	_g_side()
+	for m in _rgb:
+		m.material_override = _rgb_mat
+	beeper = AudioStreamPlayer3D.new()
+	beeper.position = Vector3(0, 0.3, 0)
+	beeper.volume_db = -6
+	add_child(beeper)
+
+
+func _g_front() -> void:
+	var fz := -GD / 2
+	# Mesh-Front mit senkrechten Leuchtstreifen links und rechts
+	Build.box(self, Vector3(GW - 0.004, GH - 0.004, 0.006), Vector3(0, GH / 2, fz - 0.003), Color(0.12, 0.12, 0.13))
+	for i in 26:
+		Build.box(self, Vector3(GW - 0.04, 0.004, 0.002), Vector3(0, 0.03 + i * 0.015, fz - 0.0065), Color(0.05, 0.05, 0.055))
+	for x in [-GW / 2 + 0.008, GW / 2 - 0.008]:
+		_rgb.append(Build.box(self, Vector3(0.004, GH - 0.06, 0.002), Vector3(x, GH / 2, fz - 0.0068), Color(0.2, 0.2, 0.22)))
+	var brand := Build.label(self, "AERION", Vector3(0, 0.035, fz - 0.0075), 40, Color(0.75, 0.77, 0.8), 0.0004)
+	brand.rotation_degrees.y = 180
+	# Bedienfeld oben an der Front: Power-Taste, LED, USB, Audio
+	var btn := Clickable.new()
+	btn.display_name = "Power-Taste"
+	btn.supports_hold = true
+	btn.position = Vector3(0.0, GH - 0.025, fz - 0.006)
+	add_child(btn)
+	_btn_mesh = Build.cylinder(btn, 0.012, 0.006, Vector3.ZERO, Color(0.55, 0.57, 0.6), true)
+	Build.collider(btn, Vector3(0.032, 0.032, 0.016))
+	btn.prompt_cb = func(_p): return "Power-Taste – [E] drücken · [E] 4 s halten = hart ausschalten"
+	btn.on_interact = func(_p): press_power()
+	btn.on_hold = func(_p): force_off()
+	btn.inspect_text = "Power-Taste (Front oben)\nKurz drücken: einschalten bzw. OS fährt ordnungsgemäß herunter.\n4 s halten: hartes Ausschalten – nur im Notfall!"
+	led_mat = StandardMaterial3D.new()
+	led_mat.albedo_color = Color(0.1, 0.14, 0.1)
+	var led := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.006, 0.003, 0.003)
+	led.mesh = lm
+	led.material_override = led_mat
+	led.position = Vector3(0.0, GH - 0.045, fz - 0.0075)
+	add_child(led)
+	var y := GH - 0.025
+	_anschluss("front_usb1", "usb_a", "USB-A 3.2 Gen 1 (Front)", Vector3(-0.06, y, fz - 0.006), Vector2(0.014, 0.006), USB3_BLUE, false, true, "USB 3.2 Gen 1, 5 Gbit/s.", "5G")
+	_anschluss("front_usb2", "usb_a", "USB-A 3.2 Gen 1 (Front)", Vector3(-0.035, y, fz - 0.006), Vector2(0.014, 0.006), USB3_BLUE, false, true, "USB 3.2 Gen 1, 5 Gbit/s.", "5G")
+	_anschluss("front_audio", "klinke", "Kombi-Audio 3,5 mm (Front)", Vector3(0.04, y, fz - 0.006), Vector2(0.007, 0.007), BLACK, false, true, "Headset-Kombibuchse (CTIA, 4-polig).", "")
+
+
+func _g_rear() -> void:
+	var rz := GD / 2
+	var z := rz + 0.002
+	# Netzteil unten (Lüfter zeigt nach unten, hinten nur Wabengitter, C14 und Schalter)
+	Build.box(self, Vector3(GW - 0.01, 0.086, 0.003), Vector3(0, 0.053, rz + 0.0015), Color(0.1, 0.1, 0.11))
+	for i in 5:
+		Build.box(self, Vector3(0.07, 0.004, 0.002), Vector3(-0.045, 0.027 + i * 0.013, rz + 0.0035), Color(0.04, 0.04, 0.045))
+	c14 = _anschluss("c14", "c13", "Netzteil – Kaltgerätebuchse C14", Vector3(0.055, 0.053, rz + 0.003), Vector2(0.028, 0.022), BLACK, false, false, "Netzeingang 230 V AC. Passende Kupplung: C13 (Kaltgerätekabel).", "230V~")
+	var sw := Clickable.new()
+	sw.display_name = "Netzteilschalter"
+	sw.position = Vector3(0.018, 0.053, rz + 0.004)
+	add_child(sw)
+	psu_rocker = Build.box(sw, Vector3(0.012, 0.02, 0.006), Vector3.ZERO, Color(0.05, 0.05, 0.05))
+	psu_rocker.rotation_degrees.x = 12
+	Build.label(sw, "I   O", Vector3(0, 0.017, 0.002), 24, Color(0.85, 0.85, 0.85), 0.00035)
+	Build.collider(sw, Vector3(0.02, 0.028, 0.014))
+	sw.prompt_cb = func(_p): return "Netzteilschalter: %s – [E] umschalten" % ("I (ein)" if psu_on else "O (aus)")
+	sw.on_interact = func(_p): toggle_psu()
+	sw.inspect_cb = func(): return "Netzteilschalter (Wippe)\nStellung: %s" % ("I = ein" if psu_on else "O = aus")
+	# I/O-Blende des Mainboards (oben links, 44 × 159 mm)
+	var io_x := -0.065
+	Build.box(self, Vector3(0.046, 0.16, 0.002), Vector3(io_x, 0.35, rz + 0.001), SILVER)
+	Build.label(self, "I/O · Mainboard", Vector3(io_x, 0.437, rz + 0.0025), 24, Color(0.85, 0.85, 0.85), 0.00035)
+	var x1 := io_x - 0.011
+	var x2 := io_x + 0.011
+	var igpu := "\nGehört zur Prozessorgrafik (iGPU). Steckt eine Grafikkarte, schaltet das UEFI die iGPU ab (Primäre Anzeige: PCIe) – hier kommt dann kein Bild. Monitor an die Grafikkarte!"
+	_anschluss("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.418, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.", "USB2")
+	_anschluss("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.418, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.", "USB2")
+	_anschluss("hdmi", "hdmi", "HDMI (Mainboard, iGPU)", Vector3(x1, 0.396, z), Vector2(0.015, 0.0055), BLACK, true, false, "HDMI 2.1 am Mainboard." + igpu, "HDMI")
+	_anschluss("dp", "dp", "DisplayPort (Mainboard, iGPU)", Vector3(x2, 0.396, z), Vector2(0.016, 0.0065), BLACK, true, false, "DisplayPort 1.4 am Mainboard." + igpu, "DP")
+	_anschluss("usb10_1", "usb_a", "USB-A 3.2 Gen 2", Vector3(x1, 0.374, z), Vector2(0.014, 0.006), ROT_10G, false, false, "USB 3.2 Gen 2 (10 Gbit/s), rot. Die Farbe ist nicht genormt – Aufschrift lesen.", "10G")
+	_anschluss("usb10_2", "usb_a", "USB-A 3.2 Gen 2", Vector3(x2, 0.374, z), Vector2(0.014, 0.006), ROT_10G, false, false, "USB 3.2 Gen 2 (10 Gbit/s), rot.", "10G")
+	_anschluss("usb3_1", "usb_a", "USB-A 3.2 Gen 1", Vector3(x1, 0.352, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.", "5G")
+	_anschluss("usb3_2", "usb_a", "USB-A 3.2 Gen 1", Vector3(x2, 0.352, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.", "5G")
+	_anschluss("usbc", "usbc", "USB-C 3.2 Gen 2 (DP-Alt-Mode, iGPU)", Vector3(x1, 0.332, z), Vector2(0.009, 0.0035), BLACK, true, false, "USB-C, 10 Gbit/s, mit DisplayPort-Symbol: liefert Bild im DP-Alt-Mode – aber über die Prozessorgrafik." + igpu, "USB-C DP")
+	_anschluss("rj45", "rj45", "Ethernet RJ45 (2,5 GbE)", Vector3(x2, 0.329, z), Vector2(0.016, 0.013), BLACK, false, false, "Netzwerk 2,5 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.", "LAN")
+	_anschluss("line_in", "klinke", "Audio Line-In (blau)", Vector3(io_x - 0.014, 0.298, z), Vector2(0.007, 0.007), Color(0.3, 0.5, 0.9), false, false, "Line-In, 3,5 mm (blau).", "IN")
+	_anschluss("line_out", "klinke", "Audio Line-Out (grün)", Vector3(io_x, 0.298, z), Vector2(0.007, 0.007), Color(0.3, 0.8, 0.3), false, false, "Line-Out / Lautsprecher, 3,5 mm (grün).", "OUT")
+	_anschluss("mic", "klinke", "Mikrofon (rosa)", Vector3(io_x + 0.014, 0.298, z), Vector2(0.007, 0.007), Color(0.95, 0.5, 0.7), false, false, "Mikrofon-Eingang, 3,5 mm (rosa).", "MIC")
+	# Hecklüfter 120 mm (oben rechts)
+	Build.box(self, Vector3(0.12, 0.12, 0.004), Vector3(0.035, 0.35, rz + 0.002), Color(0.06, 0.06, 0.07))
+	fans.append(_luefter(self, Vector3(0.035, 0.35, rz + 0.0045), 0.05, Basis.IDENTITY))
+	# Sieben Slotblenden; Slot 2–3 belegt die Grafikkarte
+	var sx := -0.035
+	var slot_y := func(i: int) -> float: return 0.262 - i * SLOT
+	for i in 7:
+		if i == 1 or i == 2:
+			continue
+		Build.box(self, Vector3(0.1, SLOT - 0.003, 0.002), Vector3(sx, slot_y.call(i), rz + 0.001), SILVER.darkened(0.15))
+	# Slotblech der Grafikkarte (zwei Slots hoch) mit Lüftungsschlitzen in der unteren Hälfte
+	var by: float = (slot_y.call(1) + slot_y.call(2)) / 2.0
+	Build.box(self, Vector3(0.1, SLOT * 2 - 0.002, 0.002), Vector3(sx, by, rz + 0.001), Color(0.2, 0.2, 0.22))
+	for i in 6:
+		Build.box(self, Vector3(0.004, SLOT * 0.6, 0.002), Vector3(sx - 0.04 + i * 0.01, slot_y.call(2), rz + 0.0022), Color(0.05, 0.05, 0.05))
+	Build.label(self, "GRAFIKKARTE", Vector3(sx + 0.03, slot_y.call(2), rz + 0.0025), 20, Color(0.85, 0.85, 0.85), 0.00032)
+	# Ausgänge der Grafikkarte: in einer waagerechten Reihe, jede Buchse steht hochkant
+	var gy: float = slot_y.call(1)
+	var gpu := "\nAusgang der Grafikkarte (Nordlicht GX 7700, fiktiv). Bei verbauter Grafikkarte gehört der Monitor hierhin."
+	var gp := [
+		["gpu_dp1", "dp", "DisplayPort 1.4a (Grafikkarte)", -0.072, Vector2(0.016, 0.0065), "DP"],
+		["gpu_dp2", "dp", "DisplayPort 1.4a (Grafikkarte)", -0.052, Vector2(0.016, 0.0065), "DP"],
+		["gpu_dp3", "dp", "DisplayPort 1.4a (Grafikkarte)", -0.032, Vector2(0.016, 0.0065), "DP"],
+		["gpu_hdmi", "hdmi", "HDMI 2.1 (Grafikkarte)", -0.011, Vector2(0.015, 0.0055), "HDMI"],
+	]
+	for e in gp:
+		var p := _anschluss(e[0], e[1], e[2], Vector3(e[3], gy, z), e[4], BLACK, true, false, ("DisplayPort 1.4a." if e[1] == "dp" else "HDMI 2.1.") + gpu, "")
+		p.rotation.z = PI / 2
+		p.set_meta("gpu", true)
+		Build.label(self, e[5], Vector3(e[3] + 0.0075, gy, rz + 0.0025), 20, Color(0.95, 0.95, 0.95), 0.00028).rotation.z = PI / 2
+
+
+func _g_side() -> void:
+	var side := Clickable.new()
+	side.display_name = "Glas-Seitenteil"
+	side.position = Vector3(GW / 2 + 0.002, GH / 2, 0)
+	add_child(side)
+	side_mesh = Build.box(side, Vector3(0.004, GH - 0.006, GD - 0.006), Vector3.ZERO, Color.WHITE)
+	var glas := StandardMaterial3D.new()
+	glas.albedo_color = Color(0.25, 0.28, 0.32, 0.22)
+	glas.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glas.roughness = 0.05
+	glas.metallic_specular = 0.9
+	side_mesh.material_override = glas
+	Build.collider(side, Vector3(0.008, GH - 0.02, GD - 0.02))
+	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s" % ("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)")
+	side.on_interact = func(_p): toggle_side()
+	side.inspect_text = "Durch das Glas sichtbar: Mainboard, CPU-Kühler, zwei RAM-Riegel und eine große Grafikkarte im oberen PCIe-x16-Steckplatz (Nordlicht GX 7700, fiktiv).\nIhre Bildausgänge liegen hinten in den Slotblenden, nicht an der I/O-Blende."
+	# Innenleben: immer sichtbar (Glasseite)
+	interior = Node3D.new()
+	add_child(interior)
+	var ix := -GW / 2 + 0.006
+	Build.box(interior, Vector3(0.003, 0.3, 0.3), Vector3(ix, 0.3, 0.07), Color(0.12, 0.13, 0.14))   # Mainboard (ATX)
+	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
+	# CPU-Turmkühler mit Lüfter
+	Build.box(interior, Vector3(0.12, 0.12, 0.05), Vector3(ix + 0.065, 0.35, 0.09), Color(0.62, 0.64, 0.66))
+	Build.box(interior, Vector3(0.12, 0.12, 0.025), Vector3(ix + 0.065, 0.35, 0.052), Color(0.09, 0.09, 0.1))
+	_rgb.append(Build.box(interior, Vector3(0.122, 0.006, 0.026), Vector3(ix + 0.065, 0.413, 0.052), Color(0.2, 0.2, 0.22)))
+	# RAM-Riegel DDR5 mit Leuchtleiste
+	for i in 2:
+		var rz2 := 0.005 - i * 0.012
+		Build.box(interior, Vector3(0.035, 0.135, 0.007), Vector3(ix + 0.019, 0.35, rz2), Color(0.1, 0.1, 0.12))
+		_rgb.append(Build.box(interior, Vector3(0.004, 0.13, 0.008), Vector3(ix + 0.038, 0.35, rz2), Color(0.2, 0.2, 0.22)))
+	# Grafikkarte: Platine liegt waagerecht, Kühler mit drei Lüftern zeigt nach unten
+	var gy := 0.262 - 1.5 * SLOT
+	var gpu := Node3D.new()
+	gpu.position = Vector3(-0.035, gy, 0.065)
+	interior.add_child(gpu)
+	Build.box(gpu, Vector3(0.1, 0.04, 0.31), Vector3.ZERO, Color(0.13, 0.13, 0.15))
+	Build.box(gpu, Vector3(0.1, 0.003, 0.31), Vector3(0, 0.021, 0), Color(0.2, 0.21, 0.23))   # Backplate
+	_rgb.append(Build.box(gpu, Vector3(0.002, 0.008, 0.25), Vector3(0.051, 0.005, -0.01), Color(0.2, 0.2, 0.22)))
+	var gl := Build.label(gpu, "NORDLICHT GX 7700", Vector3(0.0515, -0.008, -0.01), 32, Color(0.85, 0.87, 0.9), 0.00045)
+	gl.rotation_degrees.y = 90
+	for i in 3:
+		fans.append(_luefter(gpu, Vector3(0, -0.0205, -0.1 + i * 0.1), 0.042, Basis(Vector3.RIGHT, PI / 2)))
+	# Zusatzstrom PCIe 6+2-Pin (steckt)
+	Build.box(gpu, Vector3(0.02, 0.012, 0.008), Vector3(0.02, 0.026, -0.12), Color(0.05, 0.05, 0.05))
+	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
+	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
+	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
+	plbl.rotation_degrees.y = 90
+	for fy in [0.19, 0.33]:
+		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
+		var ring := Build.cylinder(interior, 0.06, 0.004, Vector3(0, fy, -GD / 2 + 0.027), Color(0.2, 0.2, 0.22), true)
+		_rgb.append(ring)
+
+
+## Lüfter (Rotor dreht um die lokale Z-Achse des Rückgabeknotens).
+func _luefter(parent: Node3D, pos: Vector3, r: float, b: Basis) -> Node3D:
+	var hub := Node3D.new()
+	hub.transform = Transform3D(b, pos)
+	parent.add_child(hub)
+	Build.cylinder(hub, r * 0.3, 0.003, Vector3.ZERO, Color(0.25, 0.25, 0.27), true)
+	for i in 7:
+		var piv := Node3D.new()
+		piv.rotation.z = i * TAU / 7
+		hub.add_child(piv)
+		var blade := Build.box(piv, Vector3(r * 0.42, r * 0.72, 0.001), Vector3(0, r * 0.6, 0), Color(0.16, 0.16, 0.18))
+		blade.rotation.y = 0.45
+	return hub
+
+
+func _anschluss(id: String, type: String, lbl: String, pos: Vector3, size: Vector2, color: Color, video: bool, front: bool, info_: String, kurz: String) -> Port:
+	var p := Port.new()
+	p.port_type = type
+	p.label_text = lbl
+	p.display_name = lbl
+	p.device = self
+	p.video = video
+	p.info = info_
+	p.position = pos
+	if front:
+		p.rotation_degrees.y = 180
+	p.short_label = kurz
+	add_child(p)
+	p.build_face(size, color, type == "klinke")
+	ports[id] = p
+	return p
+
+
+## Nur die Ausgänge der Grafikkarte liefern Bild; die iGPU ist bei verbauter Karte abgeschaltet.
+func liefert_bild(p: Port) -> bool:
+	return p.video and p.device == self and p.get_meta("gpu", false)
+
+
+func _process(real_delta: float) -> void:
+	super(real_delta)
+	var on := state != S.OFF
+	_rgb_t += real_delta
+	var c := Color.from_hsv(fmod(_rgb_t * 0.08, 1.0), 0.85, 1.0)
+	_rgb_mat.albedo_color = c if on else Color(0.2, 0.2, 0.22)
+	_rgb_mat.emission_enabled = on
+	_rgb_mat.emission = c
+	_rgb_mat.emission_energy_multiplier = 2.0
+
+
+## Glasseite abnehmen: Innenleben bleibt sichtbar (es ist ohnehin durch das Glas zu sehen).
+func toggle_side() -> void:
+	side_open = not side_open
+	side_mesh.visible = not side_open
+	Game.add_time(40)
+	if side_open:
+		Game.fall.on_case_opened()
+	else:
+		Game.msg("Glas-Seitenteil wieder eingesetzt, Rändelschrauben angezogen.")

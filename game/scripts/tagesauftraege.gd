@@ -45,10 +45,19 @@ static func fuer_tag(datum: String) -> Array:
 		r.append({
 			"nr": i + 1,
 			"kunde": k[0], "art": k[1],
-			"geraet": GERAETE[rng.randi_range(0, GERAETE.size() - 1)],
+			"geraet": _geraet(fehler, rng),
 			"titel": fehler[0]["titel"],
 			"fehler": fehler.map(func(f): return f["id"]),
 			"richtzeit": minuten,
 			"lohn": roundi(minuten * LOHN_JE_MINUTE),
 		})
 	return r
+
+
+## Gerätetyp passend zum Fehler (Fehlerkatalog-Feld geraet), sonst ein zufälliges Office-Gerät.
+static func _geraet(fehler: Array, rng: RandomNumberGenerator) -> String:
+	var g: String = GERAETE[rng.randi_range(0, GERAETE.size() - 1)]
+	for f in fehler:
+		if f.has("geraet"):
+			g = f["geraet"]
+	return g
