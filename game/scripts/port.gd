@@ -89,6 +89,11 @@ func get_prompt(player) -> String:
 	if player.held_plug:
 		var ok: bool = accepts(player.held_plug)
 		return "[E] %s einstecken in: %s%s" % [player.held_plug.label_text, label_text, "" if ok else "  (passt nicht!)"]
+	# Geräte können freie Buchsen für Gegenstände ohne Kabel nutzen (z. B. Boot-Stick)
+	if device and device.has_method("port_frei_prompt"):
+		var t: String = device.port_frei_prompt(self)
+		if t != "":
+			return t
 	return label_text + " (frei)"
 
 
@@ -97,6 +102,8 @@ func interact(player) -> void:
 		plug.interact(player)
 		return
 	if player.held_plug == null:
+		if device and device.has_method("port_frei_aktion") and device.port_frei_aktion(self):
+			return
 		Game.msg("%s – frei. Nimm zuerst einen passenden Stecker in die Hand." % label_text)
 		return
 	var p = player.held_plug

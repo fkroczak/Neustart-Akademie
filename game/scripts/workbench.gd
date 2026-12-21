@@ -165,7 +165,7 @@ func _fill_drawers() -> void:
 		"M.2 2280, PCIe 4.0 x4 (NVMe). Wird mit einer M3-Schraube befestigt.")
 	e.add_item("Ersatz-Netzteil 750 W", Vector3(0.15, 0.086, 0.14), Vector3(0.1, 0, 0.32), Color(0.12, 0.12, 0.13),
 		"ATX-Netzteil 750 W, 80 PLUS Gold, mit ATX-24-Pin, EPS 4+4, PCIe-Kabeln.", _nehmen("Ersatz-Netzteil 750 W"))
-	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.")
+	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.", _nehmen("2,5\"-SATA-SSD 500 GB"))
 	var l: Drawer = by["Lüfter & Kühlung"]
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),
 		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.", _nehmen("Gehäuselüfter 120 mm"))
@@ -349,7 +349,7 @@ func bootstick_setzen(id: String) -> void:
 	var d := Peripherie.daten(id)
 	if bootstick:
 		bootstick.free()
-	bootstick = _peripherie_lade.add_item(d["name"], d["groesse"], Vector3(-0.15, 0, 0.3), d["farbe"], d["info"])
+	bootstick = _peripherie_lade.add_item(d["name"], d["groesse"], Vector3(-0.15, 0, 0.3), d["farbe"], d["info"], _nehmen("Boot-Stick"))
 	bootstick.set_meta("boot", id)
 	var g: Vector3 = d["groesse"]
 	var metall := Color(0.75, 0.76, 0.78)

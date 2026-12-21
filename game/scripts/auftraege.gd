@@ -16,7 +16,7 @@ const KATALOG := [
 	{"id": "1.7", "kapitel": 1, "titel": "„Geht manchmal einfach aus“", "richtzeit": 45, "spielbar": true},
 	{"id": "1.8", "kapitel": 1, "titel": "„Festplatte wird nicht erkannt“", "richtzeit": 30, "spielbar": true},
 	{"id": "1.9", "kapitel": 1, "titel": "„Uhrzeit falsch, BIOS-Meldung beim Start“", "richtzeit": 20, "spielbar": true},
-	{"id": "2.1", "kapitel": 2, "titel": "„PC wird immer langsamer, klickt“", "richtzeit": 90, "spielbar": false},
+	{"id": "2.1", "kapitel": 2, "titel": "„PC wird immer langsamer, klickt“", "richtzeit": 90, "spielbar": true},
 	{"id": "2.2", "kapitel": 2, "titel": "„Zufällige Abstürze“", "richtzeit": 60, "spielbar": false},
 	{"id": "2.3", "kapitel": 2, "titel": "„Kein Internet“", "richtzeit": 45, "spielbar": false},
 	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": false},
