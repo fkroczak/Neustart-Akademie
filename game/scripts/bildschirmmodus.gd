@@ -11,17 +11,16 @@ const ABSTAND := 0.55        ## m, Kamera vor dem Bildschirm
 
 var aktiv := false
 var monitor = null           ## Monitor, an dem man sitzt
-var menue_offen := false
-var auswahl := 0             ## markierter Eintrag im Startmenü (Tastaturbedienung)
+var os: FensterOS            ## Oberfläche des Kunden-PCs (wird als Bild auf dem Monitor gezeigt)
+## Startmenü offen? (Kurzform für Tests und Fälle)
+var menue_offen: bool:
+	get:
+		return os != null and os.start_offen
 
 var _esc_t := -1.0           ## < 0 = Esc nicht gedrückt
 var _kamera_alt: Transform3D
 var _hinweis: TastenHinweis
 var _status: Label
-var _menue: PanelContainer
-var _start_btn: Button
-var _eintraege: Array = []   ## [Button, Callable]
-var _titel: Label
 
 
 func _init() -> void:
@@ -31,6 +30,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	os = FensterOS.new()
+	add_child(os)
+
 	_status = Label.new()
 	_status.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_status.offset_top = 96
@@ -54,39 +56,6 @@ func _ready() -> void:
 	add_child(_hinweis)
 	_hinweis.alignment = BoxContainer.ALIGNMENT_END
 
-	_start_btn = Button.new()
-	_start_btn.text = "Start"
-	_start_btn.anchor_top = 1
-	_start_btn.anchor_bottom = 1
-	_start_btn.offset_left = 24
-	_start_btn.offset_right = 124
-	_start_btn.offset_top = -150
-	_start_btn.offset_bottom = -110
-	_start_btn.focus_mode = Control.FOCUS_NONE
-	_start_btn.pressed.connect(func(): _menue_umschalten(true))
-	add_child(_start_btn)
-
-	_menue = PanelContainer.new()
-	_menue.anchor_top = 1
-	_menue.anchor_bottom = 1
-	_menue.offset_left = 24
-	_menue.offset_right = 344
-	_menue.offset_top = -370
-	_menue.offset_bottom = -160
-	var box := VBoxContainer.new()
-	_menue.add_child(box)
-	_titel = Label.new()
-	box.add_child(_titel)
-	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Belastungstest", _belastung], ["Laufwerksdiagnose (smartctl)", _smart], ["Abbrechen", func(): _menue_umschalten(false)]]:
-		var b := Button.new()
-		b.text = e[0]
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(e[1])
-		box.add_child(b)
-		_eintraege.append([b, e[1]])
-	_menue.visible = false
-	add_child(_menue)
-
 
 ## An den Monitor setzen: Kamera vor den Bildschirm, Tasten gehen ab jetzt an das OS.
 func betreten(m) -> void:
@@ -95,9 +64,9 @@ func betreten(m) -> void:
 	aktiv = true
 	monitor = m
 	visible = true
-	menue_offen = false
 	_esc_t = -1.0
-	_titel.text = "Fenster OS – Start · angemeldet: %s" % (Game.pc.os_benutzer if Game.pc else "")
+	os.verbinden(Game.pc)
+	os.menues_schliessen()
 	var cam: Camera3D = Game.player.camera
 	_kamera_alt = cam.transform
 	var pose: Array = m.bildschirm_pose()
@@ -116,7 +85,7 @@ func verlassen() -> void:
 		return
 	aktiv = false
 	visible = false
-	menue_offen = false
+	os.menues_schliessen()
 	_esc_t = -1.0
 	var cam: Camera3D = Game.player.camera
 	cam.top_level = false
@@ -137,15 +106,50 @@ func _input(e: InputEvent) -> void:
 	if not aktiv:
 		return
 	if e is InputEventKey:
-		if not e.echo:
-			taste(e.physical_keycode, e.pressed)
+		if e.physical_keycode == KEY_ESCAPE or e.keycode == KEY_ESCAPE:
+			if not e.echo:
+				taste(KEY_ESCAPE, e.pressed)
+		elif hat_tastatur():
+			os.taste_event(e)
+			_aktualisieren()
 		get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and not hat_maus():
+	elif e is InputEventMouse:
 		# Ohne Maus kein Mauszeiger – Klicks erreichen das OS nicht.
+		if hat_maus() and monitor != null:
+			var p = _os_punkt(e.position)
+			if p != null:
+				var k: InputEventMouse = e.duplicate()
+				k.position = p
+				k.global_position = p
+				os.push_input(k, true)
 		get_viewport().set_input_as_handled()
 
 
-## Eine Taste der echten Tastatur verarbeiten (auch für Tests). Esc halten verlässt den Modus;
+## Bildschirmpunkt (Fenster) -> Pixel auf der Fenster-OS-Oberfläche, oder null außerhalb des Monitors.
+func _os_punkt(pos: Vector2) -> Variant:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return null
+	var ecken: Array = monitor.bildschirm_ecken()
+	# Ereignisse kommen in Oberflächen-Koordinaten (Skalierung canvas_items), die Kamera rechnet in Fensterpixeln
+	var tl := cam.unproject_position(ecken[0])
+	var tr := cam.unproject_position(ecken[1])
+	var bl := cam.unproject_position(ecken[2])
+	var p: Vector2 = get_viewport().get_final_transform() * pos
+	var ex := tr - tl
+	var ey := bl - tl
+	var d := p - tl
+	var det := ex.x * ey.y - ex.y * ey.x
+	if absf(det) < 0.001:
+		return null
+	var u := (d.x * ey.y - d.y * ey.x) / det
+	var v := (ex.x * d.y - ex.y * d.x) / det
+	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
+		return null
+	return Vector2(u * FensterOS.BREITE, v * FensterOS.HOEHE)
+
+
+## Eine Taste per Code verarbeiten (auch für Tests). Esc halten verlässt den Modus;
 ## alles andere erreicht das OS nur, wenn am PC eine Tastatur steckt.
 func taste(code: int, gedrueckt: bool) -> void:
 	if code == KEY_ESCAPE:
@@ -153,37 +157,42 @@ func taste(code: int, gedrueckt: bool) -> void:
 			_esc_t = 0.0
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
-				_menue_umschalten(false)
 				if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen():
 					Game.pc.bios_taste(KEY_ESCAPE)
-				if Game.pc.get("smart_offen"):
-					Game.pc.smart_offen = false
+				else:
+					os._taste(KEY_ESCAPE, true)
 			_esc_t = -1.0
+		_aktualisieren()
 		return
-	if not gedrueckt or not hat_tastatur():
+	if not hat_tastatur():
 		return
-	if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+	# UEFI-Setup und POST-Tasten gehen an die Firmware, nicht an Fenster OS
+	if gedrueckt and Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
+			and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
 		Game.pc.bios_taste(code)
 		_aktualisieren()
 		return
-	match code:
-		KEY_F1, KEY_F2, KEY_F12:
-			if Game.pc.has_method("bios_taste"):
-				Game.pc.bios_taste(code)
-		KEY_META:
-			_menue_umschalten(not menue_offen)
-			if menue_offen:
-				Game.add_time(Peripherie.eingabe_zeit(3))   # ohne Maus dauert die Navigation länger
-		KEY_UP:
-			if menue_offen:
-				auswahl = (auswahl + _sichtbar().size() - 1) % _sichtbar().size()
-		KEY_DOWN:
-			if menue_offen:
-				auswahl = (auswahl + 1) % _sichtbar().size()
-		KEY_ENTER, KEY_KP_ENTER:
-			if menue_offen:
-				_sichtbar()[auswahl][1].call()
+	if gedrueckt and code in [KEY_F1, KEY_F2, KEY_F12] and Game.pc.has_method("bios_taste"):
+		Game.pc.bios_taste(code)   # wirkt nur während POST bzw. CMOS-Halt
+	if code == KEY_META and gedrueckt and not os._meta:
+		Game.add_time(Peripherie.eingabe_zeit(1))
+	os._taste(code, gedrueckt)
 	_aktualisieren()
+
+
+## Tastenkürzel wie Win+R: Windows-Taste halten, Taste drücken, loslassen.
+func kuerzel(code: int) -> void:
+	taste(KEY_META, true)
+	taste(code, true)
+	taste(code, false)
+	taste(KEY_META, false)
+
+
+## Text über die Tastatur am PC eintippen (nur mit Tastatur).
+func tippen(t: String) -> void:
+	if hat_tastatur():
+		os.tippen(t)
+		_aktualisieren()
 
 
 func _process(delta: float) -> void:
@@ -197,74 +206,28 @@ func _process(delta: float) -> void:
 	_aktualisieren()
 
 
+## Startmenü öffnen/schließen (Kurzform für Tests).
 func _menue_umschalten(auf: bool) -> void:
-	menue_offen = auf and monitor != null and monitor.shows_desktop()
-	auswahl = 0
-
-
-## Startmenü-Einträge, die das Gerät anbietet (Belastungstest nur mit Hardware-Monitor, z. B. GamingPC).
-func _sichtbar() -> Array:
-	var hw: bool = Game.pc != null and Game.pc.has_method("belastung_umschalten")
-	var smart: bool = Game.pc != null and Game.pc.has_method("smart_verfuegbar") and Game.pc.smart_verfuegbar()
-	return _eintraege.filter(func(e):
-		var n: String = e[0].text.trim_prefix("> ")
-		if n.begins_with("Belastungstest"):
-			return hw
-		if n.begins_with("Laufwerksdiagnose"):
-			return smart
-		return true)
-
-
-func _belastung() -> void:
-	_menue_umschalten(false)
-	Game.pc.belastung_umschalten()
-
-
-func _smart() -> void:
-	_menue_umschalten(false)
-	Game.pc.smart_anzeigen()
-
-
-func _herunterfahren() -> void:
-	_menue_umschalten(false)
-	Game.fall._os_shutdown()
-
-
-func _neu_starten() -> void:
-	_menue_umschalten(false)
-	Game.fall._os_restart()
+	if monitor != null and monitor.shows_desktop():
+		os.start_umschalten(auf)
+	else:
+		os.menues_schliessen()
 
 
 func _aktualisieren() -> void:
 	var desktop: bool = monitor != null and monitor.shows_desktop()
-	if not desktop:
-		menue_offen = false
+	if not desktop and (os.start_offen or os.winx_offen):
+		os.menues_schliessen()
 	var maus := hat_maus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if maus else Input.MOUSE_MODE_HIDDEN
-	var filter := Control.MOUSE_FILTER_STOP if maus else Control.MOUSE_FILTER_IGNORE
-	_start_btn.mouse_filter = filter
-	_start_btn.visible = desktop
-	_menue.visible = menue_offen
-	var sicht := _sichtbar()
-	for e in _eintraege:
-		var b: Button = e[0]
-		var i := sicht.find(e)
-		b.visible = i >= 0
-		b.mouse_filter = filter
-		var name_ := b.text.trim_prefix("> ")
-		if name_.begins_with("Belastungstest"):
-			name_ = "Belastungstest %s" % ("beenden" if Game.pc.get("last") else "starten")
-		b.text = ("> " if i == auswahl and hat_tastatur() else "") + name_
 	_status.text = "Maus: %s   ·   Tastatur: %s" % [
 		"angeschlossen" if maus else "fehlt – kein Mauszeiger",
 		"angeschlossen" if hat_tastatur() else "fehlt – keine Tastenanschläge"]
 	if desktop and Game.pc.has_method("temp_text"):
 		_status.text += "\nHardware-Monitor: " + Game.pc.temp_text()
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
-	if hat_tastatur() and desktop and Game.pc.get("smart_offen"):
-		t += "\n[Esc] Bericht schließen"
-	elif hat_tastatur() and desktop:
-		t += "\n[Win] Startmenü · [Enter] auswählen"
+	if hat_tastatur() and desktop:
+		t += "\n[Win] Startmenü und Suche\n[Win] + R Ausführen · + E Explorer\n[Win] + X Schnellmenü"
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
 		t += Game.pc.firmware_hinweis() if Game.pc.has_method("firmware_hinweis") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)

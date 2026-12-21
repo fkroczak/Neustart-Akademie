@@ -144,7 +144,7 @@ func _tipp_text() -> String:
 	if k == "ab":
 		return "Hol ein SATA-Datenkabel aus der Schublade „Kabel“ und steck es an [E]."
 	if pc.side_open:
-		return "Glas-Seitenteil anbringen, Netz und Monitor anschließen, starten. Im UEFI [F2] und am Desktop prüfen, ob D: da ist."
+		return "Glas-Seitenteil anbringen, Netz und Monitor anschließen, starten. Im UEFI [F2] und im Explorer (Win+E) prüfen, ob D: da ist."
 	return super()
 
 
