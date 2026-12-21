@@ -34,6 +34,13 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 	return Game.pc.state == s
 
 
+func _aktion(name: String, gedrueckt: bool) -> InputEventAction:
+	var e := InputEventAction.new()
+	e.action = name
+	e.pressed = gedrueckt
+	return e
+
+
 func check(cond: bool, text: String) -> void:
 	if cond:
 		print("ok    ", text)
@@ -112,7 +119,15 @@ func _run() -> void:
 	f.accept_device()
 	f.carry_pc()
 	check(f.carrying, "PC wird getragen")
+	# Mit dem PC in der Hand nach vorn laufen: die Kabel am PC dürfen nicht bremsen
+	var lp = Game.player
+	aim(Vector3(0.6, 0.05, -0.4), Vector3(0.6, 1.0, 3.0))
+	await wait(0.4)
+	var start_z: float = lp.global_position.z
+	Input.action_press("move_forward")
 	await wait(0.5)
+	Input.action_release("move_forward")
+	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
 	await wait(1.0)
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
@@ -127,6 +142,21 @@ func _run() -> void:
 	# Falsche Stecker werden abgewiesen
 	check(not pc.port("hdmi").try_insert(kab["vga"].plug_a), "VGA passt nicht in HDMI")
 	check(not pc.port("dp").try_insert(kab["hdmi"].plug_a), "HDMI passt nicht in DP")
+
+	# [Q] legt einen Stecker dort ab, wo man steht, nicht an seiner alten Ablage
+	var vs: Plug = kab["vga"].plug_a
+	var alt_ablage := vs.global_position
+	aim(Vector3(-2.0, 0, 2.95), Vector3(-2.0, 1.0, 3.6))
+	vs.take(lp)
+	await wait(0.1)
+	Input.parse_input_event(_aktion("drop", true))
+	await wait(0.1)
+	Input.parse_input_event(_aktion("drop", false))
+	await wait(0.1)
+	var ab := vs.global_position
+	check(lp.held_plug == null and vs.state == "rest", "Stecker mit [Q] abgelegt")
+	check(Vector2(ab.x, ab.z).distance_to(Vector2(-2.0, 2.95)) < 1.0 and ab.distance_to(alt_ablage) > 1.0, "Abgelegter Stecker liegt beim Spieler")
+	check(absf(ab.y - Workbench.TOP) < 0.05, "Abgelegter Stecker liegt auf der Werkbank (y = %.2f)" % ab.y)
 
 	if mode == "keine":
 		var r0 := f.handover()

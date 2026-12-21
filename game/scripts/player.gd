@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 		Game.toggle_fast()
 		Game.msg("Zeitraffer x%d – Spielzeit läuft schneller (z. B. beim Warten auf den Start)." % int(Game.FAST) if Game.speed > 1.0 else "Zeitraffer aus – Echtzeit.")
 	if Input.is_action_just_pressed("drop") and held_plug:
-		held_plug.go_rest()
+		held_plug.ablegen_an(_ablagepunkt(), rotation.y)
 		Game.msg("%s abgelegt." % held_plug.label_text)
 		held_plug = null
 	if Input.is_action_just_pressed("inspect"):
@@ -133,7 +133,7 @@ func _process(delta: float) -> void:
 		if not "[F]" in prompt:
 			prompt += "\n[F] Nahansicht" + (" beenden" if inspecting else "")
 	if held_plug:
-		prompt += ("\n" if prompt != "" else "") + "In der Hand: %s · [Q] ablegen" % held_plug.label_text
+		prompt += ("\n" if prompt != "" else "") + "In der Hand: %s · [Q] hier ablegen" % held_plug.label_text
 	hud.set_prompt(prompt)
 	var holding := _hold_target != null and not _hold_fired and _hold_t > 0.15
 	hud.set_hold(_hold_t / HOLD_TIME if holding else -1.0)
@@ -147,6 +147,18 @@ func _process(delta: float) -> void:
 			hud.show_inspect("Nahansicht – ziele auf ein Objekt.")
 	else:
 		hud.show_inspect("")
+
+
+## Wohin [Q] den gehaltenen Stecker legt: auf die Stelle unter dem Fadenkreuz,
+## sonst ein Stück vor die Füße. So landet er immer in der Nähe.
+func _ablagepunkt() -> Vector3:
+	ray.force_raycast_update()
+	if ray.is_colliding():
+		var n := ray.get_collision_normal()
+		if n.y > 0.7:
+			return ray.get_collision_point()
+	var fwd := Vector3(-sin(rotation.y), 0, -cos(rotation.y))
+	return camera.global_position + fwd * 0.45
 
 
 # ---------------------------------------------------------------- Zielhilfe

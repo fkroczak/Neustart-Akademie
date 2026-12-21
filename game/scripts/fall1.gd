@@ -232,6 +232,9 @@ func carry_pc() -> void:
 	carrying = true
 	pc.carried = true
 	_set_collision(pc, false)
+	# Stecker, die mit dem PC getragen werden, dürfen den Spieler nicht ausbremsen
+	for pl in _mitgetragene_stecker(pc) if Game.player else []:
+		Game.player.add_collision_exception_with(pl)
 	for b in Game.benches:
 		b.set_place_mode(true)
 	add_time(15)
@@ -252,6 +255,8 @@ func place_pc(b) -> void:
 	Game.strip = b.duct
 	var pc: OfficePC = Game.pc
 	pc.carried = false
+	for pl in _mitgetragene_stecker(pc) if Game.player else []:
+		Game.player.remove_collision_exception_with(pl)
 	for x in Game.benches:
 		x.set_place_mode(false)
 	var tw: Tween = pc.create_tween()
@@ -266,6 +271,17 @@ func place_pc(b) -> void:
 	add_time(15)
 	log_event("PC auf Werkbank %d gestellt" % b.no)
 	Game.msg("PC steht auf Werkbank %d (Monitor: %s). [F] Nahansicht, [R] drehen." % [b.no, b.monitor.model_name])
+
+
+## Kundenkabel am PC: Stecker in der C14-Buchse und das andere Ende, das auf dem PC liegt.
+func _mitgetragene_stecker(pc: OfficePC) -> Array:
+	var r := []
+	if pc.c14.plug:
+		r.append(pc.c14.plug)
+		var other = pc.c14.plug.cable.other(pc.c14.plug)
+		if other != null:
+			r.append(other)
+	return r
 
 
 static func _set_collision(n: Node, on: bool) -> void:
