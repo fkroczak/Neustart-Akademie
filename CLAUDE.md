@@ -27,6 +27,7 @@ game/                  Godot-Projekt (project.godot)
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
+| `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
 | `tasten_hinweis.gd` | Tasten-Hinweise unter dem Fadenkreuz: zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
 

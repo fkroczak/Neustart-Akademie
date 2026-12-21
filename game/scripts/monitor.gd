@@ -182,6 +182,11 @@ func refresh(pc) -> void:
 	_set_screen(st, inp)
 
 
+## Bildschirmmitte (Welt) und Richtung zum Betrachter (aus dem Bildschirm heraus), für den Bildschirmmodus.
+func bildschirm_pose() -> Array:
+	return [_screen_label.global_position, _screen_label.global_basis.z.normalized()]
+
+
 func shows_desktop() -> bool:
 	return shown.begins_with("desktop")
 

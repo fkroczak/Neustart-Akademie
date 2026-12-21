@@ -4,6 +4,7 @@ extends CanvasLayer
 
 var root: Control
 var hinweis: TastenHinweis
+var bildschirm: Bildschirmmodus
 var crosshair: Label
 var clock_label: Label
 var objective_label: Label
@@ -82,6 +83,8 @@ func _ready() -> void:
 	hinweis.offset_top = 30
 	hinweis.offset_bottom = 300
 	root.add_child(hinweis)
+	bildschirm = Bildschirmmodus.new()
+	root.add_child(bildschirm)
 
 	clock_label = _label("", 18)
 	clock_label.position = Vector2(20, 14)
@@ -313,10 +316,12 @@ func _center_panel(w: float) -> PanelContainer:
 # ---------------------------------------------------------------- API
 
 func is_modal() -> bool:
-	return dialog_panel.visible or ticket_panel.visible or result_panel.visible
+	return dialog_panel.visible or ticket_panel.visible or result_panel.visible or (bildschirm != null and bildschirm.aktiv)
 
 
 func _update_mouse() -> void:
+	if bildschirm != null and bildschirm.aktiv and not (dialog_panel.visible or ticket_panel.visible or result_panel.visible):
+		return   # Mauszeiger regelt der Bildschirmmodus (nur mit angeschlossener Maus sichtbar)
 	if is_modal():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif not help_panel.visible:

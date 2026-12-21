@@ -296,18 +296,14 @@ func os_eingabe() -> String:
 	return ""
 
 
+## [E] am Monitor: Mit Desktop setzt man sich an den PC (Bildschirmmodus), sonst Statusmeldung.
 func on_monitor_click(m) -> void:
 	if m.shows_desktop():
-		match os_eingabe():
-			"maus":
-				Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers · Startmenü per Mausklick",
-					[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
-			"tastatur":
-				add_time(5)
-				Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers · Keine Maus: Startmenü über die Windows-Taste, Auswahl mit Pfeiltasten und Enter",
-					[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
-			_:
-				Game.msg("Weder Maus noch Tastatur angeschlossen – kein Mauszeiger, keine Tastenanschläge. Das OS lässt sich nicht bedienen.")
+		Game.hud.bildschirm.betreten(m)
+		if os_eingabe() == "":
+			Game.msg("Weder Maus noch Tastatur angeschlossen – kein Mauszeiger, keine Tastenanschläge. Das OS lässt sich nicht bedienen.")
+		elif os_eingabe() == "tastatur":
+			Game.msg("Keine Maus: Startmenü über die Windows-Taste, Auswahl mit Pfeiltasten und Enter.")
 	else:
 		Game.msg("%s: %s" % [m.model_name, m.status_text()])
 
