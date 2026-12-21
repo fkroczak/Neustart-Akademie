@@ -1,6 +1,7 @@
 class_name Hauptmenue
 extends CanvasLayer
-## Hauptmenü mit Auftragsbuch: listet alle Aufträge aus Auftraege.KATALOG mit Status
+## Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen, Beenden) und Unterseiten.
+## Auftragsbuch: listet alle Aufträge aus Auftraege.KATALOG mit Status
 ## (beste Medaille, freigeschaltet, gesperrt, in Vorbereitung) und startet den gewählten Auftrag.
 ## Reine 2D-Oberfläche; main.gd zeigt dahinter die Werkstatt als Kulisse.
 
@@ -13,6 +14,17 @@ var liste: VBoxContainer
 var start_buttons: Dictionary = {}
 var _reset_btn: Button
 var _reset_armed := false
+const SEITEN := ["start", "auftraege", "tages", "einstellungen"]
+## Sichtbare Seite und Knöpfe (auch für Tests)
+var seite := "start"
+var menue_buttons: Dictionary = {}
+var tages_liste: VBoxContainer
+var tages_buttons: Array = []
+var maus_regler: HSlider
+var laut_regler: HSlider
+var vollbild_box: CheckBox
+var _seiten: Dictionary = {}
+var _untertitel: Label
 
 
 ## Zurück ins Hauptmenü (vom Ergebnisfenster).
@@ -53,36 +65,196 @@ func _ready() -> void:
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -520
 	panel.offset_right = 520
-	panel.offset_top = -410
-	panel.offset_bottom = 410
+	panel.offset_top = -400
+	panel.offset_bottom = 400
 	root.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
 
 	_label("NEUSTART-AKADEMIE", 40, v, Color(0.65, 0.85, 1.0))
-	_label("Level-1-Support im IT-Systemhaus  ·  Auftragsbuch", 19, v, HUD.C_MUTED)
-	_label("Ein Auftrag wird freigeschaltet, sobald der vorherige bestanden ist (mindestens Bronze).", 16, v, HUD.C_MUTED)
+	_untertitel = _label("", 19, v, HUD.C_MUTED)
+	for n in SEITEN:
+		var sv := VBoxContainer.new()
+		sv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sv.add_theme_constant_override("separation", 10)
+		v.add_child(sv)
+		_seiten[n] = sv
+	_seite_start(_seiten["start"])
+	_seite_auftraege(_seiten["auftraege"])
+	_seite_tages(_seiten["tages"])
+	_seite_einstellungen(_seiten["einstellungen"])
+	zeige("start")
 
+
+## Wechselt die sichtbare Seite: start, auftraege, tages, einstellungen.
+func zeige(n: String) -> void:
+	seite = n
+	for k in _seiten:
+		_seiten[k].visible = k == n
+	_untertitel.text = {
+		"start": "Level-1-Support im IT-Systemhaus",
+		"auftraege": "Auftragsbuch",
+		"tages": "Tagesaufträge vom %s" % _datum_text(Tagesauftraege.heute()),
+		"einstellungen": "Einstellungen",
+	}[n]
+	if n == "tages":
+		_fill_tages()
+
+
+func _seite_start(sv: VBoxContainer) -> void:
+	var sp := Control.new()
+	sp.custom_minimum_size.y = 60
+	sv.add_child(sp)
+	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
+			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
+			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild"],
+			["beenden", "Beenden", ""]]:
+		var b := _button(e[1], sv)
+		b.custom_minimum_size = Vector2(420, 56)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 22)
+		b.tooltip_text = e[2]
+		menue_buttons[e[0]] = b
+	menue_buttons["spielen"].pressed.connect(zeige.bind("auftraege"))
+	menue_buttons["tages"].pressed.connect(zeige.bind("tages"))
+	menue_buttons["einstellungen"].pressed.connect(zeige.bind("einstellungen"))
+	menue_buttons["beenden"].pressed.connect(func(): get_tree().quit())
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.add_child(fill)
+	var h := _label("[H] im Spiel zeigt die Steuerung.  Fortschritt wird automatisch gespeichert.", 15, sv, HUD.C_MUTED)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _seite_auftraege(sv: VBoxContainer) -> void:
+	_label("Ein Auftrag wird freigeschaltet, sobald der vorherige bestanden ist (mindestens Bronze).", 16, sv, HUD.C_MUTED)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
+	sv.add_child(scroll)
 	liste = VBoxContainer.new()
 	liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	liste.add_theme_constant_override("separation", 6)
 	scroll.add_child(liste)
 	_fill()
-
-	var unten := HBoxContainer.new()
-	unten.add_theme_constant_override("separation", 10)
-	v.add_child(unten)
+	var unten := _unten(sv)
 	_reset_btn = _button("Fortschritt zurücksetzen", unten)
 	_reset_btn.pressed.connect(_reset)
+	unten.move_child(_reset_btn, 0)
+
+
+func _seite_tages(sv: VBoxContainer) -> void:
+	_label("Laufkundschaft mit Fehlern, die du schon kennst. Bezahlt wird nach Richtzeit; erledigte Aufträge gibt es für den halben Lohn nochmal.", 16, sv, HUD.C_MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tages_liste = VBoxContainer.new()
+	tages_liste.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tages_liste.add_theme_constant_override("separation", 8)
+	sv.add_child(tages_liste)
+	_unten(sv)
+
+
+func _fill_tages() -> void:
+	for c in tages_liste.get_children():
+		c.queue_free()
+	tages_buttons.clear()
+	var tage := Tagesauftraege.fuer_tag(Tagesauftraege.heute())
+	if tage.is_empty():
+		var l := _label("Noch keine Tagesaufträge: Bestehe zuerst Auftrag 1.1 (mindestens Bronze). Danach kommen Kunden mit genau diesen Fehlern.", 18, tages_liste, HUD.C_TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return
+	for t in tage:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", HUD._sb(Color(0.11, 0.15, 0.21), Color(0.22, 0.3, 0.4), 6, 12))
+		tages_liste.add_child(p)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		p.add_child(h)
+		_label("%d" % t["nr"], 26, h, HUD.C_ACCENT).custom_minimum_size.x = 30
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(tv)
+		_label("%s (%s) · %s" % [t["kunde"], t["art"], t["geraet"]], 19, tv)
+		var anz: int = t["fehler"].size()
+		_label("%s  ·  %s  ·  Richtzeit %d min" % [t["titel"], "1 Fehler" if anz == 1 else "%d Fehler" % anz, t["richtzeit"]], 15, tv, HUD.C_MUTED)
+		_label("%d €" % t["lohn"], 20, h, C_GOLD).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var b := _button("Bald", h)
+		b.custom_minimum_size = Vector2(120, 40)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = true
+		b.tooltip_text = "Zufallskunden sind in Vorbereitung."
+		tages_buttons.append(b)
+	_label("Spielbar werden die Tagesaufträge mit dem Zufallskunden-Modus; die Auswahl oben ist schon die von heute.", 15, tages_liste, HUD.C_MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _seite_einstellungen(sv: VBoxContainer) -> void:
+	Einstellungen.anwenden()
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 18)
+	sv.add_child(g)
+	maus_regler = _regler(g, "Mausempfindlichkeit", 0.3, 3.0, 0.1, Einstellungen.maus, func(x): return "%.1f×" % x)
+	maus_regler.value_changed.connect(func(x): Einstellungen.maus = x; Einstellungen.speichern())
+	laut_regler = _regler(g, "Lautstärke", 0, 100, 5, Einstellungen.lautstaerke, func(x): return "%d %%" % int(x))
+	laut_regler.value_changed.connect(func(x): Einstellungen.lautstaerke = int(x); Einstellungen.speichern(); Einstellungen.anwenden())
+	_label("Anzeige", 18, g)
+	vollbild_box = CheckBox.new()
+	vollbild_box.text = "Vollbild"
+	vollbild_box.add_theme_font_size_override("font_size", 18)
+	vollbild_box.button_pressed = Einstellungen.vollbild
+	vollbild_box.toggled.connect(func(on): Einstellungen.vollbild = on; Einstellungen.speichern(); Einstellungen.anwenden())
+	g.add_child(vollbild_box)
+	g.add_child(Control.new())
+	var hinweis := _label("Tastenhinweise sind immer eingeschaltet. Die Oberfläche passt sich der Fenstergröße an.", 15, sv, HUD.C_MUTED)
+	hinweis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.add_child(fill)
+	var unten := _unten(sv)
+	var std := _button("Standardwerte", unten)
+	unten.move_child(std, 0)
+	std.pressed.connect(func():
+		Einstellungen.zuruecksetzen()
+		maus_regler.value = Einstellungen.maus
+		laut_regler.value = Einstellungen.lautstaerke
+		vollbild_box.button_pressed = Einstellungen.vollbild)
+
+
+func _regler(g: GridContainer, titel: String, von: float, bis: float, schritt: float, wert: float, fmt: Callable) -> HSlider:
+	var l := _label(titel, 18, g)
+	l.custom_minimum_size.x = 240
+	var r := HSlider.new()
+	r.min_value = von
+	r.max_value = bis
+	r.step = schritt
+	r.value = wert
+	r.custom_minimum_size = Vector2(460, 28)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g.add_child(r)
+	var w := _label(fmt.call(wert), 18, g, Color(1.0, 0.9, 0.55))
+	w.custom_minimum_size.x = 80
+	r.value_changed.connect(func(x): w.text = fmt.call(x))
+	return r
+
+
+## Fußzeile einer Unterseite: rechts „Zurück“; Zusatzknöpfe mit move_child(b, 0) nach links.
+func _unten(sv: VBoxContainer) -> HBoxContainer:
+	var unten := HBoxContainer.new()
+	unten.add_theme_constant_override("separation", 10)
+	sv.add_child(unten)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	unten.add_child(sp)
-	_button("Beenden", unten).pressed.connect(func(): get_tree().quit())
+	var z := _button("Zurück", unten)
+	z.custom_minimum_size.x = 140
+	z.pressed.connect(zeige.bind("start"))
+	return unten
+
+
+static func _datum_text(iso: String) -> String:
+	var t := iso.split("-")
+	return "%s.%s.%s" % [t[2], t[1], t[0]]
 
 
 func _fill() -> void:

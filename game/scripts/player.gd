@@ -48,8 +48,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if Game.hud.is_modal():
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-e.relative.x * mouse_sens)
-		_pitch = clampf(_pitch - e.relative.y * mouse_sens, -1.45, 1.45)
+		rotate_y(-e.relative.x * mouse_sens * Einstellungen.maus)
+		_pitch = clampf(_pitch - e.relative.y * mouse_sens * Einstellungen.maus, -1.45, 1.45)
 		camera.rotation.x = _pitch
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

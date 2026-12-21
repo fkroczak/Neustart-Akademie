@@ -14,6 +14,7 @@ func _ready() -> void:
 	Engine.time_scale = 4.0
 	Game.speed = Game.FAST
 	Auftraege.pfad = "user://test_fortschritt.cfg"
+	Einstellungen.pfad = "user://test_einstellungen.cfg"
 	if mode == "menu":
 		fails = menu_fails
 		_menu_test.call_deferred()
@@ -354,6 +355,24 @@ func _menu_test() -> void:
 			check(m.start_buttons.size() == Auftraege.KATALOG.size(), "Alle Aufträge gelistet (%d)" % m.start_buttons.size())
 			check(not m.start_buttons["1.1"].disabled, "Auftrag 1.1 startbar")
 			check(m.start_buttons["1.2"].disabled, "Auftrag 1.2 gesperrt")
+			# Startseite und Unterseiten
+			check(m.seite == "start" and m.menue_buttons.has("spielen") and m.menue_buttons.has("tages") and m.menue_buttons.has("einstellungen"),
+				"Startseite: Spiel starten, Tagesaufträge, Einstellungen")
+			await _shot("12a_startseite")
+			m.menue_buttons["tages"].pressed.emit()
+			await get_tree().process_frame
+			check(m.seite == "tages" and m.tages_buttons.is_empty(), "Tagesaufträge vor 1.1: noch keine Kunden")
+			m.menue_buttons["einstellungen"].pressed.emit()
+			check(m.seite == "einstellungen", "Einstellungen geöffnet")
+			m.maus_regler.value = 1.7
+			m.laut_regler.value = 40
+			Einstellungen.maus = 1.0
+			Einstellungen.laden()
+			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40, "Einstellungen gespeichert und geladen")
+			check(AudioServer.get_bus_volume_db(0) < -7.0, "Lautstärke angewendet (%.1f dB)" % AudioServer.get_bus_volume_db(0))
+			await _shot("12c_einstellungen")
+			Einstellungen.zuruecksetzen()
+			m.zeige("start")
 			check(Auftraege.freigeschaltet("1.1") and not Auftraege.freigeschaltet("1.2"), "Neuer Spielstand: nur 1.1 frei")
 			Auftraege.eintragen("1.1", "keine")
 			check(not Auftraege.freigeschaltet("1.2"), "Ohne Medaille bleibt 1.2 gesperrt")
@@ -372,6 +391,20 @@ func _menu_test() -> void:
 			await get_tree().process_frame
 			check(m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Bald", "1.2 frei, aber noch nicht spielbar")
 			check(m.start_buttons["1.1"].text == "Nochmal", "1.1 zeigt „Nochmal“")
+			var heute := Tagesauftraege.fuer_tag("2026-12-21")
+			check(heute.size() == 3, "Drei Tagesaufträge nach 1.1")
+			check(heute == Tagesauftraege.fuer_tag("2026-12-21"), "Gleicher Tag, gleiche Kunden")
+			check(heute != Tagesauftraege.fuer_tag("2026-12-22"), "Neuer Kalendertag, neue Kunden")
+			var nur_bekannte := true
+			for t in heute:
+				for fid in t["fehler"]:
+					nur_bekannte = nur_bekannte and Fehlerkatalog.nach_id(fid).get("auftrag", "") == "1.1"
+			check(nur_bekannte, "Tagesaufträge nutzen nur bekannte Fehler")
+			m.zeige("tages")
+			await get_tree().process_frame
+			check(m.tages_buttons.size() == 3, "Tagesaufträge im Menü gelistet")
+			await _shot("12b_tagesauftraege")
+			m.zeige("auftraege")
 			await _shot("12_hauptmenue")
 			m.start_buttons["1.1"].pressed.emit()
 		2:
@@ -479,6 +512,15 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("16_bildschirmmodus.png"))
 	print("Screenshot 16_bildschirmmodus")
 	Game.hud.bildschirm.verlassen()
+	# Hilfe (H) muss auch in kleinen Fenstern ganz aufs Bild passen
+	Game.hud.show_help(true)
+	await wait(0.5)
+	await RenderingServer.frame_post_draw
+	var hp_rect: Rect2 = Game.hud.help_panel.get_global_rect()
+	check(Rect2(Vector2.ZERO, Game.hud.root.size).encloses(hp_rect), "Hilfe passt ins Fenster (%s in %s)" % [hp_rect, Game.hud.root.size])
+	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
+	print("Screenshot 17_hilfe")
+	Game.hud.show_help(false)
 
 
 func _finish() -> void:
