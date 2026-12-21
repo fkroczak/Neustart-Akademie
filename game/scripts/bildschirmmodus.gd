@@ -67,13 +67,13 @@ func _ready() -> void:
 	_menue.anchor_bottom = 1
 	_menue.offset_left = 24
 	_menue.offset_right = 344
-	_menue.offset_top = -330
+	_menue.offset_top = -370
 	_menue.offset_bottom = -160
 	var box := VBoxContainer.new()
 	_menue.add_child(box)
 	_titel = Label.new()
 	box.add_child(_titel)
-	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Abbrechen", func(): _menue_umschalten(false)]]:
+	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Belastungstest", _belastung], ["Abbrechen", func(): _menue_umschalten(false)]]:
 		var b := Button.new()
 		b.text = e[0]
 		b.focus_mode = Control.FOCUS_NONE
@@ -161,13 +161,13 @@ func taste(code: int, gedrueckt: bool) -> void:
 				Game.add_time(3)   # ohne Maus dauert die Navigation länger
 		KEY_UP:
 			if menue_offen:
-				auswahl = (auswahl + _eintraege.size() - 1) % _eintraege.size()
+				auswahl = (auswahl + _sichtbar().size() - 1) % _sichtbar().size()
 		KEY_DOWN:
 			if menue_offen:
-				auswahl = (auswahl + 1) % _eintraege.size()
+				auswahl = (auswahl + 1) % _sichtbar().size()
 		KEY_ENTER, KEY_KP_ENTER:
 			if menue_offen:
-				_eintraege[auswahl][1].call()
+				_sichtbar()[auswahl][1].call()
 	_aktualisieren()
 
 
@@ -185,6 +185,17 @@ func _process(delta: float) -> void:
 func _menue_umschalten(auf: bool) -> void:
 	menue_offen = auf and monitor != null and monitor.shows_desktop()
 	auswahl = 0
+
+
+## Startmenü-Einträge, die das Gerät anbietet (Belastungstest nur mit Hardware-Monitor, z. B. GamingPC).
+func _sichtbar() -> Array:
+	var hw: bool = Game.pc != null and Game.pc.has_method("belastung_umschalten")
+	return _eintraege.filter(func(e): return hw or e[0].text.trim_prefix("> ").begins_with("Belastungstest") == false)
+
+
+func _belastung() -> void:
+	_menue_umschalten(false)
+	Game.pc.belastung_umschalten()
 
 
 func _herunterfahren() -> void:
@@ -207,13 +218,21 @@ func _aktualisieren() -> void:
 	_start_btn.mouse_filter = filter
 	_start_btn.visible = desktop
 	_menue.visible = menue_offen
-	for i in _eintraege.size():
-		var b: Button = _eintraege[i][0]
+	var sicht := _sichtbar()
+	for e in _eintraege:
+		var b: Button = e[0]
+		var i := sicht.find(e)
+		b.visible = i >= 0
 		b.mouse_filter = filter
-		b.text = ("> " if i == auswahl and hat_tastatur() else "") + b.text.trim_prefix("> ")
+		var name_ := b.text.trim_prefix("> ")
+		if name_.begins_with("Belastungstest"):
+			name_ = "Belastungstest %s" % ("beenden" if Game.pc.get("last") else "starten")
+		b.text = ("> " if i == auswahl and hat_tastatur() else "") + name_
 	_status.text = "Maus: %s   ·   Tastatur: %s" % [
 		"angeschlossen" if maus else "fehlt – kein Mauszeiger",
 		"angeschlossen" if hat_tastatur() else "fehlt – keine Tastenanschläge"]
+	if desktop and Game.pc.has_method("temp_text"):
+		_status.text += "\nHardware-Monitor: " + Game.pc.temp_text()
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
 	if hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü · [Enter] auswählen"

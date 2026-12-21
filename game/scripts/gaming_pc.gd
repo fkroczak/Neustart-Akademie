@@ -7,6 +7,8 @@ extends OfficePC
 ## Lokal: Front zeigt nach -Z, Rückseite nach +Z, Boden bei y = 0, Glasseite bei +X.
 ## Rückseite (von hinten gesehen): I/O-Blende oben links, 120-mm-Lüfter oben rechts,
 ## sieben Slotblenden darunter (Grafikkarte in Slot 2–3, Ausgänge waagerecht in einer Reihe), Netzteil unten.
+## Kühlung (Auftrag 1.5): CPU-Temperatur folgt Last, Staub und Wärmeleitpaste; Belastungstest im OS,
+## ab TJ_MAX Notabschaltung. Kühler lässt sich ausblasen, abschrauben, Paste erneuern.
 ## Innen (Glasseite +X): Mainboard an der Wand -X mit EPS-12-V-Buchse oben links, ATX-24-Pin vorn rechts,
 ## Debug-LEDs (CPU, DRAM, VGA, BOOT). Steckt der EPS-Stecker nicht (Auftrag 1.3), laufen die Lüfter
 ## nur kurz an und das Netzteil schaltet sofort wieder ab – kein POST, kein Signalton.
@@ -17,6 +19,8 @@ signal kurz_an
 signal ram_fehler
 ## Handgriff im Gehäuse (z. B. "eps"), damit der Fall Strom und ESD-Schutz prüfen kann
 signal eingriff(teil: String)
+## Temperatur unter Last hat die Warnschwelle (90 °C) bzw. TJ_MAX erreicht (Auftrag 1.5)
+signal temperatur_alarm(grad: float)
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -38,6 +42,27 @@ var _seite: Clickable
 var ram_lose: Array = []
 var _riegel: Dictionary = {}
 var _ram_piep := false
+## Kühlung (Auftrag 1.5)
+const STAUB := Color(0.42, 0.39, 0.34)
+const WLP_ALT := Color(0.5, 0.5, 0.46)
+const TEMP_TAU := 25.0   ## s Spielzeit, Zeitkonstante der CPU-Temperatur
+const TJ_MAX := 100.0    ## °C, Notabschaltung
+const KUEHLER_AN := Vector3(-GW / 2 + 0.071, 0.35, 0.09)
+const KUEHLER_AB := Vector3(GW / 2 + 0.12, 0.06, -0.05)   ## abgenommen: steht neben dem PC
+var staub := false
+var wlp := "ok"         ## "ok", "alt" (eingetrocknet), "entfernt", "neu"
+var kuehler_montiert := true
+var cpu_temp := 24.0
+var last := false        ## Belastungstest läuft
+var last_zeit := 0.0     ## s Spielzeit im laufenden Belastungstest
+var max_temp_last := 0.0
+var thermisch_aus := false   ## true während der Notabschaltung (für powered_off)
+var _alarm := 0
+var _staub: Array = []
+var _kuehler: Clickable
+var _cpu: Clickable
+var _cpu_form: CollisionShape3D
+var _wlp_mesh: MeshInstance3D
 
 
 func _init() -> void:
@@ -72,6 +97,7 @@ func _build() -> void:
 	_g_front()
 	_g_rear()
 	_g_side()
+	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
 	beeper = AudioStreamPlayer3D.new()
@@ -219,10 +245,7 @@ func _g_side() -> void:
 	interior.add_child(licht)
 	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
 	_g_stecker(ix)
-	# CPU-Turmkühler mit Lüfter
-	Build.box(interior, Vector3(0.12, 0.12, 0.05), Vector3(ix + 0.065, 0.35, 0.09), Color(0.62, 0.64, 0.66))
-	Build.box(interior, Vector3(0.12, 0.12, 0.025), Vector3(ix + 0.065, 0.35, 0.052), Color(0.09, 0.09, 0.1))
-	_rgb.append(Build.box(interior, Vector3(0.122, 0.006, 0.026), Vector3(ix + 0.065, 0.413, 0.052), Color(0.2, 0.2, 0.22)))
+	_g_kuehlung(ix)
 	# Vier DIMM-Steckplätze (von der CPU aus A1, A2, B1, B2), Riegel DDR5 in A2 und B2 (Dual-Channel laut Handbuch)
 	var slots := {"A1": 0.013, "A2": 0.004, "B1": -0.005, "B2": -0.014}
 	for sn in slots:
@@ -264,6 +287,8 @@ func _g_side() -> void:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
 		var ring := Build.cylinder(interior, 0.06, 0.004, Vector3(0, fy, -GD / 2 + 0.027), Color(0.2, 0.2, 0.22), true)
 		_rgb.append(ring)
+		# Staubschicht auf dem Frontlüfter (Auftrag 1.5)
+		_staub.append(Build.box(interior, Vector3(0.1, 0.1, 0.002), Vector3(0, fy, -GD / 2 + 0.036), STAUB))
 
 
 ## Stromstecker am Mainboard (EPS oben links, ATX-24-Pin vorn) und Debug-LEDs.
@@ -301,6 +326,214 @@ func _g_stecker(ix: float) -> void:
 		_debug_leds[names[i]] = led
 		var l := Build.label(interior, names[i], Vector3(ix + 0.0022, 0.27 - i * 0.008, -0.037), 20, Color(0.9, 0.9, 0.9), 0.00025)
 		l.rotation_degrees.y = 90
+
+
+## CPU mit Wärmeleitpaste und Turmkühler (abschraubbar, Auftrag 1.5). Kühler sitzt auf der CPU an der Mainboardwand.
+func _g_kuehlung(ix: float) -> void:
+	var cpu := Clickable.new()
+	_cpu = cpu
+	cpu.display_name = "CPU (Heatspreader)"
+	cpu.position = Vector3(ix + 0.004, 0.35, 0.09)
+	interior.add_child(cpu)
+	Build.box(cpu, Vector3(0.003, 0.045, 0.0375), Vector3.ZERO, Color(0.72, 0.72, 0.7))
+	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.034, 0.028), Vector3(0.002, 0, 0), WLP_ALT)
+	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
+	_cpu_form.disabled = true
+	cpu.prompt_cb = func(_p): return _cpu_prompt()
+	cpu.on_interact = func(_p): wlp_bearbeiten()
+	cpu.inspect_cb = func(): return "CPU, Sockel LGA 1700. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
+		"alt": "eingetrocknet, rissig, grau-krümelig – leitet kaum noch Wärme",
+		"entfernt": "entfernt, Heatspreader blank (so nicht betreiben!)",
+		"neu": "frisch, dünn und gleichmäßig verteilt",
+		"ok": "in Ordnung"}[wlp]
+	var k := Clickable.new()
+	_kuehler = k
+	k.display_name = "CPU-Kühler"
+	k.position = KUEHLER_AN
+	interior.add_child(k)
+	Build.box(k, Vector3(0.12, 0.12, 0.05), Vector3(0.0, 0, 0), Color(0.62, 0.64, 0.66))
+	Build.box(k, Vector3(0.12, 0.12, 0.025), Vector3(0.0, 0, -0.038), Color(0.09, 0.09, 0.1))
+	fans.append(_luefter(k, Vector3(0.0, 0, -0.051), 0.055, Basis.IDENTITY))
+	_rgb.append(Build.box(k, Vector3(0.122, 0.006, 0.026), Vector3(0.0, 0.063, -0.038), Color(0.2, 0.2, 0.22)))
+	_staub.append(Build.box(k, Vector3(0.11, 0.11, 0.002), Vector3(0.0, 0, -0.053), STAUB))
+	_staub.append(Build.box(k, Vector3(0.115, 0.004, 0.048), Vector3(0.0, 0.061, 0), STAUB))
+	Build.collider(k, Vector3(0.12, 0.12, 0.076), Vector3(0, 0, -0.013))
+	k.prompt_cb = func(_p): return _kuehler_prompt()
+	k.on_interact = func(_p):
+		if kuehler_montiert:
+			ausblasen()
+		else:
+			kuehler_montieren()
+	k.on_alt = func(_p):
+		if kuehler_montiert:
+			kuehler_abnehmen()
+		else:
+			ausblasen()
+	k.inspect_cb = func(): return "Tower-Kühler mit 120-mm-Lüfter (4-Pin-PWM an CPU_FAN).\nLamellen und Lüfter: %s" % (
+		"dicht mit Staub und Tierhaaren zugesetzt – die Luft kommt kaum durch" if staub else "sauber")
+
+
+func _kuehler_prompt() -> String:
+	if not kuehler_montiert:
+		return "CPU-Kühler (abgenommen) – [E] wieder montieren (Schrauben über Kreuz)%s" % (" · [R] mit Druckluft ausblasen" if staub else "")
+	return "CPU-Kühler – %s[R] abschrauben" % ("[E] mit Druckluft ausblasen · " if staub else "sauber · ")
+
+
+func _cpu_prompt() -> String:
+	match wlp:
+		"alt":
+			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen"
+		"entfernt":
+			return "CPU – [E] neue Wärmeleitpaste auftragen (erbsengroß)"
+	return "CPU – frische Wärmeleitpaste aufgetragen"
+
+
+## Kühlung (Fall-Vorbereitung, ohne Zeit/Meldung): Staub in Lüftern/Lamellen, Zustand der Paste.
+func set_kuehlung(staubig: bool, paste: String) -> void:
+	staub = staubig
+	wlp = paste
+	for m in _staub:
+		m.visible = staub
+	if _wlp_mesh:
+		_wlp_mesh.visible = wlp != "entfernt"
+		_wlp_mesh.material_override = null
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = WLP_ALT if wlp == "alt" else Color(0.78, 0.8, 0.82)
+		_wlp_mesh.material_override = mat
+
+
+## Kühlung in Ordnung: sauber, frische Paste, Kühler montiert.
+func kuehlung_ok() -> bool:
+	return not staub and wlp in ["neu", "ok"] and kuehler_montiert
+
+
+func _im_gehaeuse(teil: String) -> bool:
+	if not side_open:
+		Game.msg("Erst das Glas-Seitenteil abnehmen.")
+		return false
+	eingriff.emit(teil)
+	return true
+
+
+func _hat(werkzeug: String, schublade: String) -> bool:
+	if Game.fall and Game.fall.werkzeug.has(werkzeug):
+		return true
+	Game.msg("Dafür brauchst du %s – liegt in der Schublade „%s“." % [werkzeug, schublade])
+	return false
+
+
+func ausblasen() -> void:
+	if not _im_gehaeuse("kuehler") or not staub or not _hat("Druckluftspray", "Lüfter & Kühlung"):
+		return
+	set_kuehlung(false, wlp)
+	Game.add_time(120)
+	Game.fall.log_event("Kühler, Lüfter und Staubfilter mit Druckluft gereinigt")
+	Game.msg("Kühlerlamellen, CPU-Lüfter und Frontlüfter ausgeblasen – Lüfter dabei festgehalten, sonst drehen sie über und das Lager leidet.")
+
+
+func kuehler_abnehmen() -> void:
+	if not _im_gehaeuse("kuehler") or not kuehler_montiert:
+		return
+	if not _hat("Schraubendreher", "Werkzeug"):
+		return
+	kuehler_montiert = false
+	_kuehler.position = KUEHLER_AB
+	_cpu_form.disabled = false
+	Game.add_time(90)
+	Game.fall.log_event("CPU-Kühler abgeschraubt")
+	Game.msg("Vier Schrauben über Kreuz gelöst, Lüfterkabel von CPU_FAN abgezogen. Kühler liegt neben dem PC.%s" % (
+		" Die Paste ist eingetrocknet und rissig." if wlp == "alt" else ""))
+
+
+func kuehler_montieren() -> void:
+	if not _im_gehaeuse("kuehler") or kuehler_montiert:
+		return
+	kuehler_montiert = true
+	_kuehler.position = KUEHLER_AN
+	_cpu_form.disabled = true
+	Game.add_time(120)
+	Game.fall.log_event("CPU-Kühler montiert (%s)" % ("frische Paste" if wlp == "neu" else "OHNE frische Paste"))
+	if wlp == "entfernt":
+		Game.msg("Kühler montiert – aber ohne Wärmeleitpaste! Die CPU wird so in Sekunden heiß.")
+	else:
+		Game.msg("Kühler über Kreuz festgeschraubt, Lüfterkabel wieder an CPU_FAN.")
+
+
+func wlp_bearbeiten() -> void:
+	if not _im_gehaeuse("cpu") or kuehler_montiert:
+		return
+	match wlp:
+		"alt":
+			if not _hat("Isopropanol 99,9 %", "Kleinteile"):
+				return
+			set_kuehlung(staub, "entfernt")
+			Game.add_time(120)
+			Game.fall.log_event("Alte Wärmeleitpaste mit Isopropanol entfernt (CPU und Kühlerboden)")
+			Game.msg("Alte Paste mit Isopropanol und fusselfreiem Tuch von CPU und Kühlerboden entfernt.")
+		"entfernt":
+			if not _hat("Wärmeleitpaste", "Kleinteile"):
+				return
+			set_kuehlung(staub, "neu")
+			Game.add_time(30)
+			Game.fall.log_event("Neue Wärmeleitpaste aufgetragen")
+			Game.msg("Erbsengroßer Punkt Wärmeleitpaste in die Mitte – der Anpressdruck des Kühlers verteilt sie.")
+		_:
+			Game.msg("Die Paste ist frisch aufgetragen. Jetzt den Kühler montieren.")
+
+
+## Belastungstest im OS ein-/ausschalten (CPU auf 100 % Last).
+func belastung_umschalten() -> void:
+	if state != S.RUNNING:
+		return
+	last = not last
+	Game.add_time(5)
+	if last:
+		max_temp_last = cpu_temp
+		last_zeit = 0.0
+		_alarm = 0
+	if Game.fall:
+		Game.fall.log_event("Belastungstest %s (CPU %d °C)" % ["gestartet" if last else "beendet", roundi(cpu_temp)])
+
+
+## Zieltemperatur der CPU in °C aus Last und Zustand der Kühlung (stilisiert, Größenordnung realistisch).
+func _ziel_temp() -> float:
+	if state == S.OFF:
+		return 24.0
+	var z := 38.0 + (32.0 if last else 0.0)
+	if staub:
+		z += 12.0
+	if not kuehler_montiert or wlp == "entfernt":
+		z += 70.0
+	elif wlp == "alt":
+		z += 20.0
+	return z
+
+
+func _temperatur(delta: float) -> void:
+	cpu_temp += (_ziel_temp() - cpu_temp) * (1.0 - exp(-delta / TEMP_TAU))
+	if state != S.RUNNING:
+		last = false
+	if not last:
+		return
+	last_zeit += delta
+	max_temp_last = maxf(max_temp_last, cpu_temp)
+	if cpu_temp >= 90.0 and _alarm < 1:
+		_alarm = 1
+		Game.msg("CPU %d °C – Lüfter auf Maximum, die CPU drosselt den Takt (Thermal Throttling)." % roundi(cpu_temp))
+		temperatur_alarm.emit(cpu_temp)
+	if cpu_temp >= TJ_MAX:
+		last = false
+		Game.msg("CPU %d °C – Überhitzungsschutz: Das System schaltet schlagartig ab." % roundi(cpu_temp))
+		thermisch_aus = true
+		temperatur_alarm.emit(cpu_temp)
+		_off(false)
+		thermisch_aus = false
+
+
+## Anzeige für den Hardware-Monitor im OS.
+func temp_text() -> String:
+	var u := 900 + roundi(clampf((cpu_temp - 35.0) / 50.0, 0.0, 1.0) * 1500.0)
+	return "CPU %d °C · Lüfter %d U/min · Last %s" % [roundi(cpu_temp), u, ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
 
 
 ## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
@@ -476,7 +709,13 @@ func _process(real_delta: float) -> void:
 		_kurz = false
 		debug_led("CPU", false)
 	super(real_delta)
+	_temperatur(real_delta * Game.speed)
 	var on := state != S.OFF
+	# Lüfter drehen mit der Temperatur hoch (zusätzlich zur Grunddrehzahl aus OfficePC)
+	if on:
+		var mehr := clampf((cpu_temp - 45.0) / 30.0, 0.0, 1.0) * 50.0
+		for f in fans:
+			f.rotate_object_local(Vector3.BACK, real_delta * mehr)
 	_rgb_t += real_delta
 	var c := Color.from_hsv(fmod(_rgb_t * 0.08, 1.0), 0.85, 1.0)
 	_rgb_mat.albedo_color = c if on else Color(0.2, 0.2, 0.22)
