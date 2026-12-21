@@ -36,6 +36,7 @@ func _ready() -> void:
 	Game.pc = null
 	Game.player = null
 	Game.net = null
+	EsdArmband.zuruecksetzen()
 	# Testmodi außer "menu" starten direkt einen Auftrag (Standard 1.1, sonst --auftrag=1.2),
 	# "tages" einen festen Tagesauftrag
 	if mode == "tages":
@@ -76,6 +77,8 @@ static func _neuer_fall(id: String) -> Fall1:
 	match id:
 		"1.2":
 			return Fall12.new()
+		"1.3":
+			return Fall13.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -269,6 +272,9 @@ func _benches() -> void:
 		b.position = Vector3(BENCH_X[i], 0, BENCH_Z)
 		add_child(b)
 		Game.benches.append(b)
+		var esd := EsdArmband.new()
+		esd.position = Vector3(0.8, Workbench.TOP, -0.15)
+		b.add_child(esd)
 
 
 func _network() -> void:

@@ -25,6 +25,10 @@ const FRAGEN_12 := [
 	{"id": "daten", "frage": "Sind wichtige Daten auf dem Gerät – gibt es eine Sicherung?",
 		"antwort": "Spielstände und meine Abschlussarbeit. Die Arbeit liegt zum Glück auch in der Cloud.",
 		"notiz": "Datensicherung ansprechen ist professionell (Haftung, DSGVO)."},
+	# Fangfrage: voreiliger Teiletausch ohne Befund
+	{"id": "grafik", "falle": true, "frage": "Dann ist bestimmt die Grafikkarte kaputt – soll ich gleich eine neue bestellen?",
+		"antwort": "Was? Die war richtig teuer! Ist die wirklich hin?",
+		"notiz": "Falle: Ein kurzer Signalton heißt POST in Ordnung. Erst prüfen, dann Teile tauschen – Methode vor Glück."},
 ]
 
 const ZEILEN_12 := [
@@ -114,15 +118,32 @@ func _process(delta: float) -> void:
 
 
 func _objective() -> String:
-	if not ticket_created:
-		return "Eine Kundin wartet am Tresen. Sprich sie an."
+	if not ticket_created or not pc_on_bench or (carrying and bild_ok):
+		return super()
 	if carrying:
 		return "Trage den PC zu einer Werkbank und stelle ihn ab [E]. Welche Bildausgänge hat das Gerät?"
-	if not pc_on_bench:
-		return "Bring den PC der Kundin in die Werkstatt."
 	if not bild_ok:
 		return "Der PC startet – finde heraus, warum kein Bild ankommt."
 	return "Teste das Gerät gründlich, dokumentiere im Ticket [N] und übergib es der Kundin."
+
+
+func _tipp_text() -> String:
+	var pc: OfficePC = Game.pc
+	if not ticket_created or carrying or not pc_on_bench:
+		return super()
+	if Game.cables["power"].plug_a.state != "plugged":
+		return "Der PC braucht Strom: Steck das Kundenkabel in eine Steckdose im Kabelkanal der Werkbank."
+	if not nachgestellt and not bild_ok:
+		return "Stell das Fehlerbild nach, wie die Kundin es beschreibt: Monitor ans Netz, Kabel in die HDMI-Buchse oben an der I/O-Blende, PC starten."
+	if not bild_ok:
+		return "Kein Signal am Mainboard-Ausgang. Schau durch die Glasseite [F]: Steckt eine Grafikkarte? Ihre Ausgänge liegen hinten waagerecht in den Slotblenden."
+	if pc.state != OfficePC.S.OFF:
+		return "Fahr den PC ordnungsgemäß herunter: kurz auf die Power-Taste drücken, nicht 4 s halten."
+	if not doc.get("test1", false):
+		return "Dokumentiere im Ticket [N] nur, was du wirklich festgestellt und getan hast. Monitor, Kabel und Grafikkarte sind in Ordnung."
+	if not informed:
+		return "Erkläre Frau Demir, an welchen Anschluss der Monitor gehört, bevor du übergibst."
+	return "Alles erledigt? Bring den PC zum Tresen und übergib ihn."
 
 
 func inform() -> void:
