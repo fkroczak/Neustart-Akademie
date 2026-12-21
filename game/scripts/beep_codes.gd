@@ -3,6 +3,7 @@ extends RefCounted
 ## BIOS-Signaltöne je BIOS-Familie. Muster = Liste von Tondauern in Sekunden.
 ## Quelle: Handbücher der jeweiligen BIOS-Familien (vereinfacht). Herstellernamen
 ## im Spiel sind fiktiv; die Schemata entsprechen realen Familien.
+## UEFI (AMI-basiert): Tabelle laut ASUS-FAQ 1029959 (Buzzer-Fehlercodes).
 
 const K := 0.18   ## kurz
 const L := 0.7    ## lang
@@ -14,7 +15,7 @@ const TABLES := {
 			"post_ok": {"muster": [K], "text": "1× kurz – POST erfolgreich"},
 			"no_ram": {"muster": [L, K, K], "text": "1× lang, 2× kurz – kein/defekter Arbeitsspeicher"},
 			"no_vga": {"muster": [L, K, K, K], "text": "1× lang, 3× kurz – keine Grafikausgabe gefunden"},
-			"hw_fail": {"muster": [L, K, K, K, K], "text": "1× lang, 4× kurz – Hardwarefehler"},
+			"hw_fail": {"muster": [L, K, K, K, K], "text": "1× lang, 4× kurz – Hardwarefehler (z. B. CPU-Lüfter, Übertemperatur)"},
 		},
 	},
 	"ami_legacy": {
