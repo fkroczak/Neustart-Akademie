@@ -237,7 +237,7 @@ func _g_side() -> void:
 	glas.metallic_specular = 0.9
 	side_mesh.material_override = glas
 	Build.collider(side, Vector3(0.008, GH - 0.02, GD - 0.02))
-	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s · [R] PC um 90° drehen" % ("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)")
+	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s · [R] PC um 90° drehen · [L] %s" % [("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)"), ("PC aufstellen" if liegt else "PC hinlegen")]
 	side.on_interact = func(_p): toggle_side()
 	side.on_alt = func(_p): drehen_90()
 	side.inspect_text = "Durch das Glas sichtbar: Mainboard, CPU-Kühler, zwei RAM-Riegel und eine große Grafikkarte im oberen PCIe-x16-Steckplatz (Nordlicht GX 7700, fiktiv).\nIhre Bildausgänge liegen hinten in den Slotblenden, nicht an der I/O-Blende."
@@ -785,24 +785,38 @@ func _process(real_delta: float) -> void:
 
 ## Um 90° drehen, damit die Glasseite zum Spieler zeigt (bzw. weiter zur Rückseite).
 func drehen_90() -> void:
-	if rotating or carried:
-		return
-	rotating = true
-	Game.add_time(3)
-	var tw := create_tween()
-	tw.tween_property(self, "rotation:y", rotation.y + PI / 2, 0.4)
-	tw.finished.connect(func(): rotating = false)
+	drehen(PI / 2)
+
+
+func masse() -> Vector3:
+	return Vector3(GW, GH, GD)
 
 
 ## Glasseite abnehmen: Innenleben bleibt sichtbar (es ist ohnehin durch das Glas zu sehen).
 func toggle_side() -> void:
 	side_open = not side_open
 	# Abgenommene Glasscheibe lehnt hinter dem PC an der Wand und gibt den Blick ins Gehäuse frei
-	_seite.position = Vector3(GW / 2 + 0.17, GH / 2, 0.21) if side_open else Vector3(GW / 2 + 0.002, GH / 2, 0)
-	_seite.rotation.y = PI / 2 if side_open else 0.0
+	_seite_platzieren()
 	_deckel.disabled = side_open
 	Game.add_time(40)
 	if side_open:
 		Game.fall.on_case_opened()
 	else:
 		Game.msg("Glas-Seitenteil wieder eingesetzt, Rändelschrauben angezogen.")
+
+
+## Abgenommene Glasscheibe lehnt hinter dem PC an der Wand und gibt den Blick ins Gehäuse frei.
+## Ausgerichtet an der Werkbank, egal wie der PC gedreht ist: stehend links dahinter, liegend direkt dahinter.
+func _seite_platzieren() -> void:
+	if not side_open:
+		_seite.position = Vector3(GW / 2 + 0.002, GH / 2, 0)
+		_seite.rotation = Vector3.ZERO
+		return
+	var b := Basis(Vector3.UP, Game.bench.global_rotation.y if Game.bench else rotation.y)
+	var fuss := _auflage if liegt else global_position
+	var versatz := Vector3(0, GH / 2, maxf(GH, GD) / 2 + 0.05) if liegt else Vector3(GW / 2 + 0.17, GH / 2, 0.21)
+	_seite.global_transform = Transform3D(b * Basis(Vector3.UP, PI / 2), fuss + b * versatz)
+
+
+func _lage_gewechselt() -> void:
+	_seite_platzieren()

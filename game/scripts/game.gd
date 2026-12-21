@@ -39,6 +39,8 @@ func _ready() -> void:
 	_key("ticket", [KEY_N])
 	_key("help", [KEY_H, KEY_F1])
 	_key("tipp", [KEY_T])
+	_key("legen", [KEY_L])
+	_key("hocken", [KEY_C])
 	# Zeitraffer auf der Taste mit der Aufschrift Z (logisch, damit QWERTZ und QWERTY passen)
 	_key("fast", [KEY_Z], 0, true)
 	Einstellungen.anwenden()
