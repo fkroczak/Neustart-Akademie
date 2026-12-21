@@ -10,6 +10,8 @@ const FOV_INSPECT := 32.0
 ## Zielhilfe: Ports/Stecker in diesem Abstand (m) zum Blickstrahl werden „eingefangen“.
 const ASSIST_RADIUS := 0.035
 const ASSIST_RADIUS_HELD := 0.05
+## Physik-Layer für Ablageflächen, durch die man laufen kann (z. B. Hocker): nur für [Q]
+const ABLAGE_LAYER := 2
 
 var camera: Camera3D
 var ray: RayCast3D
@@ -149,16 +151,33 @@ func _process(delta: float) -> void:
 		hud.show_inspect("")
 
 
-## Wohin [Q] den gehaltenen Stecker legt: auf die Stelle unter dem Fadenkreuz,
-## sonst ein Stück vor die Füße. So landet er immer in der Nähe.
+## Wohin [Q] den gehaltenen Stecker legt: senkrecht unter der Stelle, auf die das Fadenkreuz
+## zeigt (sonst ein Stück vor dir), auf die oberste echte Fläche (Tisch, Hocker, Boden).
+## Gemessen wird mit Strahlen gegen die Kollisionen (Layer 1 + ABLAGE_LAYER), nicht nur über
+## Game.surfaces, damit der Stecker nie durch einen Tisch oder Hocker fällt.
 func _ablagepunkt() -> Vector3:
-	ray.force_raycast_update()
-	if ray.is_colliding():
-		var n := ray.get_collision_normal()
-		if n.y > 0.7:
-			return ray.get_collision_point()
-	var fwd := Vector3(-sin(rotation.y), 0, -cos(rotation.y))
-	return camera.global_position + fwd * 0.45
+	var space := get_world_3d().direct_space_state
+	var maske := 1 | ABLAGE_LAYER
+	var von := camera.global_position
+	var vorn := -camera.global_transform.basis.z.normalized()
+	var q := PhysicsRayQueryParameters3D.create(von, von + vorn * REACH, maske, [get_rid()])
+	var hit := space.intersect_ray(q)
+	var p: Vector3
+	if not hit.is_empty():
+		# 2 cm vor dem Treffer zurück, damit senkrechte Flächen (Monitor, Wand) nicht treffen
+		p = hit["position"] - vorn * 0.02
+	else:
+		p = von + Vector3(vorn.x, 0, vorn.z).normalized() * 0.45
+	q = PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.05, 0), Vector3(p.x, -0.5, p.z), maske, [get_rid()])
+	hit = space.intersect_ray(q)
+	var y := 0.0
+	if not hit.is_empty():
+		y = hit["position"].y
+	# Auflageflächen (z. B. ESD-Matte) liegen ein paar Millimeter über ihrem Kollider
+	var flaeche := Game.surface_height(Vector3(p.x, y + 0.02, p.z))
+	if flaeche > y and flaeche - y < 0.02:
+		y = flaeche
+	return Vector3(p.x, y, p.z)
 
 
 # ---------------------------------------------------------------- Zielhilfe

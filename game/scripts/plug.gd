@@ -220,10 +220,10 @@ func go_rest() -> void:
 	global_transform = rest_global()
 
 
-## Legt den Stecker an einem Punkt ab: senkrecht darunter auf Tisch, Tresen oder Boden,
+## Legt den Stecker auf einen Flächenpunkt p (Oberkante, siehe Player._ablagepunkt),
 ## Kabelaustritt in Blickrichtung (yaw). Die alte Ablage (z. B. Tresen) gilt nicht mehr.
 func ablegen_an(p: Vector3, yaw: float) -> void:
-	var x := Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, Game.surface_height(p + Vector3(0, 0.1, 0)), p.z))
+	var x := Transform3D(Basis(Vector3.UP, yaw), p)
 	set_rest(x)
 	go_rest()
 

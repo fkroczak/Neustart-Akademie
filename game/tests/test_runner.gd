@@ -157,7 +157,33 @@ func _run() -> void:
 	var ab := vs.global_position
 	check(lp.held_plug == null and vs.state == "rest", "Stecker mit [Q] abgelegt")
 	check(Vector2(ab.x, ab.z).distance_to(Vector2(-2.0, 2.95)) < 1.0 and ab.distance_to(alt_ablage) > 1.0, "Abgelegter Stecker liegt beim Spieler")
-	check(absf(ab.y - Workbench.TOP) < 0.05, "Abgelegter Stecker liegt auf der Werkbank (y = %.2f)" % ab.y)
+	check(absf(ab.y - vs.half_h - Workbench.TOP) < 0.002, "Abgelegter Stecker liegt auf der Werkbank (y = %.3f)" % ab.y)
+	# Ablegen an mehreren Stellen der Werkbank 1: nie unter die Tischplatte
+	var b1: Workbench = Game.benches[0]
+	var bx := b1.global_position.x
+	for ziel in [Vector3(bx + 0.5, Workbench.TOP, 3.2), Vector3(bx, Workbench.TOP, 3.4), Vector3(bx - 0.6, Workbench.TOP, 3.8),
+			Vector3(bx - 0.85, Workbench.TOP, 3.3), Vector3(bx + 0.3, Workbench.TOP, 3.9)]:
+		aim(Vector3(ziel.x, 0, 2.85), ziel)
+		await wait(0.1)
+		vs.take(lp)
+		await wait(0.05)
+		Input.parse_input_event(_aktion("drop", true))
+		await wait(0.05)
+		Input.parse_input_event(_aktion("drop", false))
+		await wait(0.1)
+		var unten: float = vs.global_position.y - vs.half_h
+		check(unten > Workbench.TOP - 0.005 and unten < Workbench.TOP + 0.3, "Stecker liegt auf der Platte, nicht darunter (%s: Unterkante %.3f)" % [ziel, unten])
+	# Auf den Hocker gezielt: Stecker liegt auf der Sitzfläche, nicht darunter am Boden
+	var sitz: Vector3 = b1.to_global(Vector3(0.1, 0.705, -0.75))
+	aim(sitz + Vector3(0, -0.705, -0.6), sitz)
+	await wait(0.1)
+	vs.take(lp)
+	await wait(0.05)
+	Input.parse_input_event(_aktion("drop", true))
+	await wait(0.05)
+	Input.parse_input_event(_aktion("drop", false))
+	await wait(0.1)
+	check(absf(vs.global_position.y - vs.half_h - 0.705) < 0.01, "Stecker auf dem Hocker abgelegt (Unterkante %.3f)" % (vs.global_position.y - vs.half_h))
 
 	if mode == "keine":
 		var r0 := f.handover()
@@ -521,6 +547,18 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
 	print("Screenshot 17_hilfe")
 	Game.hud.show_help(false)
+	# [Q] auf den Hocker und auf die Werkbank: Stecker liegen obenauf
+	var sitz: Vector3 = wb.to_global(Vector3(0.1, 0.705, -0.75))
+	aim(sitz + Vector3(0, -0.705, -0.6), sitz)
+	await wait(0.2)
+	wb.cables["vga"].plug_a.take(p)
+	p.held_plug.ablegen_an(p._ablagepunkt(), p.rotation.y)
+	p.held_plug = null
+	aim(sitz + Vector3(-0.3, -0.705, -0.9), sitz + Vector3(0, -0.1, 0.2))
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("18_ablage_hocker.png"))
+	print("Screenshot 18_ablage_hocker")
 
 
 func _finish() -> void:
