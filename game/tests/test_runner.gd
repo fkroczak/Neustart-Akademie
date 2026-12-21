@@ -48,6 +48,15 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 	return Game.pc.state == s
 
 
+## Wartet, bis der Abstell-Tween den PC ans Ziel gebracht hat (unter Last reicht keine feste Wartezeit).
+func _abgestellt(pc: Node3D, ziel: Vector3) -> void:
+	var t := 0.0
+	while pc.global_position.distance_to(ziel) > 0.01 and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.1)
+
+
 ## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
 func _schwenk_fertig(m: Monitor) -> void:
 	var t := 0.0
@@ -160,7 +169,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
-	await wait(1.0)
+	await _abgestellt(pc, wb.pc_spot())
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
 	check(pc.global_position.distance_to(wb.pc_spot()) < 0.02, "PC auf dem Stellplatz")
 	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
@@ -367,7 +376,7 @@ func _run() -> void:
 	# Zur Übergabe zurück auf den Tresen
 	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
 	f.place_pc_tresen(f.tresen)
-	await wait(0.5)
+	await _abgestellt(pc, f.tresen.global_position)
 	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
 	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
 	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
