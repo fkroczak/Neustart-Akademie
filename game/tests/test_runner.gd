@@ -222,8 +222,40 @@ func _run() -> void:
 	rk.switch_ports[17].try_insert(rp.plug_b)
 	await wait(0.4)
 	check(net.pc_status(pc)["vlan"] == 30, "Umgepatcht auf Port 18: VLAN 30 Gäste")
-	pc.request_shutdown()
-	check(await wait_state(OfficePC.S.OFF), "Start 1: heruntergefahren")
+
+	# Bildschirmmodus: nur die Tastatur steckt (Maus wurde oben abgezogen)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	f.on_monitor_click(m2)
+	check(bs.aktiv and Game.hud.is_modal(), "Bildschirmmodus: am PC Platz genommen")
+	check(not bs.hat_maus() and bs.hat_tastatur(), "Bildschirmmodus erkennt: nur Tastatur, keine Maus")
+	var speed_vorher: float = Game.speed
+	Input.action_press("fast")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Input.action_release("fast")
+	check(Game.speed == speed_vorher, "Im Bildschirmmodus lösen Spieltasten (T) nichts aus")
+	bs.taste(KEY_META, true)
+	check(bs.menue_offen, "Windows-Taste öffnet das Startmenü")
+	bs.taste(KEY_ESCAPE, true)
+	bs.taste(KEY_ESCAPE, false)
+	check(not bs.menue_offen and bs.aktiv, "Kurzes Esc geht an das OS: Startmenü zu, Modus bleibt")
+	bs.taste(KEY_ESCAPE, true)
+	await wait(1.3)
+	bs.taste(KEY_ESCAPE, false)
+	check(not bs.aktiv and not Game.hud.is_modal(), "Esc 1 s halten: aufgestanden, Spieltasten wieder aktiv")
+	f.on_monitor_click(m2)
+	bs.taste(KEY_META, true)
+	bs.taste(KEY_DOWN, true)
+	bs.taste(KEY_UP, true)
+	bs.taste(KEY_ENTER, true)
+	check(await wait_state(OfficePC.S.OFF), "Start 1: per Tastatur heruntergefahren")
+	check(not bs.menue_offen, "Startmenü nach dem Herunterfahren geschlossen")
+	bs.verlassen()
+	kab["kbd"].plug_a.pull_out(null)
+	check(not pc.has_keyboard(), "Tastatur abgezogen")
+	bs.taste(KEY_META, true)
+	check(not bs.menue_offen, "Ohne Tastatur keine Tastenanschläge")
+	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
 
 	if mode == "gold" or mode == "shot":
 		for p in [pw.plug_b, pw.plug_a, hd.plug_a, hd.plug_b]:
@@ -407,6 +439,16 @@ func _screenshots() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
 		print("Screenshot ", v[0])
+	# Bildschirmmodus mit offenem Startmenü (nur Tastatur angeschlossen)
+	Game.hud.close_dialog()
+	Game.hud.ticket_panel.visible = false
+	Game.fall.on_monitor_click(wb.monitor)
+	Game.hud.bildschirm.taste(KEY_META, true)
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("16_bildschirmmodus.png"))
+	print("Screenshot 16_bildschirmmodus")
+	Game.hud.bildschirm.verlassen()
 
 
 func _finish() -> void:
