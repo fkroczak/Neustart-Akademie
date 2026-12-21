@@ -22,23 +22,24 @@ static func erstellen(t: String) -> Tastenkappe:
 	return k
 
 
-static func _fs(t: String) -> int:
-	return 17 if t.length() == 1 else 13
+static func _fs(t: String, h := HOEHE) -> int:
+	return roundi((17.0 if t.length() == 1 else 13.0) * h / HOEHE)
 
 
-static func breite(t: String) -> float:
-	var w := ThemeDB.fallback_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(t)).x
-	return maxf(HOEHE, w + 16.0)
+static func breite(t: String, h := HOEHE) -> float:
+	var w := ThemeDB.fallback_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(t, h)).x
+	return maxf(h, w + 16.0 * h / HOEHE)
 
 
 func _draw() -> void:
 	zeichnen(self, size / 2.0, taste)
 
 
-## Zeichnet eine Kappe mit Mittelpunkt m auf ein beliebiges CanvasItem.
-static func zeichnen(c: CanvasItem, m: Vector2, t: String) -> void:
-	var w := breite(t)
-	var r := Rect2(m - Vector2(w / 2.0, (HOEHE + FLANKE) / 2.0), Vector2(w, HOEHE + FLANKE))
+## Zeichnet eine Kappe mit Mittelpunkt m auf ein beliebiges CanvasItem (h = Höhe der Oberseite).
+static func zeichnen(c: CanvasItem, m: Vector2, t: String, h := HOEHE) -> void:
+	var w := breite(t, h)
+	var fl := FLANKE * h / HOEHE
+	var r := Rect2(m - Vector2(w / 2.0, (h + fl) / 2.0), Vector2(w, h + fl))
 	var schatten := StyleBoxFlat.new()
 	schatten.bg_color = Color(0, 0, 0, 0.4)
 	schatten.set_corner_radius_all(6)
@@ -52,9 +53,9 @@ static func zeichnen(c: CanvasItem, m: Vector2, t: String) -> void:
 	var oben := StyleBoxFlat.new()
 	oben.bg_color = C_OBEN
 	oben.set_corner_radius_all(5)
-	c.draw_style_box(oben, Rect2(r.position + Vector2(2, 1), Vector2(w - 4, HOEHE - 2)))
+	c.draw_style_box(oben, Rect2(r.position + Vector2(2, 1), Vector2(w - 4, h - 2)))
 	var font := ThemeDB.fallback_font
-	var fs := _fs(t)
+	var fs := _fs(t, h)
 	var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var mitte_y := r.position.y + HOEHE / 2.0
+	var mitte_y := r.position.y + h / 2.0
 	c.draw_string(font, Vector2(m.x - tw / 2.0, mitte_y + (font.get_ascent(fs) - font.get_descent(fs)) / 2.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, C_TEXT)

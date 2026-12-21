@@ -30,7 +30,7 @@ game/                  Godot-Projekt (project.godot)
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
-| `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise unter dem Fadenkreuz: zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
+| `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
 
 ## Ausführen und testen

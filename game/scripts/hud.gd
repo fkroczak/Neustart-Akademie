@@ -65,11 +65,14 @@ func _ready() -> void:
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	hinweis = TastenHinweis.new()
-	hinweis.anchor_left = 0
-	hinweis.anchor_right = 1
+	# rechts unter dem Fadenkreuz
+	hinweis.anchor_left = 0.5
+	hinweis.anchor_right = 0.5
 	hinweis.anchor_top = 0.5
 	hinweis.anchor_bottom = 0.5
-	hinweis.offset_top = 30
+	hinweis.offset_left = 26
+	hinweis.offset_right = 620
+	hinweis.offset_top = 16
 	hinweis.offset_bottom = 300
 	root.add_child(hinweis)
 	bildschirm = Bildschirmmodus.new()

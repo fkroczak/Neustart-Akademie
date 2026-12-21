@@ -1,14 +1,16 @@
 class_name TastenHinweis
 extends VBoxContainer
-## Kontextbezogene Tasten-Hinweise unter dem Fadenkreuz: runde Tastenkappe plus kurze
+## Kontextbezogene Tasten-Hinweise rechts unter dem Fadenkreuz: kleine Tastenkappe plus kurze
 ## Beschreibung je Aktion. Liest die Prompt-Texte der Objekte („Titel – [E] Aktion · [R] Aktion“,
 ## mehrzeilig möglich) und zerlegt sie. Aktionen mit „halten“ zeigen einen Ring um die Taste,
 ## der sich beim Gedrückthalten im Uhrzeigersinn füllt (`halten` = Fortschritt 0–1).
-## Koordinaten: Bildschirm-Pixel; der Block hängt mittig unter dem Fadenkreuz.
+## Koordinaten: Bildschirm-Pixel; der Block hängt links ausgerichtet rechts unter dem Fadenkreuz,
+## ohne Hintergrundfeld (Lesbarkeit über Textkontur).
 
-const RADIUS := 15.0          ## Tastenkappe (px)
-const RING_ABSTAND := 4.0     ## Lücke zwischen Kappe und Ring
-const RING_BREITE := 4.0
+const KAPPE := 22.0           ## Höhe der Tastenkappe (px)
+const RADIUS := 13.0          ## Ring-Innenradius um die Kappe (px)
+const RING_ABSTAND := 3.0     ## Lücke zwischen Kappe und Ring
+const RING_BREITE := 3.0
 const C_KAPPE := Color(0.95, 0.96, 0.98)
 const C_TASTE := Color(0.08, 0.1, 0.14)
 const C_RING := Color(1.0, 0.8, 0.25)
@@ -76,29 +78,28 @@ func anzeigen(text: String) -> void:
 			gruppe = _gruppe()
 			block = null
 		if z["titel"] != "":
-			var l := _label(z["titel"], 17, C_TITEL)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var l := _label(z["titel"], 15, C_TITEL)
 			gruppe.add_child(l)
 		if z["tasten"].is_empty():
 			continue
 		if block == null:
 			block = VBoxContainer.new()
 			block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			block.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			block.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			block.add_theme_constant_override("separation", 0)
 			gruppe.add_child(block)
 		for t in z["tasten"]:
 			var reihe := HBoxContainer.new()
 			reihe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			reihe.add_theme_constant_override("separation", 8)
+			reihe.add_theme_constant_override("separation", 6)
 			block.add_child(reihe)
 			var kappe := Control.new()
 			kappe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var d := 2.0 * (RADIUS + RING_ABSTAND + RING_BREITE)
-			kappe.custom_minimum_size = Vector2(maxf(d, Tastenkappe.breite(t["taste"]) + 4.0), d)
+			kappe.custom_minimum_size = Vector2(maxf(d, Tastenkappe.breite(t["taste"], KAPPE) + 4.0), d)
 			kappe.draw.connect(_zeichne.bind(kappe, t["taste"], t["halten"]))
 			reihe.add_child(kappe)
-			var l := _label(t["text"], 19, Color(0.95, 0.96, 0.98))
+			var l := _label(t["text"], 16, Color(0.95, 0.96, 0.98))
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			reihe.add_child(l)
 			if t["halten"] and _ring_ziel == null:
@@ -131,22 +132,15 @@ func _zeichne(c: Control, taste: String, ist_halten: bool) -> void:
 		c.draw_arc(m, r_ring, 0, TAU, 48, C_RING_LEER, RING_BREITE, true)
 	if aktiv:
 		c.draw_arc(m, r_ring, -PI / 2, -PI / 2 + TAU * clampf(halten, 0, 1), 48, C_RING, RING_BREITE, true)
-	Tastenkappe.zeichnen(c, m, taste)
+	Tastenkappe.zeichnen(c, m, taste, KAPPE)
 
 
-## Halbtransparentes Feld, das sich um seinen Inhalt schmiegt.
+## Gruppe ohne Hintergrund (Filip: kein dunkler Kasten), Text trägt eine Kontur.
 func _gruppe() -> VBoxContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.1, 0.62)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 16
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(p)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
