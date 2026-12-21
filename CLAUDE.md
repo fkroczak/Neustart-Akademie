@@ -32,6 +32,7 @@ game/                  Godot-Projekt (project.godot)
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood"/"pflaster"/"backstein"/"sandstein", kachelgröße)`) |
 | `ladenfront.gd`, `aussenbereich.gd` | Schaufensterfront (z = −5, Glastür, Kollision) und Einrichtung des Kundenbereichs; Außenkulisse ohne Kollision (Fußgängerzone, Backsteinhäuser, Linden, Kirche am Kirchplatz) |
+| `werkstatt_poster.gd` | Poster mit IT-Sprüchen an den Werkstattwänden (eigene Texte); Nahansicht [F] erklärt den Fachbegriff (TCP/UDP, DNS, Loopback …) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `steckerform.gd` | Normformen von Steckern und Buchsen (Stirnumriss in mm, Kontakte, Rastnasen, Schraubbolzen); `prisma()` extrudiert einen Umriss |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |

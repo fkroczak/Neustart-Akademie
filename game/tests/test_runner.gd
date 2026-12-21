@@ -143,6 +143,7 @@ func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
 	_check_laden()
+	_check_poster()
 	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
@@ -809,12 +810,32 @@ func _check_laden() -> void:
 		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
 
 
+## Werkstatt-Poster: hängen an den Wänden und erklären in der Nahansicht den Fachbegriff.
+func _check_poster() -> void:
+	var wp: WerkstattPoster = null
+	for c in get_parent().get_children():
+		if c is WerkstattPoster:
+			wp = c
+	check(wp != null and wp.get_child_count() == WerkstattPoster.POSTER.size(), "Poster mit IT-Sprüchen in der Werkstatt")
+	if wp == null:
+		return
+	var tcp: Clickable = wp.get_child(0)
+	check(tcp.get_inspect_text().contains("Drei-Wege-Handschlag") and wp.get_child(1).get_inspect_text().contains("verbindungslos"), "Nahansicht erklärt TCP und UDP")
+	for c in wp.get_children():
+		var p: Vector3 = c.global_position
+		check(p.z > -1.0 and absf(p.x) < 5.0 and p.z < 4.0, "%s hängt in der Werkstatt" % c.display_name)
+
+
 ## Glasfront von innen, Ladenlokal und Außenansicht (eigene Kamera vor dem Laden).
 func _screenshots_laden(dir: String) -> void:
 	var views := [
 		["26_glasfront", Vector3(0.3, 0, -1.6), Vector3(-0.6, 1.6, -9.0)],
 		["27_ladenlokal", Vector3(-1.0, 0, -1.4), Vector3(2.0, 1.0, -4.6)],
 		["28_kunde_blick", Vector3(3.8, 0, -2.2), Vector3(-4.0, 1.3, -4.0)],
+		["31_poster_links", Vector3(-3.4, 0, 2.6), Vector3(-4.94, 1.65, 2.6)],
+		["32_poster_rueckwand", Vector3(-3.2, 0, 2.2), Vector3(-3.6, 1.9, 3.94)],
+		["33_poster_neustart", Vector3(-3.9, 0, -0.2), Vector3(-4.94, 1.6, -0.2)],
+		["34_poster_rechts", Vector3(3.2, 0, 2.2), Vector3(4.4, 1.85, 3.4)],
 	]
 	for v in views:
 		aim(v[1], v[2])
