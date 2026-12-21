@@ -48,6 +48,13 @@ const NEBENFELD := [
 	["0\nEinfg", 18.5, 5, 2, 1], [",\nEntf", 20.5, 5, 1, 1],
 ]
 
+## Office-Profil (zylindrisch, je Reihe geneigt): Neigung in Grad (negativ = Oberfläche zum
+## Benutzer) und zusätzliche Höhe je Reihe 0 (F-Tasten) bis 5 (Leertaste).
+const REIHE_NEIGUNG := [-6.0, -9.0, -4.0, 0.0, 3.0, 5.0]
+const REIHE_HOEHE := [0.0012, 0.0016, 0.0008, 0.0, 0.0002, 0.0006]
+
+static var _meshes := {}
+
 const BREITE_U := 22.5
 const TIEFE_U := 6.5   ## sechs Reihen, Funktionsreihe mit halbem Abstand abgesetzt
 
@@ -70,10 +77,9 @@ static func tastatur(parent: Node3D, stufe: String) -> Vector3:
 	var k := Node3D.new()
 	k.position.z = d / 2
 	kipp.add_child(k)
-	Build.box(k, Vector3(w, bh, d), Vector3(0, bh / 2, 0), s["body"])
-	if stufe == "komfort":
-		# flache Keilform: abgerundete Vorderkante als schmale, tiefer liegende Leiste
-		Build.box(k, Vector3(w - 0.004, bh * 0.6, 0.006), Vector3(0, bh * 0.3, -d / 2 - 0.003), s["body"])
+	_rund(k, Vector2(w, d), Vector2(w - 0.003, d - 0.003), bh, 0.007, Vector3.ZERO, s["body"])
+	# Tastenfeld etwas tiefer und dunkler als der Rahmen
+	Build.box(k, Vector3(BREITE_U * U + 0.002, 0.0006, TIEFE_U * U + 0.002), Vector3(0, bh + 0.0001, (rand - rand_h) / 2), s["rock"])
 	var links := w / 2 - rand
 	var hinten := d / 2 - rand_h
 	var pos := func(spalte: float, zeile: int, bu: float, hu: float) -> Vector3:
@@ -86,14 +92,14 @@ static func tastatur(parent: Node3D, stufe: String) -> Vector3:
 			var text: String = t[0]
 			var bu: float = t[1]
 			if text == "ENTER":
-				_iso_enter(k, s, pos.call(spalte, zeile, bu, 1), stufe)
+				_iso_enter(k, s, pos.call(spalte, zeile, bu, 1), stufe, zeile)
 				n += 1
 			elif text != "":
-				_taste(k, s, pos.call(spalte, zeile, bu, 1), bu, 1, text, stufe, spalte / BREITE_U)
+				_taste(k, s, pos.call(spalte, zeile, bu, 1), bu, 1, text, stufe, spalte / BREITE_U, zeile)
 				n += 1
 			spalte += bu
 	for t in NEBENFELD:
-		_taste(k, s, pos.call(t[1], t[2], t[3], t[4]), t[3], t[4], t[0], stufe, float(t[1]) / BREITE_U)
+		_taste(k, s, pos.call(t[1], t[2], t[3], t[4]), t[3], t[4], t[0], stufe, float(t[1]) / BREITE_U, t[2])
 		n += 1
 	# Kontrollleuchten über dem Ziffernblock
 	var led_z: float = hinten - 0.5 * U
@@ -107,31 +113,37 @@ static func tastatur(parent: Node3D, stufe: String) -> Vector3:
 	return Vector3(w, bh + s["cap_h"] + d * sin(deg_to_rad(s["kipp"])), d)
 
 
-static func _taste(k: Node3D, s: Dictionary, p: Vector3, bu: float, hu: float, text: String, stufe: String, anteil: float) -> void:
+static func _taste(k: Node3D, s: Dictionary, pos: Vector3, bu: float, hu: float, text: String, stufe: String, anteil: float, zeile: int) -> void:
 	var spalt: float = s["spalt"]
-	var bh: float = s["body_h"]
 	var ch: float = s["cap_h"]
 	var gw := bu * U - spalt
 	var gd := hu * U - spalt
-	# Kappe: unten breiterer Fuß, oben schmalere Fläche (Office-Profil); flache Kappen ohne Fuß
+	var kn := _kappen_knoten(k, s, pos, stufe, zeile)
 	if stufe == "standard":
-		Build.box(k, Vector3(gw, ch * 0.55, gd), p + Vector3(0, bh + ch * 0.275, 0), s["rock"])
-		Build.box(k, Vector3(gw - 0.0028, ch * 0.45, gd - 0.0032), p + Vector3(0, bh + ch * 0.775, 0.0006), s["cap"])
+		ch += REIHE_HOEHE[zeile]
+		# Office-Kappe: breiter Fuß, nach oben verjüngt, gerundete Ecken
+		_rund(kn, Vector2(gw, gd), Vector2(gw - 0.0034, gd - 0.0036), ch, 0.0016, Vector3.ZERO, s["cap"])
 	else:
-		Build.box(k, Vector3(gw, ch, gd), p + Vector3(0, bh + ch / 2, 0), s["cap"])
-	var top := bh + ch
+		# Flache Kappe mit leichter Verjüngung
+		_rund(kn, Vector2(gw, gd), Vector2(gw - 0.0008, gd - 0.0008), ch, 0.0018, Vector3.ZERO, s["cap"])
+	var p := Vector3.ZERO
+	var top := ch
 	if stufe == "komfort" and bu <= 2.0:
 		# runde Mulde in der Kappe (Fingerführung)
 		var r := minf(gw, gd) * 0.38
-		Build.cylinder(k, r, 0.0003, p + Vector3(0, top + 0.00005, 0), s["rock"])
+		Build.cylinder(kn, r, 0.0003, p + Vector3(0, top + 0.00005, 0), s["rock"])
+	k = kn
 	var farbe: Color = s["schrift"]
 	if stufe == "profi":
 		farbe = Color.from_hsv(fmod(0.5 + anteil * 0.45, 1.0), 0.75, 1.0)   # RGB-Beleuchtung, Verlauf über die Breite
 	if text.begins_with("PFEIL_"):
 		_pfeil(k, p + Vector3(0, top + 0.0004, 0), text.substr(6), farbe)
 		return
+	if text in ["F", "J", "5"]:
+		# Tastmarke für das Zehnfingersystem (Grundstellung F und J, im Ziffernblock die 5)
+		Build.box(kn, Vector3(0.004, 0.0005, 0.0008), Vector3(0, top + 0.0002, -0.0045), s["schrift"].darkened(0.5))
 	var teile := text.split("|")
-	var oben := p + Vector3(0, top + 0.0006, 0)
+	var oben := Vector3(0, top + 0.0006, 0)
 	if teile.size() == 1:
 		var gr := 34 if text.length() <= 2 else (24 if text.length() <= 5 else 20)
 		if text.contains("\n"):
@@ -150,17 +162,82 @@ static func _taste(k: Node3D, s: Dictionary, p: Vector3, bu: float, hu: float, t
 
 
 ## ISO-Enter: zweizeilige L-förmige Taste (oben 1,5 u, unten 1,25 u breit, rechtsbündig).
-static func _iso_enter(k: Node3D, s: Dictionary, p_oben: Vector3, stufe: String) -> void:
+static func _iso_enter(k: Node3D, s: Dictionary, p_oben: Vector3, stufe: String, zeile: int) -> void:
 	var spalt: float = s["spalt"]
-	var bh: float = s["body_h"]
-	var ch: float = s["cap_h"]
+	var ch: float = s["cap_h"] + (REIHE_HOEHE[zeile] if stufe == "standard" else 0.0)
 	var farbe: Color = s["schrift"] if stufe != "profi" else Color.from_hsv(0.95, 0.75, 1.0)
 	var col: Color = s["cap"]
-	Build.box(k, Vector3(1.5 * U - spalt, ch, U - spalt), p_oben + Vector3(0, bh + ch / 2, 0), col)
+	var kn := _kappen_knoten(k, s, p_oben, stufe, zeile)
+	var verj := 0.0034 if stufe == "standard" else 0.0008
+	_rund(kn, Vector2(1.5 * U - spalt, U - spalt), Vector2(1.5 * U - spalt - verj, U - spalt - verj), ch, 0.0016, Vector3.ZERO, col)
 	# unterer Teil: 1,25 u breit, rechtsbündig (lokal −X), reicht bis in die obere Reihe
-	var unten := p_oben + Vector3(-0.125 * U, 0, -0.5 * U)
-	Build.box(k, Vector3(1.25 * U - spalt, ch, 2 * U - spalt), unten + Vector3(0, bh + ch / 2, 0), col)
-	_schrift(k, "Enter", p_oben + Vector3(0, bh + ch + 0.0004, 0), 24, farbe)
+	var g := Vector2(1.25 * U - spalt, 2 * U - spalt)
+	_rund(kn, g, g - Vector2(verj, verj), ch, 0.0016, Vector3(-0.125 * U, 0, -0.5 * U), col)
+	_schrift(kn, "Enter", Vector3(0, ch + 0.0006, 0), 24, farbe)
+
+
+## Träger einer Tastenkappe auf dem Tastenfeld, je Reihe geneigt (Office-Profil).
+static func _kappen_knoten(k: Node3D, s: Dictionary, pos: Vector3, stufe: String, zeile: int) -> Node3D:
+	var kn := Node3D.new()
+	kn.position = pos + Vector3(0, s["body_h"], 0)
+	if stufe == "standard":
+		kn.rotation.x = deg_to_rad(REIHE_NEIGUNG[zeile])
+	k.add_child(kn)
+	return kn
+
+
+## Abgerundeter, nach oben verjüngter Quader (Kappe, Gehäuse): Grundfläche unten (Breite x, Tiefe z)
+## bei y = 0, Deckfläche oben, Eckenradius r. Meshes werden je Maß zwischengespeichert.
+static func _rund(parent: Node3D, unten: Vector2, oben: Vector2, h: float, r: float, pos: Vector3, col: Color) -> MeshInstance3D:
+	var key := "%.4f_%.4f_%.4f_%.4f_%.4f_%.4f" % [unten.x, unten.y, oben.x, oben.y, h, r]
+	if not _meshes.has(key):
+		_meshes[key] = _rund_mesh(unten, oben, h, r)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes[key]
+	mi.position = pos
+	mi.material_override = Build.mat(col)
+	parent.add_child(mi)
+	return mi
+
+
+static func _rund_mesh(unten: Vector2, oben: Vector2, h: float, r: float) -> ArrayMesh:
+	var seg := 4
+	var ring := func(g: Vector2, rr: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var rad := minf(rr, minf(g.x, g.y) / 2 - 0.0001)
+		var mitten := [Vector2(g.x / 2 - rad, g.y / 2 - rad), Vector2(-g.x / 2 + rad, g.y / 2 - rad),
+			Vector2(-g.x / 2 + rad, -g.y / 2 + rad), Vector2(g.x / 2 - rad, -g.y / 2 + rad)]
+		for e in 4:
+			for i in seg + 1:
+				var a := (e + float(i) / seg) * PI / 2
+				pts.append(mitten[e] + Vector2(cos(a), sin(a)) * rad)
+		return pts
+	var ru: PackedVector2Array = ring.call(unten, r)
+	var ro: PackedVector2Array = ring.call(oben, r * 0.8)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := ru.size()
+	var schraeg := ((unten.x - oben.x) / 2) / maxf(h, 0.0001)
+	for i in n:
+		var j := (i + 1) % n
+		var a0 := Vector3(ru[i].x, 0, ru[i].y)
+		var a1 := Vector3(ru[j].x, 0, ru[j].y)
+		var b0 := Vector3(ro[i].x, h, ro[i].y)
+		var b1 := Vector3(ro[j].x, h, ro[j].y)
+		var n0 := Vector3(ru[i].x - ro[i].x, 0, ru[i].y - ro[i].y)
+		var n1 := Vector3(ru[j].x - ro[j].x, 0, ru[j].y - ro[j].y)
+		n0 = (n0.normalized() if n0.length() > 0.00001 else Vector3(ru[i].x, 0, ru[i].y).normalized()) + Vector3(0, schraeg, 0)
+		n1 = (n1.normalized() if n1.length() > 0.00001 else Vector3(ru[j].x, 0, ru[j].y).normalized()) + Vector3(0, schraeg, 0)
+		for v in [[a0, n0], [a1, n1], [b1, n1], [a0, n0], [b1, n1], [b0, n0]]:
+			st.set_normal(v[1].normalized())
+			st.add_vertex(v[0])
+	# Deckfläche als Fächer
+	for i in n:
+		var j := (i + 1) % n
+		for v in [Vector3(0, h, 0), Vector3(ro[i].x, h, ro[i].y), Vector3(ro[j].x, h, ro[j].y)]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	return st.commit()
 
 
 ## Pfeil aus zwei schmalen Balken (die Standardschrift hat keine Pfeilzeichen).
@@ -181,6 +258,9 @@ static func _pfeil(k: Node3D, p: Vector3, richtung: String, farbe: Color) -> voi
 ## Markenschild und stufentypische Details.
 static func _marke(k: Node3D, s: Dictionary, stufe: String, w: float, d: float, links: float, hinten: float) -> void:
 	var bh: float = s["body_h"]
+	# Knickschutz des Kabels an der Rückseite (Mitte)
+	var tuelle := Build.cylinder(k, 0.003, 0.01, Vector3(0, bh * 0.5, d / 2 + 0.004), Color(0.08, 0.08, 0.09), true)
+	tuelle.name = "Kabeltuelle"
 	match stufe:
 		"standard":
 			_schrift(k, "KRONWERK", Vector3(links - 16.25 * U, bh + 0.0005, hinten + 0.007), 22, Color(0.7, 0.7, 0.72))
@@ -228,6 +308,10 @@ static func _maus_standard(p: Node3D) -> Vector3:
 	var col := Color(0.11, 0.11, 0.12)
 	Build.box(p, Vector3(g.x * 0.55, 0.004, g.z * 0.7), Vector3(0, 0.002, 0), Color(0.06, 0.06, 0.07))
 	_kuppel(p, Vector3(g.x, g.y - 0.003, g.z), Vector3(0, 0.003, 0), col)
+	_unterschale(p, g, Vector3.ZERO, Color(0.06, 0.06, 0.07))
+	# Seitliche Griffmulden (gummiert)
+	for x in [-1, 1]:
+		_kuppel(p, Vector3(0.006, 0.018, g.z * 0.5), Vector3(x * (g.x / 2 - 0.0035), 0.004, -0.008), Color(0.08, 0.08, 0.085))
 	_tastenfuge(p, g, Vector3(0, 0.003, 0), 0.0)
 	_rad(p, Vector3(0, _hoehe(g, 0.0, 0.026) + 0.0005, 0.026), 0.0085, 0.006, Color(0.2, 0.2, 0.22))
 	_schrift(p, "KRONWERK", Vector3(0, _hoehe(g, 0, -0.03) + 0.0012, -0.03), 18, Color(0.55, 0.55, 0.57))
@@ -247,6 +331,7 @@ static func _maus_komfort(p: Node3D) -> Vector3:
 	p.add_child(koerper)
 	var kg := Vector3(0.07, 0.047, g.z)
 	_kuppel(koerper, kg, Vector3.ZERO, col)
+	_unterschale(koerper, kg, Vector3.ZERO, dunkel)
 	_tastenfuge(koerper, kg, Vector3.ZERO, 0.0)
 	# Daumenablage: flache, weit ausladende Mulde auf der linken Seite
 	_kuppel(p, Vector3(0.024, 0.014, 0.075), Vector3(0.03, 0.002, -0.014), dunkel)
@@ -277,6 +362,7 @@ static func _maus_profi(p: Node3D) -> Vector3:
 	p.add_child(koerper)
 	var kg := Vector3(0.062, 0.042, g.z * 0.98)
 	_kuppel(koerper, kg, Vector3.ZERO, hell)
+	_unterschale(koerper, kg, Vector3.ZERO, flanke)
 	_tastenfuge(koerper, kg, Vector3.ZERO, 0.0)
 	var hz := _hoehe(kg, 0.0, 0.028)
 	_rad(koerper, Vector3(0, hz + 0.0008, 0.028), 0.009, 0.007, Color(0.15, 0.15, 0.17))
@@ -292,6 +378,13 @@ static func _maus_profi(p: Node3D) -> Vector3:
 	return g
 
 
+## Dunkle Unterschale mit Kabeltülle: flache Kuppel knapp größer als das Gehäuse, sodass eine
+## umlaufende Trennfuge zwischen Ober- und Unterschale sichtbar wird.
+static func _unterschale(p: Node3D, g: Vector3, basis: Vector3, col: Color) -> void:
+	_kuppel(p, Vector3(g.x + 0.0012, minf(0.011, g.y * 0.3), g.z + 0.0012), basis, col)
+	Build.cylinder(p, 0.0022, 0.008, basis + Vector3(0, minf(0.011, g.y * 0.3) * 0.6, g.z / 2 + 0.002), Color(0.08, 0.08, 0.09), true)
+
+
 ## Halbes Ellipsoid (Gehäusekuppel) mit Grundfläche bei y = pos.y.
 static func _kuppel(p: Node3D, g: Vector3, pos: Vector3, col: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -299,8 +392,8 @@ static func _kuppel(p: Node3D, g: Vector3, pos: Vector3, col: Color) -> MeshInst
 	sm.radius = 0.5
 	sm.height = 1.0
 	sm.is_hemisphere = true
-	sm.radial_segments = 24
-	sm.rings = 10
+	sm.radial_segments = 36
+	sm.rings = 16
 	mi.mesh = sm
 	mi.scale = g
 	mi.position = pos

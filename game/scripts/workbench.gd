@@ -23,6 +23,8 @@ var _spawned := 0
 ## Aktives Tastatur-Maus-Set (Peripherie.SETS)
 var peripherie := "standard"
 var _eingabe := {}   ## "tastatur"/"maus" -> {dev, end, modell, form}
+var bootstick: Clickable   ## aktiver Boot-Stick in der Schublade „Peripherie“
+var _peripherie_lade: Drawer
 
 
 func setup(no_: int, monitor_def: Array) -> Workbench:
@@ -140,8 +142,8 @@ func _fill_drawers() -> void:
 	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.")
 	var pe: Drawer = by["Peripherie"]
 	pe.add_item("Ersatz-USB-Tastatur", Vector3(0.44, 0.022, 0.14), Vector3(0, 0, 0.1), Color(0.12, 0.12, 0.13), "Werkstatt-Tastatur (QWERTZ).")
-	pe.add_item("USB-Stick „Rettungsstick“", Vector3(0.02, 0.008, 0.055), Vector3(-0.15, 0, 0.3), Color(0.9, 0.5, 0.1),
-		"Bootfähiger Stick mit MemTest86+ (Speichertest) und Clonezilla (Datenträger klonen).")
+	_peripherie_lade = pe
+	bootstick_setzen(Peripherie.aktiv("boot"))
 	pe.add_item("USB-Maus", Vector3(0.06, 0.035, 0.105), Vector3(0.1, 0, 0.3), Color(0.12, 0.12, 0.13), "Werkstatt-Maus.")
 	var kab: Drawer = by["Kabel"]
 	kab.add_item("Patchkabel Cat 6A, 2 m (blau)", Vector3(0.12, 0.03, 0.12), Vector3(-0.12, 0, 0.12), Color(0.15, 0.35, 0.8),
@@ -322,9 +324,38 @@ func peripherie_setzen(id: String) -> void:
 		e["modell"] = m
 		e["form"] = Build.collider(dev, g + Vector3(0, 0.01, 0), Vector3(0, g.y / 2, 0))
 		_huelle(dev, g)
-		e["end"].position = Vector3(0, g.y / 2 if art == "maus" else 0.012, g.z / 2)
+		e["end"].position = Vector3(0, 0.007 if art == "maus" else g.y * 0.55, g.z / 2 + 0.006)
 		dev.display_name = d[art]
 		dev.inspect_text = d[art + "_info"]
+
+
+## Legt den Boot-Stick (Peripherie.BOOTSTICKS) in die Schublade „Peripherie“.
+func bootstick_setzen(id: String) -> void:
+	var d := Peripherie.daten(id)
+	if bootstick:
+		bootstick.free()
+	bootstick = _peripherie_lade.add_item(d["name"], d["groesse"], Vector3(-0.15, 0, 0.3), d["farbe"], d["info"])
+	bootstick.set_meta("boot", id)
+	var g: Vector3 = d["groesse"]
+	var metall := Color(0.75, 0.76, 0.78)
+	match id:
+		"isolaufwerk":
+			# Display und drei Bedientasten oben, USB-C-Buchse an der Stirnseite
+			Build.box(bootstick, Vector3(0.03, 0.0008, 0.018), Vector3(0, g.y + 0.0004, 0.018), Color(0.25, 0.55, 0.85), 0.8)
+			var t := Build.label(bootstick, "ISO 3/12\nMemTest86+", Vector3(0, g.y + 0.0009, 0.018), 18, Color(1, 1, 1), 0.00009)
+			t.rotation_degrees = Vector3(-90, 180, 0)
+			for i in 3:
+				Build.box(bootstick, Vector3(0.007, 0.0012, 0.007), Vector3(0.012 - i * 0.012, g.y + 0.0006, -0.01), Color(0.35, 0.36, 0.38))
+			Build.box(bootstick, Vector3(0.009, 0.003, 0.001), Vector3(0, g.y / 2, g.z / 2 + 0.0004), Color(0.05, 0.05, 0.05))
+			var m := Build.label(bootstick, "IMAGODRIVE MINI PRO", Vector3(0, g.y + 0.0004, -0.03), 22, Color(0.7, 0.72, 0.75), 0.0001)
+			m.rotation_degrees = Vector3(-90, 180, 0)
+			Build.box(bootstick, Vector3(0.002, 0.003, 0.006), Vector3(-g.x / 2 - 0.0008, g.y / 2, -0.02), Color(0.85, 0.2, 0.15))   # Schreibschutz-Schalter
+		_:
+			# USB-A-Stecker aus Metall an der Stirnseite
+			Build.box(bootstick, Vector3(0.012, 0.0045, 0.012), Vector3(0, g.y / 2, g.z / 2 + 0.006), metall)
+			if id == "multiboot":
+				var l := Build.label(bootstick, "FLINKDISK 128", Vector3(0, g.y + 0.0004, -0.002), 20, Color(1, 1, 1), 0.0001)
+				l.rotation_degrees = Vector3(-90, 180, 0)
 
 
 ## Unsichtbarer Quader in Modellgröße: die Fokus-Umrandung (Interactable) misst nur direkte Meshes.
