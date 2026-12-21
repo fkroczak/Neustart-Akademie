@@ -231,6 +231,11 @@ func _pc(fall: Fall1) -> void:
 	pc.rotation.y = PI
 	add_child(pc)
 	Game.pc = pc
+	var ablage := TresenAblage.new()
+	ablage.position = pc.position
+	ablage.rotation.y = PI
+	add_child(ablage)
+	fall.tresen = ablage
 	pc.post_started.connect(fall.on_post_start)
 	pc.os_started.connect(fall.on_os_started)
 	pc.powered_off.connect(fall.on_pc_off)

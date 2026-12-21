@@ -332,8 +332,13 @@ func _run() -> void:
 
 	f.carry_pc()
 	check(f.carrying and pc.port("hdmi").plug == null, "Aufnehmen zieht Kabel an der Werkbank ab")
-	f.place_pc(wb)
+	# Zur Übergabe zurück auf den Tresen
+	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
+	f.place_pc_tresen(f.tresen)
 	await wait(0.5)
+	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
+	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
+	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
 	f.save_doc({"fa": true, "sicht": true, "inst": true, "schalter": true, "test1": true, "test2": mode == "gold", "kunde": true})
 	f.inform()
 	var r := f.handover()
@@ -559,6 +564,15 @@ func _screenshots() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join("18_ablage_hocker.png"))
 	print("Screenshot 18_ablage_hocker")
+	# Stellplatz auf dem Tresen, wie er beim Tragen erscheint
+	var t = Game.fall.tresen
+	t.set_place_mode(true)
+	aim(Vector3(0.4, 0, -1.9), t.global_position)
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
+	print("Screenshot 19_tresen_stellplatz")
+	t.set_place_mode(false)
 
 
 func _finish() -> void:

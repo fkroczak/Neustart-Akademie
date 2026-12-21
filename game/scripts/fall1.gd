@@ -45,6 +45,8 @@ var asked := {}
 var ticket_created := false
 var pc_on_bench := false
 var carrying := false
+## Stellplatz auf dem Tresen (TresenAblage), aktiv nur beim Tragen
+var tresen = null
 var bench = null               ## Workbench, auf der der PC steht
 var informed := false
 var case_opened := false
@@ -109,8 +111,12 @@ func _objective() -> String:
 	if not ticket_created:
 		return "Ein Kunde wartet am Tresen. Sprich ihn an."
 	if carrying:
+		if ever_powered:
+			return "Stelle den PC an einer Werkbank oder auf dem Tresen ab [E]."
 		return "Trage den PC zu einer Werkbank und stelle ihn ab [E]. Welcher Monitor passt zu den Anschlüssen?"
 	if not pc_on_bench:
+		if ever_powered:
+			return "Der PC steht auf dem Tresen. Übergib ihn dem Kunden."
 		return "Bring den PC des Kunden in die Werkstatt."
 	if not ever_powered:
 		return "Finde heraus, warum der PC nicht startet."
@@ -237,6 +243,8 @@ func carry_pc() -> void:
 		Game.player.add_collision_exception_with(pl)
 	for b in Game.benches:
 		b.set_place_mode(true)
+	if tresen:
+		tresen.set_place_mode(true)
 	add_time(15)
 	if pulled > 0:
 		Game.msg("%d Kabel abgezogen. PC aufgenommen." % pulled)
@@ -259,6 +267,8 @@ func place_pc(b) -> void:
 		Game.player.remove_collision_exception_with(pl)
 	for x in Game.benches:
 		x.set_place_mode(false)
+	if tresen:
+		tresen.set_place_mode(false)
 	var tw: Tween = pc.create_tween()
 	tw.tween_property(pc, "global_position", b.pc_spot(), 0.35)
 	tw.parallel().tween_property(pc, "rotation:y", b.global_rotation.y, 0.35)
@@ -271,6 +281,36 @@ func place_pc(b) -> void:
 	add_time(15)
 	log_event("PC auf Werkbank %d gestellt" % b.no)
 	Game.msg("PC steht auf Werkbank %d (Monitor: %s). [F] Nahansicht, [R] drehen." % [b.no, b.monitor.model_name])
+
+
+## PC zurück auf den Tresen stellen (z. B. zur Übergabe). Er hat dort keinen Strom.
+func place_pc_tresen(t) -> void:
+	if not carrying:
+		return
+	carrying = false
+	pc_on_bench = false
+	bench = null
+	Game.bench = null
+	Game.strip = null
+	var pc: OfficePC = Game.pc
+	pc.carried = false
+	for pl in _mitgetragene_stecker(pc) if Game.player else []:
+		Game.player.remove_collision_exception_with(pl)
+	for x in Game.benches:
+		x.set_place_mode(false)
+	t.set_place_mode(false)
+	var tw: Tween = pc.create_tween()
+	tw.tween_property(pc, "global_position", t.global_position, 0.35)
+	tw.parallel().tween_property(pc, "rotation:y", t.global_rotation.y, 0.35)
+	tw.tween_callback(func(): _set_collision(pc, true))
+	if pc.c14.plug:
+		var cust = pc.c14.plug.cable.other(pc.c14.plug)
+		if cust != null and cust.state == "rest":
+			cust.set_rest(t.schuko_rest())
+			cust.go_rest()
+	add_time(15)
+	log_event("PC auf den Tresen gestellt")
+	Game.msg("PC steht auf dem Tresen. Für Tests zurück an eine Werkbank tragen [E].")
 
 
 ## Kundenkabel am PC: Stecker in der C14-Buchse und das andere Ende, das auf dem PC liegt.
