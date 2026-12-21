@@ -37,8 +37,13 @@ func _ready() -> void:
 	Game.player = null
 	Game.net = null
 	EsdArmband.zuruecksetzen()
-	# Testmodi außer "menu" starten direkt einen Auftrag (Standard 1.1, sonst --auftrag=1.2)
-	if mode != "" and mode != "menu":
+	# Testmodi außer "menu" starten direkt einen Auftrag (Standard 1.1, sonst --auftrag=1.2),
+	# "tages" einen festen Tagesauftrag
+	if mode == "tages":
+		Game.auftrag = "tag"
+		Game.tagesauftrag = {"datum": "2026-12-21", "nr": 2, "kunde": "Frau Okafor", "art": "Steuerbüro",
+			"geraet": "Büro-PC", "titel": "„Geht nicht an“", "fehler": ["hw-netzteilschalter-aus"], "richtzeit": 10, "lohn": 15}
+	elif mode != "" and mode != "menu":
 		Game.auftrag = "1.1"
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--auftrag="):
@@ -74,6 +79,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall12.new()
 		"1.3":
 			return Fall13.new()
+		"tag":
+			return FallTages.new()
 	return Fall1.new()
 
 
@@ -246,6 +253,11 @@ func _pc(fall: Fall1) -> void:
 	pc.rotation.y = PI
 	add_child(pc)
 	Game.pc = pc
+	var ablage := TresenAblage.new()
+	ablage.position = pc.position
+	ablage.rotation.y = PI
+	add_child(ablage)
+	fall.tresen = ablage
 	pc.post_started.connect(fall.on_post_start)
 	pc.os_started.connect(fall.on_os_started)
 	pc.powered_off.connect(fall.on_pc_off)
