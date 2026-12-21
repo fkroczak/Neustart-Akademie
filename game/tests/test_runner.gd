@@ -44,6 +44,14 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 	return Game.pc.state == s
 
 
+## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
+func _schwenk_fertig(m: Monitor) -> void:
+	var t := 0.0
+	while m._swiveling and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+
+
 func _aktion(name: String, gedrueckt: bool) -> InputEventAction:
 	var e := InputEventAction.new()
 	e.action = name
@@ -254,10 +262,10 @@ func _run() -> void:
 	check(f.os_eingabe() == "tastatur", "Maus abgezogen: wieder nur Tastatur")
 	check(not m2.has_power(), "Monitor 2 ohne Netzkabel: kein Strom")
 	m2.swivel()
-	await wait(0.6)
+	await _schwenk_fertig(m2)
 	check(m2.swiveled, "Monitor am Arm geschwenkt")
 	m2.swivel()
-	await wait(0.6)
+	await _schwenk_fertig(m2)
 	check(not m2.swiveled, "Monitor zurückgeschwenkt")
 
 	# Netzwerk: Patchkabel aus der Schublade -> Dose WB2-1 -> (noch nicht rangiert)
