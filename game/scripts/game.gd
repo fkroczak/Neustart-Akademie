@@ -20,6 +20,7 @@ var benches: Array = []
 var bench = null
 ## Netzwerksimulation (Netzwerk)
 var net = null
+var shop = null          ## Werkstatt-PC mit Shop (WerkstattShop)
 ## Zeitraffer: Spielzeit und Gerätevorgänge laufen speed-fach (Bewegung bleibt normal).
 const FAST := 10.0
 var speed := 1.0
