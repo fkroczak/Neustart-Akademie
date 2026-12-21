@@ -100,6 +100,7 @@ func _ready() -> void:
 	_winx_menue()
 	app_fabriken["run"] = func(os): return os._ausfuehren_dialog()
 	app_fabriken["hwmon"] = func(os): return os._hardware_monitor()
+	app_fabriken["smart"] = func(os): return FensterCmd.oeffnen_mit(os, "smartctl -H -A /dev/sda")
 	FensterKonsolen.registrieren(self)
 	_aktualisieren()
 
@@ -386,6 +387,8 @@ func menues_schliessen() -> void:
 func ist_gebaut(app: String) -> bool:
 	if app == "hwmon":
 		return pc != null and pc.has_method("belastung_umschalten")
+	if app == "smart":
+		return pc != null and pc.has_method("smart_verfuegbar") and pc.smart_verfuegbar()
 	return app_fabriken.has(app)
 
 

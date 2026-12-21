@@ -68,6 +68,26 @@ static func oeffnen(os) -> FensterOSFenster:
 	return f
 
 
+## smartctl (smartmontools, Open Source): liest die SMART-Werte der System-HDD.
+## Der Bericht steht in der Eingabeaufforderung, nicht im Vollbild.
+static func smart(pc) -> String:
+	if pc == null or not pc.has_method("smart_verfuegbar") or not pc.smart_verfuegbar():
+		return "smartctl 7.4 (smartmontools)\n/dev/sda: Gerätetyp nicht erkannt. Mit -d den Typ angeben (z. B. -d nvme)."
+	pc.smart_anzeigen()
+	var t: String = pc.speicher.smart_text()
+	pc.smart_offen = false
+	var zeilen := t.split("\n")
+	return "smartctl 7.4 (smartmontools)\n=== START OF READ SMART DATA SECTION ===\n" + "\n".join(zeilen.slice(1))
+
+
+## Eingabeaufforderung öffnen und gleich einen Befehl ausführen (Startmenü-Eintrag einer Kommandozeilen-App).
+static func oeffnen_mit(os, befehl: String) -> FensterOSFenster:
+	var f := oeffnen(os)
+	var feld: LineEdit = f.get_meta("fokus")
+	feld.text_submitted.emit.call_deferred(befehl)
+	return f
+
+
 static func schrift() -> Font:
 	var s := SystemFont.new()
 	s.font_names = PackedStringArray(["Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
@@ -101,6 +121,8 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 			return ""
 		"help", "hilfe":
 			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all für Details).\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+		"smartctl":
+			return smart(os.pc)
 		"ver":
 			return "\nFenster OS [Version 11.4.2610]"
 		"hostname":

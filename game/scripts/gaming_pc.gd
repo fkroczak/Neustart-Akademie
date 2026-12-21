@@ -27,6 +27,8 @@ signal luefter_fehler
 signal netzteil_abschaltung
 ## UEFI-Setup geöffnet (Auftrag 1.8)
 signal bios_geoeffnet
+## SMART-Werte im OS ausgelesen (Auftrag 2.1)
+signal smart_ausgelesen
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -79,6 +81,15 @@ var bios_seite := "speicher"
 var cmos: CmosBatterie
 ## POST hält bei CMOS-Fehler („Press F1 to Run SETUP“)
 var cmos_halt := false
+## Boot-Stick (Auftrag 2.1): steckt in boot_stick (Port) oder null; Bootmenü [F12]; Clonezilla läuft
+var boot_stick: Port = null
+var _stick_knoten: Node3D = null
+var bootmenue_offen := false
+var boot_auswahl := 0
+var von_stick := false
+var klon: Clonezilla = null
+var smart_offen := false
+var _klack := false
 var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
 var _psu_last := 0.0
 var _fan_piep := false
@@ -720,14 +731,31 @@ func _start_post() -> void:
 
 
 func screen_state() -> String:
-	if bios_offen and state == S.POST:
+	if (bios_offen or bootmenue_offen) and state == S.POST:
 		return "bios"
+	if state == S.RUNNING and von_stick:
+		return "bios"   # Clonezilla: Textoberfläche
+	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
+		return "bios"   # kein Startlaufwerk
 	return "" if _kurz or _ram_piep else super()
 
 
 ## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
 ## [Esc] verlässt es ohne Speichern; auf der Seite „Main“ wählen Pfeile/Enter, [F10] speichert.
 func bios_taste(code: int) -> void:
+	if state == S.RUNNING and von_stick and klon:
+		klon.taste(code)
+		return
+	if bootmenue_offen:
+		_bootmenue_taste(code)
+		return
+	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep:
+		bootmenue_offen = true
+		boot_auswahl = 0
+		Game.add_time(3)
+		if Game.fall:
+			Game.fall.log_event("Bootmenü geöffnet (F12)")
+		return
 	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
 		bios_offen = true
 		if bios_seite == "main":
@@ -747,6 +775,29 @@ func bios_taste(code: int) -> void:
 			Game.msg("Einstellungen gespeichert, Neustart des POST.")
 
 
+func _bootmenue_taste(code: int) -> void:
+	var o := _boot_optionen()
+	match code:
+		KEY_UP:
+			if not o.is_empty():
+				boot_auswahl = (boot_auswahl + o.size() - 1) % o.size()
+		KEY_DOWN:
+			if not o.is_empty():
+				boot_auswahl = (boot_auswahl + 1) % o.size()
+		KEY_ESCAPE:
+			bootmenue_offen = false
+			t = POST_TIME - 1.0
+		KEY_ENTER, KEY_KP_ENTER:
+			if o.is_empty():
+				return
+			bootmenue_offen = false
+			von_stick = o[boot_auswahl][1] == "stick"
+			t = POST_TIME - 1.0
+			Game.add_time(2)
+			if Game.fall:
+				Game.fall.log_event("Start von: %s" % o[boot_auswahl][0])
+
+
 func _bios_verlassen() -> void:
 	bios_offen = false
 	cmos_halt = false
@@ -754,11 +805,129 @@ func _bios_verlassen() -> void:
 
 
 func bios_text() -> String:
+	if state == S.RUNNING and von_stick and klon:
+		return klon.text()
+	if bootmenue_offen:
+		return _bootmenue_text()
+	if state == S.BOOT and speicher.boot_quelle() == "":
+		return "Reboot and Select proper Boot device\nor Insert Boot Media in selected Boot device and press a key\n\n(Kein Startlaufwerk gefunden)"
 	return cmos.bios_text() if bios_seite == "main" else speicher.bios_text()
+
+
+## Tastatureingaben gehen gerade an Firmware oder Clonezilla (Bildschirmmodus leitet Pfeile/Enter/F10 weiter).
+func tasten_fangen() -> bool:
+	return (bios_offen or bootmenue_offen) and state == S.POST or (state == S.RUNNING and von_stick)
+
+
+## Tastenzeilen für den Bildschirmmodus, solange die Firmware angezeigt wird.
+func firmware_hinweis() -> String:
+	if state == S.RUNNING and von_stick:
+		return "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] auswählen"
+	if bootmenue_offen:
+		return "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] starten\n[Esc] abbrechen"
+	if bios_offen:
+		var t := ""
+		if bios_seite == "main":
+			t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
+		return t + "\n[Esc] UEFI-Setup verlassen"
+	if cmos_halt:
+		return "\n[F1] UEFI-Setup öffnen"
+	return "\n[F2] UEFI-Setup öffnen\n[F12] Bootmenü"
+
+
+func _boot_optionen() -> Array:
+	var o: Array = []
+	var q := speicher.boot_quelle()
+	if q != "":
+		o.append(["Fenster Boot Manager (%s)" % {"nvme": "NVMe-SSD", "hdd": "SATA1: HDD 500 GB", "ssd": "SATA2: SSD 500 GB"}[q], "platte"])
+	if boot_stick:
+		o.append(["UEFI: USB-Stick (%s)" % boot_stick.label_text, "stick"])
+	return o
+
+
+func _bootmenue_text() -> String:
+	var s := "%s Bootmenü\n\nStartgerät wählen:\n" % post_logo.split("\n")[0]
+	var o := _boot_optionen()
+	if o.is_empty():
+		s += "   (kein startfähiges Gerät)\n"
+	for i in o.size():
+		s += "%s %s\n" % [" >" if i == boot_auswahl else "  ", o[i][0]]
+	return s
+
+
+## Freie USB-A-Buchse: Boot-Stick aus der Schublade einstecken.
+func port_frei_prompt(p: Port) -> String:
+	if p == boot_stick:
+		return "Boot-Stick in %s – [E] abziehen" % p.label_text
+	if p.port_type == "usb_a" and boot_stick == null and Game.fall and Game.fall.werkzeug.has("Boot-Stick"):
+		return "%s (frei) – [E] Boot-Stick einstecken" % p.label_text
+	return ""
+
+
+func port_frei_aktion(p: Port) -> bool:
+	if p == boot_stick:
+		stick_abziehen()
+		return true
+	if port_frei_prompt(p) == "":
+		return false
+	boot_stick = p
+	_stick_knoten = Clickable.new()
+	_stick_knoten.display_name = "Boot-Stick"
+	p.add_child(_stick_knoten)
+	Build.box(_stick_knoten, Vector3(0.017, 0.007, 0.05), Vector3(0, 0, 0.022), Color(0.9, 0.5, 0.1))
+	Build.box(_stick_knoten, Vector3(0.012, 0.0045, 0.008), Vector3(0, 0, -0.002), Color(0.75, 0.76, 0.78))
+	Build.collider(_stick_knoten, Vector3(0.022, 0.012, 0.05), Vector3(0, 0, 0.022))
+	(_stick_knoten as Clickable).prompt_cb = func(_pl): return "Boot-Stick in %s – [E] abziehen" % p.label_text
+	(_stick_knoten as Clickable).on_interact = func(_pl): stick_abziehen()
+	Game.add_time(3)
+	if Game.fall:
+		Game.fall.log_event("Boot-Stick eingesteckt: %s" % p.label_text)
+	Game.msg("Boot-Stick eingesteckt. Beim Start [F12] = Bootmenü.")
+	return true
+
+
+func stick_abziehen() -> void:
+	if boot_stick == null:
+		return
+	if von_stick and state != S.OFF:
+		Game.msg("Clonezilla läuft vom Stick – erst beenden (poweroff).")
+		return
+	_stick_knoten.queue_free()
+	_stick_knoten = null
+	boot_stick = null
+	Game.add_time(3)
+	Game.msg("Boot-Stick abgezogen.")
+
+
+## Clonezilla am Ende: poweroff bzw. reboot.
+func clonezilla_beenden(neustart: bool) -> void:
+	von_stick = false
+	klon = null
+	_off(true)
+	Game.msg("Clonezilla beendet – %s." % ("Neustart" if neustart else "PC aus"))
+	if neustart and has_power():
+		_start_post()
+
+
+## Start-Menü-Eintrag „Laufwerksdiagnose (smartctl)“ (nur mit System-HDD).
+func smart_verfuegbar() -> bool:
+	return speicher.system_hdd and speicher.boot_quelle() == "hdd"
+
+
+func smart_anzeigen() -> void:
+	smart_offen = true
+	speicher.smart_gelesen += 1
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	var w: Dictionary = speicher.smart_werte()
+	if Game.fall:
+		Game.fall.log_event("SMART gelesen: ID 5 = %d, ID 197 = %d, ID 198 = %d (overall PASSED)" % [w["5"], w["197"], w["198"]])
+	smart_ausgelesen.emit()
 
 
 ## Zusatzzeilen am Desktop: Laufwerke, Arbeitsspeicher, Uhr.
 func laufwerke_text() -> String:
+	if smart_offen:
+		return speicher.smart_text()
 	return speicher.laufwerke_text() + "\nRAM: %s\nUhr: %s" % [cmos.ram_text(), cmos.uhr_text()]
 
 
@@ -801,6 +970,7 @@ func force_off() -> void:
 
 
 func _process(real_delta: float) -> void:
+	_boot_pruefen(real_delta * Game.speed)
 	if _kurz and state == S.POST:
 		if t > 0.8:
 			_kurz = false
@@ -853,6 +1023,37 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_enabled = on
 	_rgb_mat.emission = c
 	_rgb_mat.emission_energy_multiplier = 2.0
+
+
+## Startphase (Auftrag 2.1): Clonezilla vom Stick, Start von der alternden HDD (langsam, klackt), kein Startlaufwerk.
+func _boot_pruefen(delta: float) -> void:
+	if state == S.OFF:
+		von_stick = false
+		klon = null
+		bootmenue_offen = false
+		smart_offen = false
+		_klack = false
+		return
+	if state != S.RUNNING:
+		smart_offen = false
+	if (bios_offen or bootmenue_offen) and state == S.POST:
+		t = minf(t, 2.0)
+	if state == S.BOOT and von_stick:
+		state = S.RUNNING
+		t = 0.0
+		klon = Clonezilla.new(self)
+		klon.starten()
+	elif state == S.RUNNING and von_stick and klon:
+		klon.zeit(delta)
+	elif state == S.BOOT:
+		var q := speicher.boot_quelle()
+		if q == "":
+			t = 0.0   # „Reboot and Select proper Boot device“
+		elif q == "hdd" and speicher.smart_defekt:
+			t -= delta * 0.6   # Start dauert mehr als doppelt so lange
+			if not _klack:
+				_klack = true
+				Game.msg("Der Start zieht sich. Aus dem Gehäuse: leises Klacken in unregelmäßigen Abständen.")
 
 
 ## Um 90° drehen, damit die Glasseite zum Spieler zeigt (bzw. weiter zur Rückseite).

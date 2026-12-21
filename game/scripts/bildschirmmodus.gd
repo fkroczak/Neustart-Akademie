@@ -157,7 +157,7 @@ func taste(code: int, gedrueckt: bool) -> void:
 			_esc_t = 0.0
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
-				if Game.pc.get("bios_offen"):
+				if Game.pc.get("bios_offen") or Game.pc.get("bootmenue_offen"):
 					Game.pc.bios_taste(KEY_ESCAPE)
 				else:
 					os._taste(KEY_ESCAPE, true)
@@ -167,11 +167,12 @@ func taste(code: int, gedrueckt: bool) -> void:
 	if not hat_tastatur():
 		return
 	# UEFI-Setup und POST-Tasten gehen an die Firmware, nicht an Fenster OS
-	if gedrueckt and Game.pc.get("bios_offen") and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+	if gedrueckt and Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
+			and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
 		Game.pc.bios_taste(code)
 		_aktualisieren()
 		return
-	if gedrueckt and code in [KEY_F1, KEY_F2] and Game.pc.has_method("bios_taste"):
+	if gedrueckt and code in [KEY_F1, KEY_F2, KEY_F12] and Game.pc.has_method("bios_taste"):
 		Game.pc.bios_taste(code)   # wirkt nur während POST bzw. CMOS-Halt
 	if code == KEY_META and gedrueckt and not os._meta:
 		Game.add_time(Peripherie.eingabe_zeit(1))
@@ -226,13 +227,8 @@ func _aktualisieren() -> void:
 		_status.text += "\nHardware-Monitor: " + Game.pc.temp_text()
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
 	if hat_tastatur() and desktop:
-		t += "\n[Win] Startmenü · [Win+E] Explorer · [Win+R] Ausführen · [Win+X] Schnellmenü"
+		t += "\n[Win] Startmenü und Suche\n[Win] + R Ausführen · + E Explorer\n[Win] + X Schnellmenü"
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
-		if Game.pc.get("bios_offen"):
-			if Game.pc.get("bios_seite") == "main":
-				t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
-			t += "\n[Esc] UEFI-Setup verlassen"
-		else:
-			t += "\n[F1] UEFI-Setup öffnen" if Game.pc.get("cmos_halt") else "\n[F2] UEFI-Setup öffnen"
+		t += Game.pc.firmware_hinweis() if Game.pc.has_method("firmware_hinweis") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
 	_hinweis.set_halten(_esc_t / HALTEN_ZEIT if _esc_t > 0.1 else -1.0)

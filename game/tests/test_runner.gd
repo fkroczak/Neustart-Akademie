@@ -42,6 +42,8 @@ func _ready() -> void:
 		_run18.call_deferred()
 	elif Game.auftrag == "1.9":
 		_run19.call_deferred()
+	elif Game.auftrag == "2.1":
+		_run21.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -489,7 +491,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if id != "hwmon":
+			if not id in ["hwmon", "smart"]:   # nur an PCs mit Hardware-Monitor bzw. System-HDD
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -2463,6 +2465,228 @@ func _shot19_batterie() -> void:
 	check(ziel != null and str(ziel.display_name).begins_with("CMOS"), "CMOS-Batterie lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
 	Game.player.inspecting = true
 	await _shot("1_9_02_batterie")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _klon_tasten(bs: Bildschirmmodus, folge: Array) -> void:
+	for k in folge:
+		bs.taste(k, true)
+
+
+func _run21() -> void:
+	await wait(0.3)
+	var f: Fall21 = Game.fall
+	var pc: GamingPC = Game.pc
+	var sp: Datentraeger = pc.speicher
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall21 and sp.system_hdd and sp.smart_defekt and sp.boot_quelle() == "hdd", "Auftrag 2.1: System auf alternder HDD")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall21.FRAGEN_21:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wunsch"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "PC startet (langsam) bis zum Desktop")
+	check(pc._klack, "Start von der HDD dauert, Klacken")
+	await wait(0.3)
+	check("HDD 500 GB" in m2.status_text(), "Desktop: C: auf der HDD")
+	if gm:
+		f.on_monitor_click(m2)
+		check(bs.aktiv, "Am Bildschirm Platz genommen")
+		# Startmenü öffnen, „smart“ suchen, Enter: Eingabeaufforderung mit smartctl
+		bs.taste(KEY_META, true)
+		bs.taste(KEY_META, false)
+		bs.tippen("smart")
+		check("Laufwerksdiagnose (smartctl)" in bs.os.treffer_namen(), "Startmenü-Suche findet die Laufwerksdiagnose")
+		bs.taste(KEY_ENTER, true)
+		bs.taste(KEY_ENTER, false)
+		await wait(0.3)
+		var smart_f: FensterOSFenster = bs.os.oberstes()
+		var smart_txt: String = smart_f.get_meta("ausgabe").text if smart_f and smart_f.has_meta("ausgabe") else ""
+		check(f.smart_vorher and "Reallocated" in smart_txt and "PASSED" in smart_txt, "SMART-Bericht in der Eingabeaufforderung: PASSED, aber hohe Rohwerte")
+		check("smartctl" in FensterCmd.ausfuehren(bs.os, "smartctl -H -A /dev/sda", smart_f), "smartctl auch direkt in cmd")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await wait(0.3)
+			await _shot("2_1_01_smart")
+			Engine.time_scale = 4.0
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.smart_offen and bs.os.oberstes() == null, "[Esc] schließt die Eingabeaufforderung")
+		bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("chkdsk")
+		f.save_doc({"fa": true, "chkdsk": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„chkdsk“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt21("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	sp._ssd_einbauen()
+	check(not sp.ssd, "Ohne SSD und Kabel kein Einbau")
+	f.werkzeug_nehmen("2,5\"-SATA-SSD 500 GB")
+	f.werkzeug_nehmen("SATA-Datenkabel")
+	sp._ssd_einbauen()
+	check(sp.ssd and "SATA2:   SSD" in sp.bios_text(), "SSD an SATA2 eingebaut")
+	if mode == "shot":
+		await _shot21_ssd()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	# Boot-Stick einstecken
+	var fp: Port = pc.port("front_usb1")
+	check(pc.port_frei_prompt(fp) == "", "Ohne Stick kein Einstecken")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(fp) and pc.boot_stick == fp and "Boot-Stick" in fp.get_prompt(Game.player), "Boot-Stick vorn eingesteckt")
+	pc.press_power()
+	await wait(0.5)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	await wait(0.2)
+	check(pc.bootmenue_offen and "USB-Stick" in m2.status_text(), "[F12]: Bootmenü mit USB-Stick")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(pc.von_stick, "Start vom Stick gewählt")
+	var t0 := 0.0
+	while pc.klon == null and t0 < 30.0:
+		await wait(0.2)
+		t0 += 0.2
+	check(pc.klon != null, "Clonezilla startet")
+	pc.klon.vorspulen(100)
+	check(pc.klon.schritt == "modus", "Clonezilla geladen")
+	if mode == "silber":
+		# Beginner ohne -rescue: Abbruch an den defekten Sektoren
+		_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER])
+		check(pc.klon.schritt == "kopie" and not pc.klon.rescue, "Klon ohne -rescue gestartet")
+		pc.klon.vorspulen(4000)
+		check(pc.klon.schritt == "fehler" and not sp.ssd_geklont, "Lesefehler: Klon bricht ab")
+		bs.taste(KEY_ENTER, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER, KEY_ENTER])
+	await wait(0.2)
+	check(pc.klon.schritt == "ziel" and pc.klon.quelle == "sda" and pc.klon.experte, "Expert, Quelle sda")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("2_1_03_clonezilla")
+		Engine.time_scale = 4.0
+	_klon_tasten(bs, [KEY_ENTER, KEY_ENTER, KEY_ENTER])
+	check(pc.klon.schritt == "kopie" and pc.klon.ziel == "sdb" and pc.klon.rescue, "Klon sda -> sdb mit -rescue läuft")
+	pc.klon.vorspulen(1500)
+	await wait(0.2)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("2_1_04_kopie")
+		Engine.time_scale = 4.0
+	pc.klon.vorspulen(3000)
+	check(pc.klon.schritt == "fertig" and sp.ssd_geklont and not sp.hdd_geloescht, "Klon abgeschlossen")
+	bs.taste(KEY_ENTER, true)
+	check(pc.state == OfficePC.S.OFF and not pc.von_stick, "poweroff: PC aus")
+	bs.verlassen()
+	pc.stick_abziehen()
+	check(pc.boot_stick == null, "Boot-Stick abgezogen")
+	# Altplatte ausbauen
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm and not EsdArmband.angelegt:
+		esd.umschalten()
+	pc.toggle_side()
+	sp._hdd_ausbauen()
+	check(not sp.hdd_da and sp.boot_quelle() == "ssd" and f.werkzeug.has("Altplatte"), "Alte HDD ausgebaut, Start von der SSD")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Start von der SSD bis zum Desktop")
+	check(not pc._klack, "Kein Klacken mehr")
+	await wait(0.3)
+	check("SSD 500 GB" in m2.status_text(), "Desktop: C: auf der SSD")
+	if mode == "shot":
+		await _shot("2_1_05_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt21("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "smart": gm, "esd": gm, "einbau": true, "klon": true, "ausbau": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt21(r["medal"])
+	if mode == "shot":
+		await _shot("2_1_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt21(medal: String) -> void:
+	check(Auftraege.medaille("2.1") == medal, "Fortschritt gespeichert: 2.1 = %s (%s)" % [medal, Auftraege.medaille("2.1")])
+
+
+func _shot21_ssd() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ziel_n: Node3D = null
+	for ch in pc.speicher.get_children():
+		if ch is Clickable and str(ch.display_name).begins_with("2,5"):
+			ziel_n = ch
+	var k: Vector3 = ziel_n.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	Game.player.inspecting = true
+	await _shot("2_1_02_ssd")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()

@@ -24,6 +24,7 @@ const KATALOG := {
 	"fsmgmt.msc": ["fsmgmt", "Freigegebene Ordner", "ordner", 5],
 	"mstsc": ["mstsc", "Remotedesktopverbindung", "monitor", 6],
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
+	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt

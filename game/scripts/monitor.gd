@@ -248,7 +248,9 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Fenster OS (fiktiv)\nAngemeldet: %s\n\n[ Start ]   Desktop bereit" % (_pc.os_benutzer if _pc else "")
 			if net != "":
 				txt += "\nNetzwerk: " + net
-			if _pc and _pc.has_method("laufwerke_text"):
+			if _pc and _pc.get("smart_offen"):
+				txt = _pc.laufwerke_text()   # Bericht der Eingabeaufforderung im Vollbild
+			elif _pc and _pc.has_method("laufwerke_text"):
 				txt += "\n" + _pc.laufwerke_text()
 		"shutdown":
 			bg = Color(0.05, 0.2, 0.45)

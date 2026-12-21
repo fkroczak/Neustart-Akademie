@@ -165,6 +165,11 @@ static func hardware(pc) -> Dictionary:
 	if _gaming(pc):
 		var hw := {"modell": "Aerion X5 (Eigenbau)", "hersteller": "Eigenbau", "board": "Valtor B650 Pro", "cpu": "Arkon X8 7800, 8 Kerne, 4,2 GHz",
 			"gpu": "Nordlicht GX 7700", "ram": "32,0 GB", "ssd": "Kronwerk NVMe SSD 1 TB", "gb": 931.51, "bios": "Valtor UEFI 1.42, 12.03.2025"}
+		var sp = pc.get("speicher")
+		if sp != null and sp.system_hdd:
+			# Auftrag 2.1: System auf einer 500-GB-HDD (bzw. nach dem Klonen auf der SSD)
+			hw["ssd"] = "Kronwerk SSD 500 GB SATA" if sp.boot_quelle() == "ssd" else "Kronwerk HDD 500 GB SATA"
+			hw["gb"] = 465.76
 		if pc.get("cmos") != null:
 			hw["ram"] = "32,0 GB (" + str(pc.cmos.ram_text()).trim_prefix("32 GB ") + ")"
 		return hw
@@ -175,7 +180,7 @@ static func hardware(pc) -> Dictionary:
 ## Zweite Festplatte (Daten, D:) – nur sichtbar, wenn das Mainboard sie über SATA erkennt.
 static func hdd(pc) -> bool:
 	var sp = pc.get("speicher") if pc else null
-	return sp != null and sp.hdd_erkannt()
+	return sp != null and not sp.system_hdd and sp.hdd_erkannt()
 
 
 static func _systeminfo(pc) -> Array:
