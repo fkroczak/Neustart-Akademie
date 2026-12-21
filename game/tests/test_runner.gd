@@ -52,6 +52,15 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 	return Game.pc.state == s
 
 
+## Wartet, bis der Abstell-Tween den PC ans Ziel gebracht hat (unter Last reicht keine feste Wartezeit).
+func _abgestellt(pc: Node3D, ziel: Vector3) -> void:
+	var t := 0.0
+	while pc.global_position.distance_to(ziel) > 0.01 and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.1)
+
+
 ## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
 func _schwenk_fertig(m: Monitor) -> void:
 	var t := 0.0
@@ -129,6 +138,7 @@ func _check_hinweise() -> void:
 func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
+	_check_laden()
 	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
@@ -163,7 +173,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
-	await wait(1.0)
+	await _abgestellt(pc, wb.pc_spot())
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
 	check(pc.global_position.distance_to(wb.pc_spot()) < 0.02, "PC auf dem Stellplatz")
 	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
@@ -683,6 +693,7 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
+	await _screenshots_laden(dir)
 	await _shot_stecker(pc, wb)
 
 
@@ -774,6 +785,54 @@ func _nah(cam: Camera3D, name: String, pos: Vector3, ziel: Vector3) -> void:
 	cam.global_position = pos
 	cam.look_at(ziel)
 	await _shot(name)
+
+
+## Ladenlokal: Glasfront ist dicht (Kollision), Außenbereich steht dahinter.
+func _check_laden() -> void:
+	var main := get_parent()
+	var front: Ladenfront = null
+	var aussen: Aussenbereich = null
+	for c in main.get_children():
+		if c is Ladenfront:
+			front = c
+		elif c is Aussenbereich:
+			aussen = c
+	check(front != null and aussen != null, "Ladenfront und Außenbereich aufgebaut")
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for x in [0.8, Ladenfront.TUER_X, 4.0]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, -4.5), Vector3(x, 1.2, -5.6))
+		var hit := space.intersect_ray(q)
+		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
+
+
+## Glasfront von innen, Ladenlokal und Außenansicht (eigene Kamera vor dem Laden).
+func _screenshots_laden(dir: String) -> void:
+	var views := [
+		["26_glasfront", Vector3(0.3, 0, -1.6), Vector3(-0.6, 1.6, -9.0)],
+		["27_ladenlokal", Vector3(-1.0, 0, -1.4), Vector3(2.0, 1.0, -4.6)],
+		["28_kunde_blick", Vector3(3.8, 0, -2.2), Vector3(-4.0, 1.3, -4.0)],
+	]
+	for v in views:
+		aim(v[1], v[2])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	var cam := Camera3D.new()
+	get_parent().add_child(cam)
+	for v in [["29_aussen_strasse", Vector3(-1.5, 1.7, -6.5), Vector3(3.0, 4.0, -40.0)],
+			["30_aussen_laden", Vector3(-3.0, 1.7, -16.0), Vector3(0.5, 2.0, -5.0)]]:
+		cam.position = v[1]
+		cam.look_at(v[2])
+		cam.current = true
+		Game.hud.visible = false
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	cam.queue_free()
+	Game.hud.visible = true
+	Game.player.camera.current = true
 
 
 # ---------------------------------------------------------------- Auftrag 1.2
