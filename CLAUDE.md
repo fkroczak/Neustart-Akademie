@@ -25,7 +25,8 @@ game/                  Godot-Projekt (project.godot)
 | `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte) |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
-| `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
+| `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood"/"pflaster"/"backstein"/"sandstein", kachelgröße)`) |
+| `ladenfront.gd`, `aussenbereich.gd` | Schaufensterfront (z = −5, Glastür, Kollision) und Einrichtung des Kundenbereichs; Außenkulisse ohne Kollision (Fußgängerzone, Backsteinhäuser, Linden, Kirche am Kirchplatz) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
@@ -75,7 +76,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 - **Stecker:** Kontaktspitze bei lokal z = 0, Körper erstreckt sich nach +Z. `insert_depth` legt fest, wie weit der Stecker in der Buchse verschwindet; lose Stecker stehen `LOOSE_GAP` (1,2 cm) weiter heraus.
 - Realistische Größen verwenden (z. B. HDMI-Buchse 15 × 5,5 mm, Mini-Tower 18 × 38 × 40 cm).
 - Neue Tische/Ablagen in `Game.surfaces` eintragen, damit Kabel darauf aufliegen.
-- **Raum:** Kundenbereich z < −1 (Tresen z = −3), Glaswand bei z = −1, Werkstatt dahinter. Werkbänke an der Rückwand (z = 3,55), aus Spielersicht von links nach rechts Werkbank 1–3; Serverschrank an der Wand x = −5.
+- **Raum:** Ladenlokal mit Glasfront bei z = −5 (draußen z < −5, Pflaster eine Stufe tiefer), Kundenbereich z < −1 (Tresen z = −3), Glaswand bei z = −1, Werkstatt dahinter. Werkbänke an der Rückwand (z = 3,55), aus Spielersicht von links nach rechts Werkbank 1–3; Serverschrank an der Wand x = −5.
 - **Blickrichtung:** Wer vor einem Gerät steht (Blick nach +Z), hat lokal +X links. Das gilt auch für Werkbank-Layouts.
 
 ## Wichtige Bausteine
