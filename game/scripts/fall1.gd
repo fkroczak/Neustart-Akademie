@@ -5,7 +5,7 @@ extends Node
 
 const TITEL := "Fall 1: „Der PC geht nicht an“"
 const RICHTZEIT := 900.0          ## 15 min Spielzeit
-const TIME_SCALE := 2.0           ## 1 Echtsekunde = 2 Spielsekunden (plus Aktionszeiten)
+const TIME_SCALE := 1.0           ## Echtzeit; Zeitraffer über Game.speed ([T])
 const START_CLOCK := 9.0 * 3600.0
 const AW_MINUTEN := 15
 const AW_PREIS := 22.5            ## € netto je angefangene 15 min
@@ -15,8 +15,8 @@ const QUESTIONS := [
 		"antwort": "Gar nichts. Kein Lämpchen, kein Lüfter – einfach tot.",
 		"notiz": "Kein Lebenszeichen: zuerst die Stromversorgung prüfen."},
 	{"id": "seit", "frage": "Hat sich vor dem Problem etwas verändert?",
-		"antwort": "Ich habe gestern den Schreibtisch umgeräumt. Danach ging er nicht mehr an.",
-		"notiz": "Umgeräumt: Kabel könnten sich gelockert haben."},
+		"antwort": "Ich habe gestern den Schreibtisch umgeräumt und den PC dabei hinten an der Wand entlanggeschoben. Danach ging er nicht mehr an.",
+		"notiz": "Umgeräumt und hinten angestoßen: Kabel und Schalter auf der Rückseite prüfen."},
 	{"id": "kabel", "frage": "Haben Sie das Netzkabel mitgebracht?",
 		"antwort": "Ja, das steckt hinten noch dran. Hab's einfach mit eingepackt.",
 		"notiz": "Das Kundenkabel steckt noch hinten am Netzteil."},
@@ -30,6 +30,7 @@ const DOC_LINES := [
 	{"id": "sicht", "text": "Sichtprüfung: Kaltgerätekabel nicht vollständig in Netzteilbuchse eingesteckt"},
 	{"id": "psu", "text": "Netzteil getauscht"},
 	{"id": "inst", "text": "Instandsetzung: Kaltgerätekabel korrekt und fest gesteckt"},
+	{"id": "schalter", "text": "Sichtprüfung/Instandsetzung: Netzteilschalter stand auf O (aus) – auf I gestellt"},
 	{"id": "test1", "text": "Funktionstest: Kaltstart mit Bildausgabe, OS-Start i. O., ordnungsgemäß heruntergefahren"},
 	{"id": "ram", "text": "Arbeitsspeicher getestet (Speichertest), keine Fehler"},
 	{"id": "test2", "text": "Funktionstest wiederholt: komplett abgesteckt, neu verkabelt, 2. Kaltstart i. O."},
@@ -62,7 +63,7 @@ func _process(delta: float) -> void:
 		m.refresh(pc)
 	if finished:
 		return
-	game_time += delta * TIME_SCALE
+	game_time += delta * TIME_SCALE * Game.speed
 	if cur != null and pc.state == OfficePC.S.RUNNING:
 		for m in Game.monitors:
 			if m.shows_desktop():
@@ -88,7 +89,10 @@ static func mmss(s: float) -> String:
 
 func _clock_text() -> String:
 	var now := int(START_CLOCK + game_time)
-	return "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(RICHTZEIT)]
+	var t := "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(RICHTZEIT)]
+	if Game.speed > 1.0:
+		t += "      >> ZEITRAFFER x%d  [T] beendet" % int(Game.speed)
+	return t
 
 
 func _objective() -> String:
@@ -145,7 +149,7 @@ func accept_device() -> void:
 func inform() -> void:
 	informed = true
 	add_time(30)
-	last_line = "Ach, so einfach! Dann hab ich das Kabel beim Umräumen wohl halb rausgezogen. Danke für den Hinweis!"
+	last_line = "Ach, so einfach! Beim Umräumen hab ich das Kabel wohl halb rausgezogen und den kleinen Schalter hinten umgelegt. Danke für den Hinweis!"
 	log_event("Kunde über Ursache informiert")
 	talk_customer()
 
@@ -301,7 +305,7 @@ func _doc_truth(id: String, good: int, recabled_good: bool) -> bool:
 	match id:
 		"fa":
 			return true
-		"sicht", "inst":
+		"sicht", "inst", "schalter":
 			return ever_powered
 		"test1":
 			return good >= 1
@@ -324,7 +328,7 @@ func evaluate() -> Dictionary:
 	for l in DOC_LINES:
 		if doc.get(l["id"], false) and not _doc_truth(l["id"], good, recabled_good):
 			false_claims.append(l["text"])
-	var doc_core: bool = doc.get("fa", false) and doc.get("inst", false)
+	var doc_core: bool = doc.get("fa", false) and doc.get("inst", false) and doc.get("schalter", false)
 	var doc_ok: bool = false_claims.is_empty() and doc_core
 	var in_time := game_time <= RICHTZEIT
 	var bronze := ever_powered
@@ -332,9 +336,9 @@ func evaluate() -> Dictionary:
 	var gold: bool = silver and recabled_good and doc.get("test2", false) and informed and in_time
 	var medal := "gold" if gold else ("silber" if silver else ("bronze" if bronze else "keine"))
 	var crit: Array = [
-		[bronze, "Fehler behoben: Gerät startet (Kaltgerätekabel fest gesteckt)"],
+		[bronze, "Fehler behoben: Gerät startet (Kaltgerätekabel fest gesteckt, Netzteilschalter auf I)"],
 		[good >= 1, "Kaltstart mit Bildausgabe, OS-Start beobachtet, ordnungsgemäß heruntergefahren"],
-		[doc_core, "Ticket: Fehleraufnahme und Instandsetzung dokumentiert"],
+		[doc_core, "Ticket: Fehleraufnahme, Kabel und Netzteilschalter dokumentiert"],
 		[false_claims.is_empty(), "Ticket: keine falschen Angaben"],
 		[doc.get("test1", false), "Ticket: Funktionstest dokumentiert"],
 		[recabled_good, "Sonderleistung: komplett abgesteckt, neu verkabelt, 2. Kaltstart mit Bild i. O."],
@@ -370,7 +374,7 @@ func _result_bbcode(r: Dictionary) -> String:
 	for i in range(start, events.size()):
 		s += "%s  %s\n" % [mmss(events[i][0]), events[i][1]]
 	s += "\n[b]Idealer Weg[/b]\n"
-	s += "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken. "
+	s += "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
 	s += "Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
 	s += "Starten, OS-Start abwarten, ordnungsgemäß herunterfahren. Alles abstecken, neu verkabeln, zweiter Kaltstart. "
 	s += "Gehäuse bleibt zu. Ticket wahrheitsgemäß dokumentieren, Kunden auf die Ursache hinweisen, übergeben."

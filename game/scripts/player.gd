@@ -21,6 +21,7 @@ var _pitch := 0.0
 var _hold_target = null
 var _hold_t := 0.0
 var _hold_fired := false
+var _focused = null
 
 
 func _ready() -> void:
@@ -89,18 +90,29 @@ func _process(delta: float) -> void:
 			_hold_fired = false
 		else:
 			target.interact(self)
+		Game.click()
+		hud.flash_crosshair()
 	if _hold_target:
 		if Input.is_action_pressed("interact") and target == _hold_target:
 			_hold_t += delta
 			if _hold_t >= HOLD_TIME and not _hold_fired:
 				_hold_fired = true
 				_hold_target.hold_complete(self)
+				Game.click()
+				Game.hud.flash_crosshair()
 		else:
 			if not _hold_fired:
 				_hold_target.interact(self)
+				Game.click()
+				Game.hud.flash_crosshair()
 			_hold_target = null
 	if captured and Input.is_action_just_pressed("alt") and target:
 		target.interact_alt(self)
+		Game.click()
+		hud.flash_crosshair()
+	if Input.is_action_just_pressed("fast"):
+		Game.toggle_fast()
+		Game.msg("Zeitraffer x%d – Spielzeit läuft schneller (z. B. beim Warten auf den Start)." % int(Game.FAST) if Game.speed > 1.0 else "Zeitraffer aus – Echtzeit.")
 	if Input.is_action_just_pressed("drop") and held_plug:
 		held_plug.go_rest()
 		Game.msg("%s abgelegt." % held_plug.label_text)
@@ -188,6 +200,15 @@ func _assist(hit, hit_dist: float):
 
 
 func _update_highlights() -> void:
+	# Blaue Umrandung für alles Anvisierte (Ports/Stecker haben eigene Markierung)
+	var f = target if (target != null and not (target is Port) and not (target is Plug)) else null
+	if f != _focused:
+		if is_instance_valid(_focused):
+			_focused.set_focus(false)
+		_focused = f
+		if f:
+			f.set_focus(true)
+	Game.hud.set_crosshair_active(target != null)
 	var hl_plug = null
 	if target is Plug:
 		hl_plug = target

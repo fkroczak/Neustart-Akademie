@@ -15,6 +15,7 @@ func _ready() -> void:
 	Game.cables = {}
 	Game.monitors = []
 	Game.surfaces = []
+	Game.speed = 1.0
 	_environment()
 	_room()
 	_counter()
@@ -205,6 +206,8 @@ func _cables() -> void:
 		Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.3, COUNTER_TOP, -3.2)))
 	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Color(0.08, 0.08, 0.08), _rest(0.9, 1.6))
 	c13.insert_into(pc.c14, false, true)
+	# Zweiter Fehler: Netzteilschalter beim Umräumen versehentlich auf O gestellt
+	pc.set_psu(false)
 	Game.cables["power"] = pw
 
 	# Kabelkiste: Videokabel mit unterschiedlichen Steckern

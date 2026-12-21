@@ -13,9 +13,9 @@ enum S { OFF, POST, BOOT, RUNNING, SHUTDOWN }
 const W := 0.18
 const H := 0.38
 const D := 0.40
-const POST_TIME := 3.0
-const BOOT_TIME := 5.0
-const SHUTDOWN_TIME := 3.0
+const POST_TIME := 8.0       ## Sekunden (Echtzeit) – mit [T] Zeitraffer überspringbar
+const BOOT_TIME := 25.0
+const SHUTDOWN_TIME := 10.0
 const BIOS := "uefi_ami"
 
 var state: int = S.OFF
@@ -33,6 +33,8 @@ var side_mesh: MeshInstance3D
 var interior: Node3D
 var psu_rocker: MeshInstance3D
 var beeper: AudioStreamPlayer3D
+var _btn_mesh: MeshInstance3D
+var _ff_tip := false
 
 const BLACK := Color(0.04, 0.04, 0.045)
 const USB3_BLUE := Color(0.1, 0.3, 0.85)
@@ -90,7 +92,7 @@ func _build_front() -> void:
 	btn.supports_hold = true
 	btn.position = Vector3(0.0, 0.325, fz - 0.006)
 	add_child(btn)
-	Build.cylinder(btn, 0.011, 0.006, Vector3.ZERO, Color(0.55, 0.57, 0.6), true)
+	_btn_mesh = Build.cylinder(btn, 0.011, 0.006, Vector3.ZERO, Color(0.55, 0.57, 0.6), true)
 	Build.collider(btn, Vector3(0.03, 0.03, 0.016))
 	btn.prompt_cb = func(_p): return "Power-Taste – [E] drücken · [E] 4 s halten = hart ausschalten"
 	btn.on_interact = func(_p): press_power()
@@ -227,7 +229,8 @@ func has_input_device() -> bool:
 	return false
 
 
-func _process(delta: float) -> void:
+func _process(real_delta: float) -> void:
+	var delta: float = real_delta * Game.speed
 	if state != S.OFF and not has_power():
 		Game.msg("Stromversorgung unterbrochen – das Gerät ist schlagartig aus!")
 		_off(false)
@@ -258,14 +261,22 @@ func _process(delta: float) -> void:
 	var on := state != S.OFF
 	for f in fans:
 		if on:
-			f.rotate_object_local(Vector3.BACK, delta * 35.0)
+			f.rotate_object_local(Vector3.BACK, real_delta * 35.0)
 	led_mat.albedo_color = Color(0.2, 1.0, 0.3) if on else Color(0.1, 0.14, 0.1)
 	led_mat.emission_enabled = on
 	led_mat.emission = Color(0.2, 1.0, 0.3)
 	led_mat.emission_energy_multiplier = 2.0
 
 
+func _press_anim(hold := false) -> void:
+	var tw := create_tween()
+	tw.tween_property(_btn_mesh, "position:z", 0.003, 0.06)
+	tw.tween_interval(0.25 if hold else 0.05)
+	tw.tween_property(_btn_mesh, "position:z", 0.0, 0.1)
+
+
 func press_power() -> void:
+	_press_anim()
 	Game.add_time(2)
 	match state:
 		S.OFF:
@@ -282,6 +293,7 @@ func press_power() -> void:
 
 
 func force_off() -> void:
+	_press_anim(true)
 	if state == S.OFF:
 		Game.msg("Das Gerät ist bereits aus.")
 		return
@@ -306,6 +318,9 @@ func cut_power() -> void:
 
 
 func _start_post() -> void:
+	if not _ff_tip:
+		_ff_tip = true
+		Game.msg("Tipp: Beim Warten auf Start/Updates [T] drücken = Zeitraffer x10 (die Arbeitszeit läuft dabei mit).")
 	state = S.POST
 	t = 0.0
 	beeped = false
@@ -345,10 +360,17 @@ func beep(pattern: Array) -> void:
 		await get_tree().create_timer(d + 0.18).timeout
 
 
-func toggle_psu() -> void:
-	psu_on = not psu_on
+## Schalterstellung ohne Zeit/Meldung setzen (Fall-Vorbereitung).
+func set_psu(on: bool) -> void:
+	psu_on = on
 	psu_rocker.rotation_degrees.x = 12 if psu_on else -12
+
+
+func toggle_psu() -> void:
+	set_psu(not psu_on)
 	Game.add_time(2)
+	if Game.fall:
+		Game.fall.log_event("Netzteilschalter auf " + ("I" if psu_on else "O"))
 	Game.msg("Netzteilschalter auf %s." % ("I (ein)" if psu_on else "O (aus)"))
 
 

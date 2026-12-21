@@ -8,6 +8,7 @@ var fails: Array = []
 
 func _ready() -> void:
 	Engine.time_scale = 4.0
+	Game.speed = Game.FAST
 	_run.call_deferred()
 
 
@@ -45,7 +46,7 @@ func aim(pos: Vector3, ziel: Vector3) -> void:
 
 func _boot_and_shutdown(monitor) -> void:
 	Game.pc.press_power()
-	check(await wait_state(OfficePC.S.RUNNING), "PC erreicht Desktop")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC erreicht Desktop")
 	await wait(0.3)
 	check(monitor.shows_desktop(), "Monitor zeigt Desktop")
 	Game.pc.request_shutdown()
@@ -84,6 +85,10 @@ func _run() -> void:
 		return
 
 	pw.plug_b.seat()
+	check(not pc.has_power(), "Kabel fest, aber Netzteilschalter auf O: kein Strom")
+	pc.press_power()
+	check(pc.state == OfficePC.S.OFF, "Schalter auf O: PC bleibt aus")
+	pc.toggle_psu()
 	check(pc.has_power(), "Nach Andrücken liegt Strom an")
 
 	if mode == "bronze":
@@ -138,7 +143,7 @@ func _run() -> void:
 		_finish()
 		return
 
-	f.save_doc({"fa": true, "sicht": true, "inst": true, "test1": true, "test2": mode == "gold", "kunde": true})
+	f.save_doc({"fa": true, "sicht": true, "inst": true, "schalter": true, "test1": true, "test2": mode == "gold", "kunde": true})
 	f.inform()
 	var r := f.handover()
 	print("Ergebnis: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
@@ -164,6 +169,7 @@ func _screenshots() -> void:
 		["04_kabelkiste", Vector3(-0.9, 0, 0.75), box, ""],
 		["05_zielhilfe", Vector3(1.0, 0, 2.15), pc.port("dp").global_position + Vector3(0.01, 0.006, 0), "vga"],
 		["06_nah_hdmi", Vector3(1.0, 0, 2.2), pc.port("hdmi").global_position + Vector3(0.012, 0.004, 0), "hdmi"],
+		["07_power_taste", Vector3(1.0, 0, 0.75), pc.global_position + Vector3(0, 0.325, -0.2), ""],
 	]
 	for v in views:
 		if p.held_plug:
@@ -171,7 +177,7 @@ func _screenshots() -> void:
 			p.held_plug = null
 		if v[3] != "":
 			Game.cables[v[3]].plug_a.take(p)
-		p.inspecting = v[0].begins_with("06")
+		p.inspecting = v[0].begins_with("06") or v[0].begins_with("07")
 		aim(v[1], v[2])
 		await wait(1.5)
 		await RenderingServer.frame_post_draw

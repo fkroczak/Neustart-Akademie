@@ -18,6 +18,8 @@ var seated := false
 var rest_xform := Transform3D.IDENTITY
 var plen := 0.04
 var half_h := 0.005
+## Wie tief der Stecker in der Buchse verschwindet (Metallkragen bzw. Steckerkörper).
+var insert_depth := 0.0
 var holder: Node3D = null
 var _hl: MeshInstance3D
 
@@ -53,6 +55,7 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 		Build.box(self, body, Vector3(0, 0, shell.z + body.z / 2), bcol)
 		plen = shell.z + body.z
 		half_h = body.y / 2
+		insert_depth = shell.z if conn != "c13" else 0.012
 		match conn:
 			"dp":
 				# Entriegelungstaste oben
@@ -84,7 +87,7 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 	hb.size = Vector3(w + 0.004, h, plen + 0.004)
 	_hl.mesh = hb
 	_hl.position = Vector3(0, 0, plen / 2)
-	_hl.material_override = Build.glow(Color(1.0, 0.85, 0.15, 0.35))
+	_hl.material_override = Build.glow(Color(0.2, 0.6, 1.0, 0.35))
 	_hl.visible = false
 	add_child(_hl)
 
@@ -141,7 +144,8 @@ func _process(_d: float) -> void:
 		"plugged":
 			if port:
 				var b: Basis = port.global_transform.basis.orthonormalized()
-				global_transform = Transform3D(b, port.global_position + b.z * (0.0 if seated else LOOSE_GAP))
+				var off := -insert_depth + (0.0 if seated else LOOSE_GAP)
+				global_transform = Transform3D(b, port.global_position + b.z * off)
 		"held":
 			if holder:
 				global_transform = holder.global_transform * Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(0.13, -0.11, -0.3))

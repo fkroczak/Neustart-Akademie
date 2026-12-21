@@ -84,14 +84,14 @@ static var _glows := {}
 
 
 ## Leuchtendes, unbeleuchtetes Material für Hervorhebungen (immer sichtbar).
-static func glow(color: Color) -> StandardMaterial3D:
-	var key := color.to_html()
+static func glow(color: Color, through := true) -> StandardMaterial3D:
+	var key := color.to_html() + str(through)
 	if _glows.has(key):
 		return _glows[key]
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = color
-	m.no_depth_test = true
+	m.no_depth_test = through
 	m.render_priority = 10
 	if color.a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

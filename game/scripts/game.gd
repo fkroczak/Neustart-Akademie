@@ -13,6 +13,10 @@ var cables: Dictionary = {}
 var surfaces: Array = []
 var bench_pc_pos := Vector3.ZERO
 var bench_schuko_rest := Transform3D.IDENTITY
+## Zeitraffer: Spielzeit und Gerätevorgänge laufen speed-fach (Bewegung bleibt normal).
+const FAST := 10.0
+var speed := 1.0
+var _click: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -26,6 +30,19 @@ func _ready() -> void:
 	_key("inspect", [KEY_F])
 	_key("ticket", [KEY_N])
 	_key("help", [KEY_H, KEY_F1])
+	_key("fast", [KEY_T])
+	_click = AudioStreamPlayer.new()
+	_click.stream = BeepCodes.tone(0.025, 2400.0)
+	_click.volume_db = -14
+	add_child(_click)
+
+
+func click() -> void:
+	_click.play()
+
+
+func toggle_fast() -> void:
+	speed = FAST if speed == 1.0 else 1.0
 
 
 func _key(action: String, keys: Array, mouse := 0) -> void:

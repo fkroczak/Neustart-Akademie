@@ -3,7 +3,7 @@ extends Interactable
 ## Eine Buchse an einem Gerät. Lokale +Z-Achse zeigt aus dem Gerät heraus.
 ## Hervorhebung: 0 = aus, 1 = passt zum gehaltenen Stecker (grün), 2 = anvisiert (gelb).
 
-const HL_TARGET := Color(1.0, 0.85, 0.15)
+const HL_TARGET := Color(0.2, 0.6, 1.0)
 const HL_MATCH := Color(0.25, 1.0, 0.4, 0.75)
 
 var port_type := ""      ## Steckertyp, der hineinpasst (z. B. "hdmi", "c13")

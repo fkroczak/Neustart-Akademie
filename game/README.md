@@ -25,7 +25,8 @@ godot --path game
 | Q | gehaltenen Stecker ablegen |
 | F | Nahansicht (Inspektion) – zeigt z. B., ob ein Stecker richtig sitzt |
 
-**Zielhilfe:** Ports und Stecker in der Nähe des Fadenkreuzes werden automatisch angewählt und **gelb** umrandet. Hältst du einen Stecker, leuchten alle freien, **passenden** Buchsen **grün**.
+**Zielhilfe:** Ports und Stecker in der Nähe des Fadenkreuzes werden automatisch angewählt. Alles Anvisierte ist **blau** umrandet, das Fadenkreuz wird blau und blitzt beim Drücken kurz auf (mit Klick-Ton). Hältst du einen Stecker, leuchten alle freien, **passenden** Buchsen **grün**.
+| T | Zeitraffer x10 an/aus (zum Warten auf Start/Updates; die Arbeitszeit läuft mit) |
 | N | Ticket dokumentieren |
 | H | Hilfe · Esc: Maus freigeben |
 
@@ -38,7 +39,8 @@ godot --path game
 - Stecker nach Originalform (Metallkragen, Rändelschrauben, DP-Entriegelung, Schuko-Stifte) mit Aufschrift; Buchsen mit Kragen und Beschriftung
 - Stecker mit Zuständen *lose / fest*, falsche Stecker passen nicht
 - Start-Simulation: Strom → POST mit BIOS-Signalton (1× kurz) → OS-Start → Desktop → Herunterfahren / hart aus
-- Spielzeit mit Richtzeit (15 min), Ticket-Dokumentation, Bewertung Bronze/Silber/Gold mit Nachbesprechung
+- Spielzeit in Echtzeit mit Richtzeit (15 min), realistische Start-/Herunterfahrzeiten, Zeitraffer per [T]
+- Fall-Fehler: Kaltgerätekabel steckt nur halb **und** der Netzteilschalter steht auf O, Ticket-Dokumentation, Bewertung Bronze/Silber/Gold mit Nachbesprechung
 
 ## Automatische Tests
 

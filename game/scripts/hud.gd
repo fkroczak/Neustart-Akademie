@@ -4,6 +4,7 @@ extends CanvasLayer
 
 var root: Control
 var prompt_label: Label
+var crosshair: Label
 var clock_label: Label
 var objective_label: Label
 var log_box: VBoxContainer
@@ -30,7 +31,10 @@ E / Linksklick – benutzen, aufnehmen, einstecken
 R / Rechtsklick – Stecker andrücken, Gerät drehen
 Q – gehaltenen Stecker ablegen
 F – Nahansicht (Inspektion) an/aus
+T – Zeitraffer an/aus (Warten auf Start/Updates; Arbeitszeit läuft mit)
 N – Ticket öffnen       H – Hilfe       Esc – Maus freigeben
+
+Blau umrandet = anvisiert. Grün = passende freie Buchse für den Stecker in deiner Hand.
 
 BEWERTUNG
 Bronze: Fehler behoben
@@ -47,10 +51,10 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	var cross := _label("+", 24)
-	cross.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	crosshair = _label("+", 26)
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	prompt_label = _label("", 20)
 	prompt_label.anchor_left = 0
@@ -206,6 +210,18 @@ func _unhandled_input(e: InputEvent) -> void:
 			_update_mouse()
 		elif not result_panel.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func set_crosshair_active(on: bool) -> void:
+	crosshair.text = "( + )" if on else "+"
+	crosshair.add_theme_color_override("font_color", Color(0.35, 0.7, 1.0) if on else Color.WHITE)
+
+
+## Kurzes Aufblitzen als Rückmeldung, dass eine Aktion ausgelöst wurde.
+func flash_crosshair() -> void:
+	crosshair.modulate = Color(1.6, 1.6, 0.6)
+	var tw := crosshair.create_tween()
+	tw.tween_property(crosshair, "modulate", Color.WHITE, 0.25)
 
 
 func set_prompt(t: String) -> void:
