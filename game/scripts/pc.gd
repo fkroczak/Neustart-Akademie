@@ -13,7 +13,7 @@ enum S { OFF, POST, BOOT, RUNNING, SHUTDOWN }
 const W := 0.18
 const H := 0.38
 const D := 0.40
-const POST_TIME := 8.0       ## Sekunden (Echtzeit) – mit [T] Zeitraffer überspringbar
+const POST_TIME := 8.0       ## Sekunden (Echtzeit) – mit [Z] Zeitraffer überspringbar
 const BOOT_TIME := 25.0
 const SHUTDOWN_TIME := 10.0
 const BIOS := "uefi_ami"
@@ -27,6 +27,9 @@ var side_open := false
 var rotating := false
 ## true, solange der Spieler den PC trägt (Ports werden dann nicht angezielt).
 var carried := false
+## Firmware-Logo beim POST und Benutzername im OS (je Kundengerät)
+var post_logo := "KRONWERK"
+var os_benutzer := "albers"
 var c14: Port
 var ports: Dictionary = {}
 var fans: Array = []
@@ -224,6 +227,11 @@ func has_power() -> bool:
 	return src != null and src.has_method("is_on") and src.is_on()
 
 
+## Liefert dieser Ausgang gerade ein Bild? Beim Office-PC jeder Bildausgang (iGPU).
+func liefert_bild(p: Port) -> bool:
+	return p.video and p.device == self
+
+
 func has_input_device() -> bool:
 	return has_keyboard() or has_mouse()
 
@@ -337,7 +345,7 @@ func cut_power() -> void:
 func _start_post() -> void:
 	if not _ff_tip:
 		_ff_tip = true
-		Game.msg("Tipp: Beim Warten auf Start/Updates [T] drücken = Zeitraffer x10 (die Arbeitszeit läuft dabei mit).")
+		Game.msg("Tipp: Beim Warten auf Start/Updates [Z] drücken = Zeitraffer x10 (die Arbeitszeit läuft dabei mit).")
 	state = S.POST
 	t = 0.0
 	beeped = false

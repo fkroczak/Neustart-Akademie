@@ -19,18 +19,22 @@ game/                  Godot-Projekt (project.godot)
 | `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen) und Auftragsbuch |
 | `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
-| `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
-| `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
+| `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |
+| `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
+| `fall12.gd`, `fall13.gd`, `fall14.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`), 1.4 „Piept und startet nicht“ (erbt von `Fall13`: Gehäuse, ESD, Sicherheitsprüfung); `main.gd` wählt den Fall in `_neuer_fall()` |
+| `esd_armband.gd` | ESD-Armband auf jeder Werkbank (`EsdArmband.angelegt`); löst sich, wenn man sich entfernt |
+| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs und RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED), `[R]` am Seitenteil dreht um 90° |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
 | `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Tastatur-Maus-Sets (Standard, Komfort, Profi): Katalog, Kauf aus der Werkstattkasse, aktives Set (`user://werkstatt.cfg`); detaillierte Modelle mit deutschem ISO-Layout; Werkstatt-PC mit Shop am Stehpult |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
+| `steckerform.gd` | Normformen von Steckern und Buchsen (Stirnumriss in mm, Kontakte, Rastnasen, Schraubbolzen); `prisma()` extrudiert einen Umriss |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
-| `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
+| `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
-| `tasten_hinweis.gd` | Tasten-Hinweise unter dem Fadenkreuz: zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten |
+| `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
 
 ## Ausführen und testen
@@ -38,11 +42,13 @@ game/                  Godot-Projekt (project.godot)
 ```bash
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
-for m in gold silber bronze keine menu; do godot --headless --path game -- --test=$m; done
+for m in gold silber bronze keine menu tages; do godot --headless --path game -- --test=$m; done
+for a in 1.2 1.3 1.4; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3, 1.4
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2`, `1.3` und `1.4`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
@@ -77,17 +83,17 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 
 ## Wichtige Bausteine
 
-- **Neuer Anschlusstyp:** Steckermodell in `Plug._spec()` (Kragen, Gehäuse, Aufschrift) ergänzen, Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
+- **Neuer Anschlusstyp:** Umriss, Buchse und Stecker in `Steckerform` (`umriss()`, `buchse()`, `stecker()`) ergänzen, Aufschrift in `Plug._spec()`; Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
 - **Neues Gerät:** eigene Klasse mit Ports (`device = self`), `has_power()`/Zustandsmaschine nach dem Muster von `OfficePC`. Gerätezeiten mit `delta * Game.speed` rechnen (Zeitraffer).
 - **Netzwerk:** Ports tragen Meta `net` (`nic`, `jack`, `panel`, `switch`, `fw`) und ggf. `idx`/`panel`. `Netzwerk.trace()` folgt Patchkabeln und den fest verlegten Strecken Dose ↔ Patchpanel. Neue Netzwerkgeräte bekommen eine passende `net`-Rolle.
 - **Ablagen in bewegten Objekten:** `Plug.set_rest_local(node, xform)` bzw. `set_rest(xform, node)` – der Stecker wandert mit (Schublade, getragener PC).
 - **Interaktion:** `Clickable` mit `prompt_cb`, `on_interact` (E), `on_alt` (R), `on_hold` (4 s halten), `inspect_text`/`inspect_cb` (Nahansicht F). Prompts nennen die Taste: `"Objekt – [E] Aktion · [R] Aktion"`. `TastenHinweis` zeigt den Text vor der ersten Taste als Titel und jede `[Taste]` als eigene Zeile; enthält die Beschreibung „halten“, füllt sich beim Gedrückthalten ein Ring um die Taste.
-- **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[T]` schaltet Zeitraffer ×10.
+- **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[Z]` schaltet Zeitraffer ×10 (logischer Keycode, passt auf QWERTZ und QWERTY). `[T]` gibt einen Tipp zur Lage (`Fall1.tipp()`, kostet 30 s).
 - **Meldungen:** `Game.msg(text)` für kurze Rückmeldungen; Fall-Ereignisse mit `fall.log_event()` für die Nachbesprechung protokollieren.
 
 ## Neuen Fall anlegen
 
-Vorlage ist `fall1.gd`. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
+Vorlage ist `fall1.gd`, Beispiel für einen abgeleiteten Fall `fall12.gd` (überschreibt nur Falldaten, `fehler_einbauen()`, `evaluate()`, `_idealer_weg()`). In `main.gd` den Fall in `_neuer_fall()` eintragen. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz; `"falle": true` = Fangfrage mit Abzug), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
 
 ## Oberfläche und Texte
 

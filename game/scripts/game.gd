@@ -4,6 +4,8 @@ extends Node
 
 ## Gewählter Auftrag (Auftraege.KATALOG-id); leer = Hauptmenü zeigen
 var auftrag := ""
+## Gewählter Tagesauftrag (Tagesauftraege.fuer_tag()); gilt, wenn auftrag == "tag"
+var tagesauftrag: Dictionary = {}
 var hud = null
 var player = null
 var pc = null
@@ -36,7 +38,9 @@ func _ready() -> void:
 	_key("inspect", [KEY_F])
 	_key("ticket", [KEY_N])
 	_key("help", [KEY_H, KEY_F1])
-	_key("fast", [KEY_T])
+	_key("tipp", [KEY_T])
+	# Zeitraffer auf der Taste mit der Aufschrift Z (logisch, damit QWERTZ und QWERTY passen)
+	_key("fast", [KEY_Z], 0, true)
 	Einstellungen.anwenden()
 	_click = AudioStreamPlayer.new()
 	_click.stream = BeepCodes.tone(0.025, 2400.0)
@@ -52,13 +56,16 @@ func toggle_fast() -> void:
 	speed = FAST if speed == 1.0 else 1.0
 
 
-func _key(action: String, keys: Array, mouse := 0) -> void:
+func _key(action: String, keys: Array, mouse := 0, logisch := false) -> void:
 	if InputMap.has_action(action):
 		return
 	InputMap.add_action(action)
 	for k in keys:
 		var ev := InputEventKey.new()
-		ev.physical_keycode = k
+		if logisch:
+			ev.keycode = k
+		else:
+			ev.physical_keycode = k
 		InputMap.action_add_event(action, ev)
 	if mouse != 0:
 		var mb := InputEventMouseButton.new()

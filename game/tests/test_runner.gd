@@ -1,6 +1,7 @@
 extends Node
-## Automatischer Durchlauf von Auftrag 1.1 ohne Spielereingaben.
+## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
+## Auftrag 1.2/1.3: zusätzlich --auftrag=1.2 bzw. 1.3 (Modi gold, silber, bronze, keine, shot).
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -15,12 +16,24 @@ func _ready() -> void:
 	Game.speed = Game.FAST
 	Auftraege.pfad = "user://test_fortschritt.cfg"
 	Einstellungen.pfad = "user://test_einstellungen.cfg"
+	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
+	if mode == "tages":
+		Tagesauftraege.zuruecksetzen()
+		_tages_test.call_deferred()
+		return
 	if mode == "menu":
 		fails = menu_fails
 		_menu_test.call_deferred()
 		return
 	Auftraege.zuruecksetzen()
-	_run.call_deferred()
+	if Game.auftrag == "1.2":
+		_run12.call_deferred()
+	elif Game.auftrag == "1.3":
+		_run13.call_deferred()
+	elif Game.auftrag == "1.4":
+		_run14.call_deferred()
+	else:
+		_run.call_deferred()
 
 
 func wait(sec: float) -> void:
@@ -33,6 +46,14 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 		await wait(0.1)
 		t += 0.1
 	return Game.pc.state == s
+
+
+## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
+func _schwenk_fertig(m: Monitor) -> void:
+	var t := 0.0
+	while m._swiveling and t < 5.0:
+		await wait(0.05)
+		t += 0.05
 
 
 func _aktion(name: String, gedrueckt: bool) -> InputEventAction:
@@ -104,6 +125,7 @@ func _check_hinweise() -> void:
 func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
+	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
@@ -118,6 +140,13 @@ func _run() -> void:
 	f.ask_question("was")
 	f.ask_question("seit")
 	f.accept_device()
+	# Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer; abschaltbar
+	await wait(0.1)
+	check(Game.hud.tastenleiste.visible and Game.hud.tastenleiste.get_child_count() == 3, "Tastenleiste unten rechts sichtbar (T, N, Z)")
+	Einstellungen.tastenleiste = false
+	await wait(0.1)
+	check(not Game.hud.tastenleiste.visible, "Tastenleiste in den Einstellungen abschaltbar")
+	Einstellungen.tastenleiste = true
 	f.carry_pc()
 	check(f.carrying, "PC wird getragen")
 	# Mit dem PC in der Hand nach vorn laufen: die Kabel am PC dürfen nicht bremsen
@@ -157,7 +186,33 @@ func _run() -> void:
 	var ab := vs.global_position
 	check(lp.held_plug == null and vs.state == "rest", "Stecker mit [Q] abgelegt")
 	check(Vector2(ab.x, ab.z).distance_to(Vector2(-2.0, 2.95)) < 1.0 and ab.distance_to(alt_ablage) > 1.0, "Abgelegter Stecker liegt beim Spieler")
-	check(absf(ab.y - Workbench.TOP) < 0.05, "Abgelegter Stecker liegt auf der Werkbank (y = %.2f)" % ab.y)
+	check(absf(ab.y - vs.half_h - Workbench.TOP) < 0.002, "Abgelegter Stecker liegt auf der Werkbank (y = %.3f)" % ab.y)
+	# Ablegen an mehreren Stellen der Werkbank 1: nie unter die Tischplatte
+	var b1: Workbench = Game.benches[0]
+	var bx := b1.global_position.x
+	for ziel in [Vector3(bx + 0.5, Workbench.TOP, 3.2), Vector3(bx, Workbench.TOP, 3.4), Vector3(bx - 0.6, Workbench.TOP, 3.8),
+			Vector3(bx - 0.85, Workbench.TOP, 3.3), Vector3(bx + 0.3, Workbench.TOP, 3.9)]:
+		aim(Vector3(ziel.x, 0, 2.85), ziel)
+		await wait(0.1)
+		vs.take(lp)
+		await wait(0.05)
+		Input.parse_input_event(_aktion("drop", true))
+		await wait(0.05)
+		Input.parse_input_event(_aktion("drop", false))
+		await wait(0.1)
+		var unten: float = vs.global_position.y - vs.half_h
+		check(unten > Workbench.TOP - 0.005 and unten < Workbench.TOP + 0.3, "Stecker liegt auf der Platte, nicht darunter (%s: Unterkante %.3f)" % [ziel, unten])
+	# Auf den Hocker gezielt: Stecker liegt auf der Sitzfläche, nicht darunter am Boden
+	var sitz: Vector3 = b1.to_global(Vector3(0.1, 0.705, -0.75))
+	aim(sitz + Vector3(0, -0.705, -0.6), sitz)
+	await wait(0.1)
+	vs.take(lp)
+	await wait(0.05)
+	Input.parse_input_event(_aktion("drop", true))
+	await wait(0.05)
+	Input.parse_input_event(_aktion("drop", false))
+	await wait(0.1)
+	check(absf(vs.global_position.y - vs.half_h - 0.705) < 0.01, "Stecker auf dem Hocker abgelegt (Unterkante %.3f)" % (vs.global_position.y - vs.half_h))
 
 	if mode == "keine":
 		var r0 := f.handover()
@@ -219,10 +274,10 @@ func _run() -> void:
 	check(f.os_eingabe() == "tastatur", "Maus abgezogen: wieder nur Tastatur")
 	check(not m2.has_power(), "Monitor 2 ohne Netzkabel: kein Strom")
 	m2.swivel()
-	await wait(0.6)
+	await _schwenk_fertig(m2)
 	check(m2.swiveled, "Monitor am Arm geschwenkt")
 	m2.swivel()
-	await wait(0.6)
+	await _schwenk_fertig(m2)
 	check(not m2.swiveled, "Monitor zurückgeschwenkt")
 
 	# Netzwerk: Patchkabel aus der Schublade -> Dose WB2-1 -> (noch nicht rangiert)
@@ -308,8 +363,13 @@ func _run() -> void:
 
 	f.carry_pc()
 	check(f.carrying and pc.port("hdmi").plug == null, "Aufnehmen zieht Kabel an der Werkbank ab")
-	f.place_pc(wb)
+	# Zur Übergabe zurück auf den Tresen
+	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
+	f.place_pc_tresen(f.tresen)
 	await wait(0.5)
+	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
+	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
+	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
 	f.save_doc({"fa": true, "sicht": true, "inst": true, "schalter": true, "test1": true, "test2": mode == "gold", "kunde": true})
 	f.inform()
 	var r := f.handover()
@@ -368,9 +428,10 @@ func _menu_test() -> void:
 			check(m.seite == "einstellungen", "Einstellungen geöffnet")
 			m.maus_regler.value = 1.7
 			m.laut_regler.value = 40
+			m.leiste_box.button_pressed = false
 			Einstellungen.maus = 1.0
 			Einstellungen.laden()
-			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40, "Einstellungen gespeichert und geladen")
+			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40 and not Einstellungen.tastenleiste, "Einstellungen gespeichert und geladen (auch Tastenleiste)")
 			check(AudioServer.get_bus_volume_db(0) < -7.0, "Lautstärke angewendet (%.1f dB)" % AudioServer.get_bus_volume_db(0))
 			await _shot("12c_einstellungen")
 			Einstellungen.zuruecksetzen()
@@ -391,7 +452,8 @@ func _menu_test() -> void:
 			check(not Auftraege.freigeschaltet("1.3"), "1.3 bleibt gesperrt")
 			m._fill()
 			await get_tree().process_frame
-			check(m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Bald", "1.2 frei, aber noch nicht spielbar")
+			check(not m.start_buttons["1.2"].disabled and m.start_buttons["1.2"].text == "Starten", "1.2 frei und startbar")
+			check(m.start_buttons["1.3"].disabled and m.start_buttons["1.3"].text == "Gesperrt", "1.3 gesperrt")
 			check(m.start_buttons["1.1"].text == "Nochmal", "1.1 zeigt „Nochmal“")
 			var heute := Tagesauftraege.fuer_tag("2026-12-21")
 			check(heute.size() == 3, "Drei Tagesaufträge nach 1.1")
@@ -405,6 +467,8 @@ func _menu_test() -> void:
 			m.zeige("tages")
 			await get_tree().process_frame
 			check(m.tages_buttons.size() == 3, "Tagesaufträge im Menü gelistet")
+			check(not m.tages_buttons[0].disabled and m.tages_buttons[0].text == "Annehmen", "Tagesauftrag annehmbar")
+			check(m.kasse_label != null and m.kasse_label.text.contains("Werkstattkasse"), "Werkstattkasse angezeigt")
 			await _shot("12b_tagesauftraege")
 			m.zeige("auftraege")
 			await _shot("12_hauptmenue")
@@ -431,6 +495,73 @@ func _menu_test() -> void:
 			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
 			Auftraege.zuruecksetzen()
 			_finish()
+
+
+## Tagesauftrag (main.gd setzt ihn im Modus "tages"): Laufkundin mit nur dem Netzteilschalter-Fehler.
+func _tages_test() -> void:
+	await wait(0.3)
+	var f = Game.fall
+	var pc: OfficePC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var buch_vorher := Auftraege.medaille("1.1")
+	check(f is FallTages and f.kunde()["name"] == "Frau Okafor" and f.kunde()["kuerzel"] == "FO", "Tagesauftrag: Laufkundin Frau Okafor")
+	check(is_equal_approx(f.richtzeit(), 600.0), "Richtzeit aus dem Tagesauftrag (10 min)")
+	check(pc.c14.plug.seated and not pc.psu_on, "Nur der Fehler der Kundin ist eingebaut (Kabel fest, Schalter auf O)")
+	var kunde_obj: Clickable = null
+	for c in get_parent().get_children():
+		if c is Clickable and c.display_name == "Frau Okafor":
+			kunde_obj = c
+	check(kunde_obj != null, "Kundin steht am Tresen")
+	Game.hud.show_help(false)
+	aim(Vector3(0, 0, -1.9), Vector3(0, 1.4, -3.75))
+	await _shot("20_tagesauftrag")
+	check(f.tipp().contains("Sprich"), "Tipp vor der Annahme: Kundin ansprechen")
+	var t0: float = f.game_time
+	f.ask_question("was")
+	f.ask_question("kennwort")
+	check(f.malus.size() == 1 and f.malus[0][1].contains("Fangfrage"), "Fangfrage nach dem Kennwort kostet Punkte")
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(0.5)
+	check(f.tipp().contains("Steckdose"), "Tipp: Kundenkabel in den Kabelkanal")
+	wb.duct.sockets[0].try_insert(pw.plug_a)
+	check(not pc.has_power(), "Schalter auf O: kein Strom")
+	var tp: String = f.tipp()
+	check(tp.contains("Schalter") and not tp.contains("Kaltgerätekabel"), "Tipp führt zum Netzteilschalter (%s)" % tp)
+	check(f.events.filter(func(e): return e[1] == "Tipp genutzt").size() == 3, "Tipps werden protokolliert")
+	var ev_t := InputMap.action_get_events("tipp")
+	var ev_z := InputMap.action_get_events("fast")
+	check(ev_t.size() == 1 and ev_t[0].physical_keycode == KEY_T, "[T] gibt den Tipp")
+	check(ev_z.size() == 1 and ev_z[0].keycode == KEY_Z, "[Z] (Tastenaufschrift) schaltet den Zeitraffer")
+	pc.toggle_psu()
+	pc.port("hdmi").try_insert(kab["hdmi"].plug_a)
+	wb.duct.sockets[1].try_insert(kab["mpower"].plug_a)
+	wb.monitor.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet")
+	await wait(0.5)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.OFF, 60.0), "Heruntergefahren")
+	# Kabel-Zeile wäre hier falsch: bei Frau Okafor steckte es fest
+	f.save_doc({"fa": true, "sicht": true, "schalter": true, "test1": true})
+	var r1: Dictionary = f.evaluate()
+	check(r1["false_claims"].size() == 1, "Nicht vorhandener Fehler im Ticket gilt als falsche Angabe")
+	f.save_doc({"fa": true, "schalter": true, "test1": true, "kunde": true})
+	f.inform()
+	check(f.last_line.contains("Schalter") and not f.last_line.contains("Kabel"), "Kundin bekommt die richtige Ursache erklärt")
+	var r: Dictionary = f.handover()
+	check(r["medal"] == "silber", "Tagesauftrag mit Silber (%s)" % r["medal"])
+	check(r["points"] == 75 + 2 - 5, "Punkte: Silber + 1 gute Frage - Fangfrage (%d)" % r["points"])
+	await _shot("21_tages_ergebnis")
+	check(r.get("lohn", 0) == 15 and Tagesauftraege.kasse() == 15, "Voller Lohn beim ersten Mal (%d €)" % r.get("lohn", 0))
+	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
+	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
+	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	Tagesauftraege.zuruecksetzen()
+	_finish()
 
 
 func _screenshots() -> void:
@@ -523,6 +654,531 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
 	print("Screenshot 17_hilfe")
 	Game.hud.show_help(false)
+	# [Q] auf den Hocker und auf die Werkbank: Stecker liegen obenauf
+	var sitz: Vector3 = wb.to_global(Vector3(0.1, 0.705, -0.75))
+	aim(sitz + Vector3(0, -0.705, -0.6), sitz)
+	await wait(0.2)
+	wb.cables["vga"].plug_a.take(p)
+	p.held_plug.ablegen_an(p._ablagepunkt(), p.rotation.y)
+	p.held_plug = null
+	aim(sitz + Vector3(-0.3, -0.705, -0.9), sitz + Vector3(0, -0.1, 0.2))
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("18_ablage_hocker.png"))
+	print("Screenshot 18_ablage_hocker")
+	# Stellplatz auf dem Tresen, wie er beim Tragen erscheint
+	var t = Game.fall.tresen
+	t.set_place_mode(true)
+	aim(Vector3(0.4, 0, -1.9), t.global_position)
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
+	print("Screenshot 19_tresen_stellplatz")
+	t.set_place_mode(false)
+	await _shot_stecker(pc, wb)
+
+
+## Normformen: HDMI beidseitig, DisplayPort einseitig abgeschrägt; Stecker passen in ihre Buchse.
+func _check_steckerform() -> void:
+	var hd := Steckerform.umriss("hdmi")
+	var dp := Steckerform.umriss("dp")
+	var r_hd := _rahmen(hd)
+	var r_dp := _rahmen(dp)
+	check(absf(r_hd.size.x - 13.9) < 0.05 and absf(r_hd.size.y - 4.45) < 0.05, "HDMI-Umriss 13,9 × 4,45 mm (%s)" % r_hd.size)
+	check(absf(r_dp.size.x - 16.1) < 0.05 and absf(r_dp.size.y - 4.76) < 0.05, "DP-Umriss 16,1 × 4,76 mm (%s)" % r_dp.size)
+	# HDMI: beide unteren Ecken frei; DP: nur unten links frei, unten rechts voll
+	var ecke := func(u: PackedVector2Array, x: float, y: float) -> bool: return Geometry2D.is_point_in_polygon(Vector2(x, y), u)
+	check(not ecke.call(hd, -6.7, -2.0) and not ecke.call(hd, 6.7, -2.0) and ecke.call(hd, 6.7, 2.0), "HDMI unten beidseitig abgeschrägt")
+	check(not ecke.call(dp, -7.8, -2.1) and ecke.call(dp, 7.8, -2.1) and ecke.call(dp, -7.8, 2.1), "DisplayPort nur an einer Ecke abgeschrägt")
+	for t in ["hdmi", "dp", "usb_a", "usbc", "rj45", "c13", "vga", "dvi"]:
+		check(Steckerform.umriss(t).size() >= 4, "Umriss für %s vorhanden" % t)
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		if pl.connector == "rj45":
+			check(absf(pl.insert_depth - 0.014) < 0.0001 and pl.plen > 0.04, "RJ45-Stecker: 14 mm Einstecktiefe, Tülle dahinter")
+			break
+
+
+func _rahmen(u: PackedVector2Array) -> Rect2:
+	var r := Rect2(u[0], Vector2.ZERO)
+	for p in u:
+		r = r.expand(p)
+	return r
+
+
+## Nahaufnahmen der Buchsen und Stecker mit eigener Kamera (Normformen prüfen).
+func _shot_stecker(pc: OfficePC, wb: Workbench) -> void:
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 35
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var io: Port = pc.port("usb3_1")
+	var aus := io.global_transform.basis.z
+	await _nah(cam, "22_io_blende", io.global_position + aus * 0.2 + Vector3(0.02, 0.04, 0), io.global_position + Vector3(0, -0.02, 0))
+	var sp: Port = Game.net.rack.switch_ports[10]
+	var sa := sp.global_transform.basis.z
+	await _nah(cam, "22c_switch", sp.global_position + sa * 0.2 + Vector3(0, 0.05, 0), sp.global_position)
+	var mp: Port = wb.monitor.ports[0]
+	var maus := mp.global_transform.basis.z
+	await _nah(cam, "23_monitor_eingaenge", mp.global_position + maus * 0.12 + Vector3(0.03, 0.03, 0), mp.global_position + Vector3(0.025, 0, 0))
+	for b in Game.benches:
+		var m: Monitor = b.monitor
+		if m.ports[0].port_type == "vga":
+			var vp: Port = m.ports[0]
+			var va := vp.global_transform.basis.z
+			await _nah(cam, "23b_vga_dvi", vp.global_position + va * 0.13 + Vector3(0, 0.04, 0), vp.global_position.lerp(m.ports[1].global_position, 0.5))
+	# je Steckertyp einen Stecker frei im Raum aufreihen, Kontaktseite zur Kamera
+	var typen := ["hdmi", "dp", "usbc", "usb_a", "rj45", "vga", "dvi", "c13", "schuko"]
+	var gefunden := {}
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		if pl.connector in typen and not gefunden.has(pl.connector) and pl.state != "held":
+			if pl.state == "plugged":
+				pl.pull_out(null)
+			gefunden[pl.connector] = pl
+	var mitte := Vector3(1.5, 1.3, 0.4)
+	var i := 0
+	for t in typen:
+		if gefunden.has(t):
+			var pl: Plug = gefunden[t]
+			pl.rest_node = null
+			pl.rest_xform = Transform3D(Basis(Vector3.UP, PI), mitte + Vector3((i - 4) * 0.05, 0, 0))
+			i += 1
+	await wait(0.3)
+	await _nah(cam, "24_stecker_front_a", mitte + Vector3(-0.1, 0.07, 0.2), mitte + Vector3(-0.1, 0, 0))
+	await _nah(cam, "24_stecker_front_b", mitte + Vector3(0.12, 0.07, 0.22), mitte + Vector3(0.12, 0, 0))
+	await _nah(cam, "25_stecker_schraeg", mitte + Vector3(-0.3, 0.12, 0.22), mitte + Vector3(-0.08, 0, 0))
+	var c14: Port = pc.c14
+	if c14.plug:
+		c14.plug.pull_out(null)
+	await _nah(cam, "22b_c14_frei", c14.global_position + aus * 0.15 + Vector3(0.02, 0.03, 0), c14.global_position)
+	# Stecker in der Buchse: HDMI, DP, USB, LAN an der I/O-Blende
+	for v in [["hdmi", "hdmi"], ["dp", "dp"], ["usb_a", "usb2_1"], ["usbc", "usbc"]]:
+		if gefunden.has(v[0]) and pc.port(v[1]).plug == null:
+			pc.port(v[1]).try_insert(gefunden[v[0]])
+	await _nah(cam, "26_gesteckt", io.global_position + aus * 0.25 + Vector3(-0.1, 0.06, 0), io.global_position + Vector3(0, 0.02, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	Game.player.camera.current = true
+
+
+func _nah(cam: Camera3D, name: String, pos: Vector3, ziel: Vector3) -> void:
+	cam.global_position = pos
+	cam.look_at(ziel)
+	await _shot(name)
+
+
+# ---------------------------------------------------------------- Auftrag 1.2
+
+func _run12() -> void:
+	await wait(0.3)
+	var f: Fall12 = Game.fall
+	var pc: OfficePC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall12 and pc is GamingPC, "Auftrag 1.2: Fall12 mit Gaming-PC")
+	check(f.kunde()["name"] == "Frau Demir", "Kundin Frau Demir am Tresen")
+	check(pc.c14.plug != null and pc.c14.plug.seated and pc.psu_on, "Netzkabel steckt fest, Netzteilschalter auf I")
+	if mode == "shot":
+		await _shot12_tresen()
+	for q in Fall12.FRAGEN_12:
+		if (mode == "gold" and not q.get("falle", false)) or q["id"] in ["was", "wo"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.ticket_created, "Ticket angelegt")
+	f.carry_pc()
+	check(f.carrying, "Gaming-PC wird getragen")
+	f.place_pc(wb)
+	await wait(1.0)
+	check(f.pc_on_bench and pc.global_position.distance_to(wb.pc_spot()) < 0.02, "Gaming-PC auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(pc.has_power(), "Gaming-PC hat Strom")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a), "Tastatur an USB")
+	# Grafikkarten-Ausgänge stehen hochkant in einer waagerechten Reihe
+	var gdp: Port = pc.port("gpu_dp1")
+	var ghd: Port = pc.port("gpu_hdmi")
+	check(is_equal_approx(gdp.rotation.z, PI / 2) and absf(gdp.global_position.y - ghd.global_position.y) < 0.001, "GPU-Ausgänge waagerecht nebeneinander, Buchsen hochkant")
+	check(gdp.global_position.y < pc.port("hdmi").global_position.y - 0.1, "GPU-Ausgänge liegen unter der I/O-Blende")
+	check(not pc.port("hdmi").try_insert(kab["dp"].plug_a), "DP passt nicht in HDMI")
+	# Fehlerbild wie bei der Kundin: HDMI am Mainboard
+	check(pc.port("hdmi").try_insert(kab["hdmi"].plug_a) and m2.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b), "HDMI vom Mainboard zum Monitor (wie bei der Kundin)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Gaming-PC startet bis zum Desktop")
+	await wait(0.3)
+	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Mainboard-HDMI: „Kein Signal“ (%s)" % m2.status_text())
+	check(f.nachgestellt and not f.bild_ok, "Fehlerbild nachgestellt, noch nicht behoben")
+	check("Grafikkarte" in f._tipp_text(), "Tipp verweist auf die Grafikkarte (%s)" % f._tipp_text())
+	var heute: Array = Tagesauftraege.fuer_tag("2026-12-21")
+	for t in heute:
+		for fid in t["fehler"]:
+			check(FallTages.URSACHE_SATZ.has(fid), "Tagesauftrag nutzt nur Fehler, die FallTages einbauen kann (%s)" % fid)
+	# USB-C mit DP-Alt-Mode hängt ebenfalls an der iGPU
+	var wb3: Workbench = Game.benches[2]
+	var m3: Monitor = wb3.monitor
+	check(wb3.duct.sockets[3].try_insert(wb3.cables["mpower"].plug_a), "Monitor 3 ans Netz")
+	check(pc.port("usbc").try_insert(kab["usbc"].plug_a) and m3.port_by_type("usbc").try_insert(kab["usbc"].plug_b), "USB-C (DP-Alt-Mode) zu Monitor 3")
+	await wait(0.3)
+	check(not m3.shows_desktop(), "USB-C am Mainboard: ebenfalls kein Bild (iGPU aus)")
+	if mode == "shot":
+		await _shot12_rueckseite(m2)
+	if mode == "keine":
+		f.save_doc({"fa": true, "monitor": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Bild: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1, "„Monitor defekt“ als falsche Angabe erkannt")
+		_check_fortschritt12("keine")
+		_finish()
+		return
+	# Richtig: DisplayPort der Grafikkarte, Monitor wählt den Eingang mit Signal
+	check(gdp.try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "DP von der Grafikkarte zum Monitor 2")
+	await wait(0.3)
+	check(m2.shows_desktop(), "Grafikkarte: Monitor zeigt Desktop (Eingangs-Automatik)")
+	check("demir" in m2.status_text(), "Desktop der Kundin (angemeldet: demir)")
+	check(f.bild_ok and f._ursache_bekannt(), "Fehler behoben")
+	if mode == "shot":
+		await _shot12_bild(m2, wb)
+	if mode == "bronze":
+		pc.force_off()
+		await wait(0.2)
+		f.save_doc({"fa": true, "ursache": true, "inst": true, "kabel": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		check(rb["false_claims"].size() == 1, "„Kabel defekt“ als falsche Angabe erkannt")
+		_check_fortschritt12("bronze")
+		_finish()
+		return
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "nachgestellt": mode != "silber", "ursache": true, "inst": true, "test1": true, "kunde": mode != "silber"})
+	if mode != "silber":
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "silber" if mode == "silber" else "gold"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt12(r["medal"])
+	if mode == "shot":
+		await _shot("1_2_08_ergebnis")
+	_finish()
+
+
+func _check_fortschritt12(medal: String) -> void:
+	check(Auftraege.medaille("1.2") == medal, "Fortschritt gespeichert: 1.2 = %s (%s)" % [medal, Auftraege.medaille("1.2")])
+	check(Auftraege.freigeschaltet("1.3") == (medal != "keine"), "Auftrag 1.3 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot12_tresen() -> void:
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	aim(Vector3(0.1, 0, -1.9), Vector3(0.2, 1.2, -3.3))
+	await _shot("1_2_01_tresen")
+	Game.fall.talk_customer()
+	await _shot("1_2_02_dialog")
+	Game.hud.close_dialog()
+
+
+func _shot12_rueckseite(m2: Monitor) -> void:
+	var pc: OfficePC = Game.pc
+	Engine.time_scale = 1.0
+	pc.rotate_180()
+	await wait(0.8)
+	var io: Port = pc.port("usb10_1")
+	var back := io.global_transform.basis.z
+	var ziel := pc.port("gpu_dp3").global_position.lerp(io.global_position, 0.5)
+	aim(Vector3(ziel.x + back.x * 0.7, 0, ziel.z + back.z * 0.7), ziel)
+	await _shot("1_2_03_rueckseite")
+	Game.player.inspecting = true
+	var gp: Port = pc.port("gpu_hdmi")
+	aim(Vector3(gp.global_position.x + back.x * 0.55, 0, gp.global_position.z + back.z * 0.55), gp.global_position)
+	await _shot("1_2_04_nah_gpu")
+	Game.player.inspecting = false
+	pc.rotate_180()
+	await wait(0.8)
+	var sc: Vector3 = m2.bildschirm_pose()[0]
+	aim(Vector3(sc.x + 0.35, 0, sc.z - 1.1), sc)
+	await _shot("1_2_05_kein_signal")
+	# Glasseite: Blick von schräg vorn links auf die Grafikkarte
+	var gx := pc.global_transform * Vector3(0.6, 0, -0.1)
+	aim(Vector3(gx.x, 0, gx.z), pc.global_transform * Vector3(0, 0.22, 0.05))
+	await _shot("1_2_06_glasseite")
+	Engine.time_scale = 4.0
+
+
+func _shot12_bild(m2: Monitor, wb: Workbench) -> void:
+	Engine.time_scale = 1.0
+	var sc: Vector3 = m2.bildschirm_pose()[0]
+	aim(Vector3(sc.x + 0.25, 0, sc.z - 1.2), sc + Vector3(0, -0.15, 0))
+	await _shot("1_2_07_bild")
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 1.3
+
+func _run13() -> void:
+	await wait(0.3)
+	var f: Fall13 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pc: GamingPC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall13 and not pc.eps_sitzt, "Auftrag 1.3: Gaming-PC mit losem EPS-Stecker")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	check(esd != null and not EsdArmband.angelegt, "ESD-Armband liegt auf der Werkbank")
+	for q in Fall13.FRAGEN_13:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("netzteil")
+		check(f.malus.size() == 1, "Fangfrage „stärkeres Netzteil“ kostet Punkte")
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(f.pc_on_bench, "PC auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_hdmi").try_insert(kab["hdmi"].plug_a) and m2.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b), "Monitor an die Grafikkarte")
+	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
+	pc.press_power()
+	check(pc.state != OfficePC.S.OFF and pc.screen_state() == "", "Power-Taste: Lüfter laufen an, kein Bild")
+	await wait(1.0)
+	check(pc.state == OfficePC.S.OFF and f.kurz_gesehen and not f.ever_powered, "Nach knapp 1 s wieder aus, kein POST")
+	check(f.malus.size() == (1 if mode == "keine" else 0), "Kurzstart zählt nicht als hartes Ausschalten")
+	check("Lüfter" in f._tipp_text() or "Gehäuse" in f._tipp_text() or "Netzstecker" in f._tipp_text(), "Tipp nach dem Kurzstart passt zu 1.3 (%s)" % f._tipp_text())
+	if mode == "keine":
+		f.save_doc({"fa": true, "psu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1, "„Netzteil defekt“ als falsche Angabe erkannt")
+		_check_fortschritt13("keine")
+		_finish()
+		return
+	pc.eps_einrasten()
+	check(not pc.eps_sitzt, "Bei geschlossenem Gehäuse kommt man nicht an den Stecker")
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+		check(not pc.has_power(), "Netzstecker gezogen")
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+		check(EsdArmband.angelegt, "ESD-Armband angelegt")
+	pc.toggle_side()
+	check(pc.side_open, "Glas-Seitenteil abgenommen")
+	if gm:
+		check(f.malus.is_empty() and f.esd_ok and f.strom_ok, "Stromlos und mit ESD geöffnet: kein Abzug")
+	elif mode == "silber":
+		check(not f.esd_ok and f.strom_ok and f.malus.size() == 1, "Ohne ESD-Armband geöffnet: Abzug")
+	else:
+		check(not f.strom_ok, "Unter Spannung geöffnet: Abzug")
+	if mode == "shot":
+		await _shot13_innen()
+	pc.eps_einrasten()
+	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		pc.force_off()
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt13("bronze")
+		_finish()
+		return
+	pc.toggle_side()
+	check(not pc.side_open, "Gehäuse wieder verschlossen")
+	if gm:
+		aim(Vector3(0.2, 0, -1.5), Vector3(0, 1, -3))
+		await wait(0.2)
+		check(not EsdArmband.angelegt, "Armband löst sich, wenn man weggeht")
+		aim(Vector3(0.0, 0, 2.7), Vector3(0, 1, 3.6))
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "wolff" in m2.status_text(), "Monitor zeigt Desktop (wolff)")
+	if mode == "shot":
+		await _shot("1_3_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": mode != "silber", "sicht": true, "inst": true, "test1": true, "kunde": mode != "silber"})
+	if mode != "silber":
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "silber" if mode == "silber" else "gold"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt13(r["medal"])
+	if mode == "shot":
+		await _shot("1_3_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt13(medal: String) -> void:
+	check(Auftraege.medaille("1.3") == medal, "Fortschritt gespeichert: 1.3 = %s (%s)" % [medal, Auftraege.medaille("1.3")])
+	check(Auftraege.freigeschaltet("1.4") == (medal != "keine"), "Auftrag 1.4 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot13_innen() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	check(pc.global_transform.basis.x.dot(Vector3(0, 0, -1)) > 0.99, "[R] am Seitenteil: Glasseite zeigt zum Spieler")
+	var ziel := pc.global_transform * Vector3(-0.06, 0.3, 0.05)
+	aim(Vector3(ziel.x, 0, 2.75), ziel)
+	await _shot("1_3_01_innen")
+	var eps := pc.global_transform * Vector3(-0.09, 0.4, 0.17)
+	aim(Vector3(eps.x - 0.1, 0, 2.85), eps)
+	await get_tree().process_frame
+	var ziel_eps = Game.player.pick_target()
+	check(ziel_eps != null and ziel_eps.display_name == "EPS-12-V-Stecker (CPU)", "Bei offenem Gehäuse lässt sich der EPS-Stecker anvisieren (%s)" % (ziel_eps.display_name if ziel_eps else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_3_02_eps")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
+	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 1.4
+
+func _run14() -> void:
+	await wait(0.3)
+	var f: Fall14 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall14 and pc.eps_sitzt and pc.ram_lose == ["B2"], "Auftrag 1.4: Riegel in B2 nicht eingerastet")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall14.FRAGEN_14:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.3)
+	check(pc.state == OfficePC.S.POST and f.piep_gehoert and not f.ever_powered, "Speicherfehler: POST bleibt hängen")
+	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Kein Bild beim Speicherfehler")
+	check(BeepCodes.get_code(OfficePC.BIOS, "no_ram")["muster"].size() == 3, "Signalton 1× lang, 2× kurz")
+	await wait(1.5)
+	check(pc.state == OfficePC.S.POST, "Gerät bleibt an und piept weiter (kein Boot)")
+	check("Power-Taste 4 s" in f._tipp_text() or "4 s" in f._tipp_text(), "Tipp: 4 s halten zum Ausschalten (%s)" % f._tipp_text())
+	pc.press_power()
+	check(pc.state == OfficePC.S.POST, "Kurzer Druck schaltet nicht aus")
+	pc.force_off()
+	check(pc.state == OfficePC.S.OFF and f.malus.is_empty(), "4 s halten: aus, ohne Abzug (kein OS lief)")
+	if mode == "keine":
+		f.ask_question("tausch")
+		f.save_doc({"fa": true, "ram_defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Riegel defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt14("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.ram_einrasten("B2")
+	check(not pc.ram_lose.is_empty(), "Bei geschlossenem Gehäuse kommt man nicht an den Riegel")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot14_ram()
+	pc.ram_einrasten("A2")
+	check(pc.ram_lose == ["B2"], "A2 sitzt bereits fest")
+	pc.ram_einrasten("B2")
+	check(pc.ram_lose.is_empty(), "Riegel in B2 eingerastet")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt14("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "krueger" in m2.status_text(), "Monitor zeigt Desktop (krueger)")
+	if mode == "shot":
+		await _shot("1_4_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": gm, "sicht": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt14(r["medal"])
+	if mode == "shot":
+		await _shot("1_4_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt14(medal: String) -> void:
+	check(Auftraege.medaille("1.4") == medal, "Fortschritt gespeichert: 1.4 = %s (%s)" % [medal, Auftraege.medaille("1.4")])
+	check(Auftraege.freigeschaltet("1.5") == (medal != "keine"), "Auftrag 1.5 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot14_ram() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ram := pc.global_transform * Vector3(-0.08, 0.35, 0.004)
+	aim(Vector3(ram.x, 0, 2.8), ram)
+	await _shot("1_4_01_innen")
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("RAM-Riegel"), "RAM-Riegel lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	var b2 := pc.global_transform * Vector3(-0.08, 0.37, -0.014)
+	aim(Vector3(b2.x - 0.05, 0, 2.85), b2)
+	await _shot("1_4_02_ram_nah")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
 
 
 func _finish() -> void:

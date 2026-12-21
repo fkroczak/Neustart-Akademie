@@ -17,6 +17,7 @@ var _swiveling := false
 var shown := "?"
 var _screen_mat: StandardMaterial3D
 var _screen_label: Label3D
+var _pc = null           ## zuletzt angezeigter Kunden-PC (POST-Logo, Benutzername)
 
 
 func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Monitor:
@@ -144,14 +145,19 @@ func port_by_type(t: String) -> Port:
 	return null
 
 
-## Liefert [Monitor-Port, Gegenstelle-Port] des ersten vollständig gesteckten Kabels.
-func current_source() -> Variant:
+## Liefert [Monitor-Port, Gegenstelle-Port] des gesteckten Kabels. Wie echte Monitore mit
+## Eingangs-Automatik wird ein Eingang mit Bildsignal vom PC bevorzugt.
+func current_source(pc = null) -> Variant:
+	var erste = null
 	for p in ports:
 		if p.plug != null and p.plug.seated:
 			var o = p.plug.cable.other(p.plug)
 			if o != null and o.state == "plugged" and o.seated:
-				return [p, o.port]
-	return null
+				if pc != null and pc.liefert_bild(o.port) and pc.screen_state() != "":
+					return [p, o.port]
+				if erste == null:
+					erste = [p, o.port]
+	return erste
 
 
 func has_cable() -> bool:
@@ -165,7 +171,9 @@ func refresh(pc) -> void:
 	if not has_power():
 		_set_screen("off", "")
 		return
-	var src = current_source()
+	if pc != null:
+		_pc = pc
+	var src = current_source(pc)
 	var st := "nocable"
 	var inp := ""
 	if has_cable():
@@ -173,7 +181,7 @@ func refresh(pc) -> void:
 	if src != null:
 		inp = str(src[0].label_text).split("Eingang ")[1]
 		inp = inp.replace("|", "/")
-		if src[1].video and src[1].device == pc:
+		if pc != null and pc.liefert_bild(src[1]):
 			var s: String = pc.screen_state()
 			if s != "":
 				st = s
@@ -209,14 +217,14 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Kein Signal\nEingang: %s" % (inp if inp != "" else "Auto-Suche")
 		"post":
 			bg = Color(0, 0, 0)
-			txt = "KRONWERK\n\n\nF2 = BIOS-Setup     F12 = Boot-Menü"
+			txt = "%s\n\n\nF2 = BIOS-Setup     F12 = Boot-Menü" % (_pc.post_logo if _pc else "BIOS")
 		"boot":
 			bg = Color(0, 0, 0)
 			txt = "Wird gestartet ..."
 		"desktop":
 			bg = Color(0.05, 0.35, 0.45)
 			var net := inp.split("|")[1] if "|" in inp else ""
-			txt = "Fenster OS (fiktiv)\nAngemeldet: albers\n\n[ Start ]   Desktop bereit"
+			txt = "Fenster OS (fiktiv)\nAngemeldet: %s\n\n[ Start ]   Desktop bereit" % (_pc.os_benutzer if _pc else "")
 			if net != "":
 				txt += "\nNetzwerk: " + net
 		"shutdown":
