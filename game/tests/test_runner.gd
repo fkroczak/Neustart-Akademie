@@ -135,6 +135,13 @@ func _run() -> void:
 	f.ask_question("was")
 	f.ask_question("seit")
 	f.accept_device()
+	# Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer; abschaltbar
+	await wait(0.1)
+	check(Game.hud.tastenleiste.visible and Game.hud.tastenleiste.get_child_count() == 3, "Tastenleiste unten rechts sichtbar (T, N, Z)")
+	Einstellungen.tastenleiste = false
+	await wait(0.1)
+	check(not Game.hud.tastenleiste.visible, "Tastenleiste in den Einstellungen abschaltbar")
+	Einstellungen.tastenleiste = true
 	f.carry_pc()
 	check(f.carrying, "PC wird getragen")
 	# Mit dem PC in der Hand nach vorn laufen: die Kabel am PC dürfen nicht bremsen
@@ -414,9 +421,10 @@ func _menu_test() -> void:
 			check(m.seite == "einstellungen", "Einstellungen geöffnet")
 			m.maus_regler.value = 1.7
 			m.laut_regler.value = 40
+			m.leiste_box.button_pressed = false
 			Einstellungen.maus = 1.0
 			Einstellungen.laden()
-			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40, "Einstellungen gespeichert und geladen")
+			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40 and not Einstellungen.tastenleiste, "Einstellungen gespeichert und geladen (auch Tastenleiste)")
 			check(AudioServer.get_bus_volume_db(0) < -7.0, "Lautstärke angewendet (%.1f dB)" % AudioServer.get_bus_volume_db(0))
 			await _shot("12c_einstellungen")
 			Einstellungen.zuruecksetzen()

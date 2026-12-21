@@ -24,6 +24,7 @@ var kasse_label: Label
 var maus_regler: HSlider
 var laut_regler: HSlider
 var vollbild_box: CheckBox
+var leiste_box: CheckBox
 var _seiten: Dictionary = {}
 var _untertitel: Label
 
@@ -116,7 +117,7 @@ func _seite_start(sv: VBoxContainer) -> void:
 	sv.add_child(sp)
 	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
 			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
-			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild"],
+			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Tastenleiste"],
 			["beenden", "Beenden", ""]]:
 		var b := _button(e[1], sv)
 		b.custom_minimum_size = Vector2(420, 56)
@@ -229,6 +230,14 @@ func _seite_einstellungen(sv: VBoxContainer) -> void:
 	vollbild_box.toggled.connect(func(on): Einstellungen.vollbild = on; Einstellungen.speichern(); Einstellungen.anwenden())
 	g.add_child(vollbild_box)
 	g.add_child(Control.new())
+	g.add_child(Control.new())
+	leiste_box = CheckBox.new()
+	leiste_box.text = "Tastenleiste unten rechts (Tipp, Ticket, Zeitraffer)"
+	leiste_box.add_theme_font_size_override("font_size", 18)
+	leiste_box.button_pressed = Einstellungen.tastenleiste
+	leiste_box.toggled.connect(func(on): Einstellungen.tastenleiste = on; Einstellungen.speichern())
+	g.add_child(leiste_box)
+	g.add_child(Control.new())
 	var hinweis := _label("Tastenhinweise sind immer eingeschaltet. Die Oberfläche passt sich der Fenstergröße an.", 15, sv, HUD.C_MUTED)
 	hinweis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var fill := Control.new()
@@ -241,7 +250,8 @@ func _seite_einstellungen(sv: VBoxContainer) -> void:
 		Einstellungen.zuruecksetzen()
 		maus_regler.value = Einstellungen.maus
 		laut_regler.value = Einstellungen.lautstaerke
-		vollbild_box.button_pressed = Einstellungen.vollbild)
+		vollbild_box.button_pressed = Einstellungen.vollbild
+		leiste_box.button_pressed = Einstellungen.tastenleiste)
 
 
 func _regler(g: GridContainer, titel: String, von: float, bis: float, schritt: float, wert: float, fmt: Callable) -> HSlider:

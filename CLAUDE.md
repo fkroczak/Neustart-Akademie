@@ -29,7 +29,7 @@ game/                  Godot-Projekt (project.godot)
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
-| `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
+| `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
 | `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |

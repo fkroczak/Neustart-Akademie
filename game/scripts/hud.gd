@@ -5,6 +5,9 @@ extends CanvasLayer
 var root: Control
 var hinweis: TastenHinweis
 var bildschirm: Bildschirmmodus
+## Feste Tastenleiste unten rechts (Tipp, Ticket, Zeitraffer); abschaltbar in den Einstellungen
+var tastenleiste: VBoxContainer
+var _zeitraffer_label: Label
 var crosshair: Label
 var clock_label: Label
 var objective_label: Label
@@ -77,6 +80,7 @@ func _ready() -> void:
 	root.add_child(hinweis)
 	bildschirm = Bildschirmmodus.new()
 	root.add_child(bildschirm)
+	_tastenleiste()
 
 	clock_label = _label("", 18)
 	clock_label.position = Vector2(20, 14)
@@ -373,7 +377,42 @@ func flash_crosshair() -> void:
 	tw.tween_property(crosshair, "modulate", Color.WHITE, 0.25)
 
 
+func _tastenleiste() -> void:
+	tastenleiste = VBoxContainer.new()
+	tastenleiste.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tastenleiste.anchor_left = 1
+	tastenleiste.anchor_right = 1
+	tastenleiste.anchor_top = 1
+	tastenleiste.anchor_bottom = 1
+	tastenleiste.offset_left = -230
+	tastenleiste.offset_right = -20
+	tastenleiste.offset_top = -130
+	tastenleiste.offset_bottom = -18
+	tastenleiste.alignment = BoxContainer.ALIGNMENT_END
+	tastenleiste.add_theme_constant_override("separation", 6)
+	root.add_child(tastenleiste)
+	for e in [["T", "Tipp"], ["N", "Ticket"], ["Z", "Zeitraffer"]]:
+		var reihe := HBoxContainer.new()
+		reihe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		reihe.add_theme_constant_override("separation", 8)
+		tastenleiste.add_child(reihe)
+		var k := Tastenkappe.erstellen(e[0])
+		reihe.add_child(k)
+		var l := _label(e[1], 16, reihe)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if e[0] == "Z":
+			_zeitraffer_label = l
+
+
+func _tastenleiste_aktualisieren() -> void:
+	if tastenleiste == null:
+		return
+	tastenleiste.visible = Einstellungen.tastenleiste and not (bildschirm != null and bildschirm.aktiv) and not result_panel.visible
+	_zeitraffer_label.text = "Zeitraffer beenden" if Game.speed > 1.0 else "Zeitraffer"
+
+
 func set_prompt(t: String) -> void:
+	_tastenleiste_aktualisieren()
 	hinweis.anzeigen(t)
 
 
