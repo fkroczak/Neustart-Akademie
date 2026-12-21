@@ -16,6 +16,20 @@ var plug = null          ## eingesteckter Plug oder null
 var face_size := Vector2(0.015, 0.008)
 var _hl: Node3D
 var _hl_mode := -1
+## Optionale Link-/Status-LED neben der Buchse.
+var led: MeshInstance3D = null
+var _led_on := false
+
+
+func add_led(pos: Vector3, color := Color(0.2, 1.0, 0.3)) -> void:
+	led = Build.led(self, pos, 0.0025)
+	led.set_meta("color", color)
+
+
+func set_led(on: bool) -> void:
+	if led and on != _led_on:
+		_led_on = on
+		Build.set_led(led, on, led.get_meta("color"))
 
 
 func _ready() -> void:

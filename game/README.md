@@ -25,16 +25,25 @@ godot --path game
 | Q | gehaltenen Stecker ablegen |
 | F | Nahansicht (Inspektion) – zeigt z. B., ob ein Stecker richtig sitzt |
 
-**Zielhilfe:** Ports und Stecker in der Nähe des Fadenkreuzes werden automatisch angewählt. Alles Anvisierte ist **blau** umrandet, das Fadenkreuz wird blau und blitzt beim Drücken kurz auf (mit Klick-Ton). Hältst du einen Stecker, leuchten alle freien, **passenden** Buchsen **grün**.
 | T | Zeitraffer x10 an/aus (zum Warten auf Start/Updates; die Arbeitszeit läuft mit) |
 | N | Ticket dokumentieren |
 | H | Hilfe · Esc: Maus freigeben |
+| 1–9 | Antwort im Dialog wählen |
+
+**Zielhilfe:** Ports und Stecker in der Nähe des Fadenkreuzes werden automatisch angewählt. Alles Anvisierte ist **blau** umrandet, das Fadenkreuz wird blau und blitzt beim Drücken kurz auf (mit Klick-Ton). Hältst du einen Stecker, leuchten alle freien, **passenden** Buchsen **grün**.
 
 ## Was enthalten ist
 
-- Systemhaus mit Tresen, Kunde (Dialog mit Fragetechnik), Werkbank, Kabelkiste
+- Systemhaus mit Tresen, Kunde (Dialog mit Porträt, Sprechblase und nummerierten Antworten), Glaswand zur Werkstatt
+- IT-Labor: Rasterdecke mit LED-Panels, Fliesenboden, ESD-Schutzzone mit Bodenmarkierung, Whiteboard, Wanduhr (zeigt die Spielzeit), Ersatzteillager, Abholregal, Elektroschrott, CO2-Löscher
+- 3 Werkbänke an der Wand: Schubladenschränke links/rechts (öffnen mit E), Flügeltürschrank in der Mitte, Holzplatte mit ESD-Matte, Lochwand mit Werkzeug, Lichtleiste, Kabelkiste, Tastatur/Maus, Hocker
+- Brüstungskanal je Werkbank: 4 Schuko, 4 RJ45-Dosen (WB1-1 … WB3-4), beleuchteter Hauptschalter
+- Schubladen: Werkzeug, Kleinteile (Wärmeleitpaste, Schrauben, Isopropanol), Peripherie, Kabel (Patch- und Kaltgerätekabel entnehmen), Ersatzteile (RAM, SSD, Lüfter, CMOS-Batterie), Adapter
+- Monitor je Werkbank am Schwenkarm ([R] schwenkt, damit die Anschlüsse hinten erreichbar sind), mit eigenem Netzkabel, das erst eingesteckt werden muss
+- PC tragen ([E]) und an einer Werkbank abstellen – welcher Monitor passt zu den Anschlüssen?
+- Serverschrank (24 HE): Patchpanel (Port 1–12 fest auf die Werkbank-Dosen verlegt), Managed Switch mit Link-LEDs und VLANs (20 Werkstatt, 30 Gäste, 99 Management, 24 Trunk), Firewall (OPNsense), Server, USV, Patchkabel-Kiste. Nur Dose WB1-1 ist ab Werk rangiert – für Netzwerk an anderen Plätzen muss gepatcht werden; der Desktop zeigt den Netzwerkstatus
 - Office-PC mit realistischer Rückseite: C14 + Netzteilschalter, DP/HDMI (iGPU), USB 2.0/3.2, USB-C (nur Daten), RJ45, Audio; Front mit Power-Taste, LED, USB
-- 3 Monitore mit unterschiedlichen Eingängen (VGA/DVI · HDMI/DP · USB-C/HDMI/DP)
+- 3 Monitore mit unterschiedlichen Eingängen (Werkbank 1: VGA/DVI · 2: HDMI/DP · 3: USB-C/HDMI/DP)
 - Kabel als ruhig durchhängende Kurven, die auf Tisch und Tresen aufliegen
 - Stecker nach Originalform (Metallkragen, Rändelschrauben, DP-Entriegelung, Schuko-Stifte) mit Aufschrift; Buchsen mit Kragen und Beschriftung
 - Stecker mit Zuständen *lose / fest*, falsche Stecker passen nicht
@@ -59,7 +68,10 @@ Screenshots (braucht Grafik, z. B. `xvfb-run`): `SHOT_DIR=/pfad godot --path gam
 | `scripts/main.gd` | baut die Szene per Code auf |
 | `scripts/fall1.gd` | Fall-Logik: Kunde, Ticket, Zeit, Bewertung |
 | `scripts/pc.gd` | PC-Modell, Anschlüsse, Start-Simulation |
-| `scripts/monitor.gd`, `power_strip.gd` | Monitore, Steckdosenleiste |
+| `scripts/monitor.gd` | Monitore mit Netzeingang, Schwenkarm |
+| `scripts/workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz, Schubladen, Brüstungskanal |
+| `scripts/rack.gd`, `network.gd` | Serverschrank, Netzwerk-/VLAN-Simulation |
+| `scripts/tex.gd` | prozedurale Texturen (Lochwand, Fliesen, Decke, Holz) |
 | `scripts/cable.gd`, `plug.gd`, `port.gd` | Kabelphysik, Stecker, Buchsen |
 | `scripts/beep_codes.gd` | BIOS-Signaltontabellen je BIOS-Familie |
 | `scripts/player.gd`, `hud.gd` | Egoperspektive, Oberfläche |

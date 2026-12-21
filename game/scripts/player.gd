@@ -75,6 +75,7 @@ func _process(delta: float) -> void:
 	var hud = Game.hud
 	if hud.is_modal():
 		hud.set_prompt("")
+		hud.show_inspect("")
 		target = null
 		_update_highlights()
 		return
@@ -183,6 +184,8 @@ func _assist(hit, hit_dist: float):
 		if perp > radius:
 			continue
 		if o is Port:
+			if o.device and o.device.get("carried"):
+				continue
 			# Buchsen auf der abgewandten Geräteseite nicht wählen
 			if o.global_transform.basis.z.dot(-to.normalized()) < 0.05:
 				continue

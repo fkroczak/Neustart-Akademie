@@ -122,3 +122,37 @@ static func frame(parent: Node3D, size: Vector2, z: float, thick: float) -> Node
 static func set_frame_material(f: Node3D, m: Material) -> void:
 	for c in f.get_children():
 		c.material_override = m
+
+
+## Box mit eigenem Material (z. B. Textur).
+static func box_m(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+## Kleine LED mit eigenem Material (Farbe/Leuchten per set_led umschaltbar).
+static func led(parent: Node3D, pos: Vector3, size := 0.003) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size, size, 0.002)
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.1, 0.12, 0.1)
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func set_led(mi: MeshInstance3D, on: bool, color := Color(0.2, 1.0, 0.3)) -> void:
+	var m: StandardMaterial3D = mi.material_override
+	m.albedo_color = color if on else Color(0.1, 0.12, 0.1)
+	m.emission_enabled = on
+	m.emission = color
+	m.emission_energy_multiplier = 2.5

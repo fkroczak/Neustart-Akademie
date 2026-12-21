@@ -6,13 +6,16 @@ var hud = null
 var player = null
 var pc = null
 var fall = null
-var strip = null
+var strip = null          ## Stromquelle der aktuellen Werkbank (Kabelkanal)
 var monitors: Array = []
 var cables: Dictionary = {}
 ## Flächen, auf denen Kabel aufliegen: [Rect2 (x/z), Höhe]
 var surfaces: Array = []
-var bench_pc_pos := Vector3.ZERO
-var bench_schuko_rest := Transform3D.IDENTITY
+## Werkbänke (Workbench) und die, auf der der Kunden-PC steht
+var benches: Array = []
+var bench = null
+## Netzwerksimulation (Netzwerk)
+var net = null
 ## Zeitraffer: Spielzeit und Gerätevorgänge laufen speed-fach (Bewegung bleibt normal).
 const FAST := 10.0
 var speed := 1.0

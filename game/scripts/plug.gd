@@ -16,6 +16,9 @@ var state := "rest"
 var port = null
 var seated := false
 var rest_xform := Transform3D.IDENTITY
+## Optional: Ablage relativ zu einem Knoten (Schublade, PC), damit der Stecker mitwandert.
+var rest_node: Node3D = null
+var _rest_local := Transform3D.IDENTITY
 var plen := 0.04
 var half_h := 0.005
 ## Wie tief der Stecker in der Buchse verschwindet (Metallkragen bzw. Steckerkörper).
@@ -51,7 +54,10 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 	else:
 		# Metallkragen (steckt in der Buchse) + Gehäuse
 		if shell != Vector3.ZERO:
-			Build.box(self, shell, Vector3(0, 0, shell.z / 2), SILVER if conn != "c13" else bcol)
+			var scol := SILVER
+			if conn == "rj45":
+				scol = Color(0.82, 0.86, 0.88)
+			Build.box(self, shell, Vector3(0, 0, shell.z / 2), scol)
 		Build.box(self, body, Vector3(0, 0, shell.z + body.z / 2), bcol)
 		plen = shell.z + body.z
 		half_h = body.y / 2
@@ -64,6 +70,9 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 				# Rändelschrauben links/rechts
 				for x in [-body.x / 2 + 0.003, body.x / 2 - 0.003]:
 					Build.cylinder(self, 0.0022, body.z + 0.012, Vector3(x, 0, shell.z + body.z / 2 - 0.006), SILVER, true)
+			"rj45":
+				# Rastnase oben (beim Ziehen drücken)
+				Build.box(self, Vector3(0.006, 0.0015, 0.01), Vector3(0, shell.y / 2 + 0.0008, 0.006), Color(0.78, 0.82, 0.85))
 			"usb_a":
 				Build.box(self, Vector3(shell.x * 0.75, 0.0012, shell.z * 0.9), Vector3(0, 0.0007, shell.z / 2), Color(0.1, 0.1, 0.1))
 			"c13":
@@ -110,12 +119,30 @@ static func _spec(conn: String, col: Color) -> Dictionary:
 			return {"shell": Vector3.ZERO, "body": Vector3(0.027, 0.02, 0.035), "color": col, "label": "C13"}
 		"schuko":
 			return {"shell": Vector3.ZERO, "body": Vector3(0.036, 0.036, 0.03), "color": col, "label": ""}
+		"rj45":
+			# 8P8C-Stecker: transparenter Körper (steckt in der Buchse) + Knickschutztülle
+			return {"shell": Vector3(0.0117, 0.0075, 0.014), "body": Vector3(0.0125, 0.0095, 0.018), "color": col, "label": "LAN"}
 	return {"shell": Vector3(0.01, 0.005, 0.01), "body": Vector3(0.015, 0.008, 0.02), "color": col, "label": conn}
 
 
 ## Ablageposition; hebt den Stecker so an, dass er auf der Fläche liegt.
-func set_rest(x: Transform3D) -> void:
+func set_rest(x: Transform3D, node: Node3D = null) -> void:
 	rest_xform = Transform3D(x.basis, x.origin + Vector3(0, half_h, 0))
+	rest_node = node
+	if node:
+		_rest_local = node.global_transform.affine_inverse() * rest_xform
+
+
+## Ablage in Koordinaten eines Knotens (z. B. lokal in einer Schublade).
+func set_rest_local(node: Node3D, local: Transform3D) -> void:
+	rest_node = node
+	_rest_local = Transform3D(local.basis, local.origin + Vector3(0, half_h, 0))
+
+
+func rest_global() -> Transform3D:
+	if rest_node and is_instance_valid(rest_node):
+		return rest_node.global_transform * _rest_local
+	return rest_xform
 
 
 func set_highlight(on: bool) -> void:
@@ -140,7 +167,7 @@ func center() -> Vector3:
 func _process(_d: float) -> void:
 	match state:
 		"rest":
-			global_transform = rest_xform
+			global_transform = rest_global()
 		"plugged":
 			if port:
 				var b: Basis = port.global_transform.basis.orthonormalized()
@@ -190,7 +217,7 @@ func go_rest() -> void:
 	state = "rest"
 	holder = null
 	collision_layer = 1
-	global_transform = rest_xform
+	global_transform = rest_global()
 
 
 func seat() -> void:
