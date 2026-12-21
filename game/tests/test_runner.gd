@@ -287,6 +287,7 @@ func _run() -> void:
 	bs.taste(KEY_META, true)
 	check(not bs.menue_offen, "Ohne Tastatur keine Tastenanschläge")
 	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
+	_peripherie_test(wb)
 
 	if mode == "gold" or mode == "shot":
 		for p in [pw.plug_b, pw.plug_a, hd.plug_a, hd.plug_b]:
@@ -521,8 +522,86 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
 	print("Screenshot 17_hilfe")
 	Game.hud.show_help(false)
+	await _peripherie_shots(dir)
 
 
 func _finish() -> void:
 	print("FERTIG: %d Fehler" % fails.size())
 	get_tree().quit(1 if fails.size() > 0 else 0)
+
+
+## Tastatur-Maus-Sets: Modell, Shop-Kauf über die Werkstattkasse, Tausch an allen Werkbänken.
+func _peripherie_test(wb: Workbench) -> void:
+	Peripherie.pfad = "user://test_werkstatt.cfg"
+	Peripherie.kasse_pfad = "user://test_kasse.cfg"
+	Peripherie.zuruecksetzen()
+	var kc := ConfigFile.new()
+	kc.save(Peripherie.kasse_pfad)
+	var shop: WerkstattShop = Game.shop
+	check(shop != null, "Werkstatt-PC mit Shop steht in der Werkstatt")
+	check(Peripherie.aktiv() == "standard" and Peripherie.gekauft("standard"), "Standardset ist von Anfang an da")
+	var kbd: Clickable = wb._eingabe["tastatur"]["dev"]
+	check(int(wb._eingabe["tastatur"]["modell"].get_meta("tasten", 0)) == 105, "ISO-Tastatur hat 105 Tasten")
+	check(kbd.display_name == "Kronwerk Office K300", "Standardtastatur: %s" % kbd.display_name)
+	check(not shop.waehlen("komfort"), "Kauf ohne Geld wird abgelehnt")
+	check(Peripherie.aktiv() == "standard", "Nach abgelehntem Kauf bleibt das Standardset")
+	kc.set_value("kasse", "euro", 500)
+	kc.save(Peripherie.kasse_pfad)
+	shop.oeffnen()
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Dialog mit drei Sets und Schließen")
+	check(shop.waehlen("komfort"), "Komfortset gekauft")
+	check(Peripherie.kasse() == 320, "Kasse nach Kauf: 500 € - 180 € = %d €" % Peripherie.kasse())
+	var alle := true
+	for b in Game.benches:
+		alle = alle and b.peripherie == "komfort" and b._eingabe["maus"]["dev"].display_name == "Feinwerk Meister M4"
+	check(alle, "Komfortset liegt an allen drei Werkbänken")
+	check(Game.pc.has_keyboard(), "Tausch des Sets: Tastaturkabel bleibt gesteckt")
+	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Profiset gekauft (Kasse %d €)" % Peripherie.kasse())
+	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Zweiter Klick auf ein gekauftes Set kostet nichts")
+	check(shop.waehlen("standard") and Peripherie.aktiv() == "standard" and Peripherie.kasse() == 60, "Zurück zum Standardset ohne Kosten")
+	check(Peripherie.gekauft("komfort") and Peripherie.gekauft("profi"), "Gekaufte Sets bleiben gespeichert")
+	Game.hud.close_dialog()
+
+
+## Nahaufnahmen der drei Sets an Werkbank 2 und der Shop-Dialog am Werkstatt-PC.
+func _peripherie_shots(dir: String) -> void:
+	var wb: Workbench = Game.benches[1]
+	var kb: Vector3 = wb._eingabe["tastatur"]["dev"].global_position
+	var cam := Camera3D.new()
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var bilder := [
+		["22_set_standard", "standard", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["22_set_komfort", "komfort", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["22_set_profi", "profi", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["23_iso_layout", "standard", Vector3(0.1, 0.2, -0.2), Vector3(0.1, 0.0, 0.0)],
+		["23b_maus_komfort", "komfort", Vector3(-0.2, 0.16, -0.2), Vector3(-0.32, 0.0, 0.0)],
+		["23c_maus_profi", "profi", Vector3(-0.2, 0.16, -0.2), Vector3(-0.32, 0.0, 0.0)],
+		["23d_maeuse_oben", "komfort", Vector3(-0.32, 0.3, -0.001), Vector3(-0.32, 0.0, 0.0)],
+	]
+	for v in bilder:
+		wb.peripherie_setzen(v[1])
+		cam.global_position = kb + v[2]
+		cam.look_at(kb + v[3], Vector3.UP)
+		await wait(0.5)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	wb.peripherie_setzen("standard")
+	cam.queue_free()
+	Game.player.camera.current = true
+	Game.hud.root.visible = true
+	var shop: WerkstattShop = Game.shop
+	aim(shop.terminal.global_position + Vector3(-0.9, 0, 0) - Vector3(0, shop.terminal.global_position.y, 0), shop.terminal.global_position + Vector3(0, -0.15, 0))
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("24_werkstatt_pc.png"))
+	print("Screenshot 24_werkstatt_pc")
+	shop.oeffnen()
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("25_shop.png"))
+	print("Screenshot 25_shop")
+	Game.hud.close_dialog()

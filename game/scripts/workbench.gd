@@ -20,6 +20,9 @@ var drawers: Array = []
 var place_zone: Clickable
 var _ghost: MeshInstance3D
 var _spawned := 0
+## Aktives Tastatur-Maus-Set (Peripherie.SETS)
+var peripherie := "standard"
+var _eingabe := {}   ## "tastatur"/"maus" -> {dev, end, modell, form}
 
 
 func setup(no_: int, monitor_def: Array) -> Workbench:
@@ -268,10 +271,11 @@ func _desk_items() -> void:
 		cables[v[0]] = c
 	# Tastatur und Maus (USB-A, Kabel fest am Gerät)
 	# Aus Spielersicht (Blick nach +Z) liegt +X links: Tastatur vor dem Monitor, Maus rechts daneben.
-	cables["kbd"] = _usb_device("USB-Tastatur", Vector3(0.42, TOP, -0.25), Vector3(0.44, 0.022, 0.14), "USB-Tastatur, deutsches Layout (QWERTZ).\nOhne Tastatur nimmt der PC keine Tastenanschläge an.", -0.02)
+	cables["kbd"] = _usb_device("tastatur", Vector3(0.42, TOP, -0.25), -0.02)
 	cables["kbd"].set_meta("geraet", "tastatur")
-	cables["mouse"] = _usb_device("USB-Maus", Vector3(0.1, TOP, -0.25), Vector3(0.06, 0.035, 0.105), "Optische USB-Maus, liegt rechts.\nOhne Maus gibt es keinen Mauszeiger – Klicken auf dem Bildschirm geht nicht.", 0.03)
+	cables["mouse"] = _usb_device("maus", Vector3(0.1, TOP, -0.25), 0.03)
 	cables["mouse"].set_meta("geraet", "maus")
+	peripherie_setzen(Peripherie.aktiv())
 	# Hocker
 	var st := Vector3(0.1, 0, -0.75)
 	Build.cylinder(self, 0.18, 0.05, st + Vector3(0, 0.68, 0), Color(0.15, 0.15, 0.17))
@@ -279,25 +283,58 @@ func _desk_items() -> void:
 	Build.cylinder(self, 0.24, 0.03, st + Vector3(0, 0.03, 0), Color(0.15, 0.15, 0.17))
 
 
-func _usb_device(name_: String, pos: Vector3, sz: Vector3, info: String, plug_x: float) -> Cable:
+## Tastatur oder Maus (art "tastatur"/"maus") mit fest angeschlossenem USB-Kabel; das Modell
+## baut peripherie_setzen().
+func _usb_device(art: String, pos: Vector3, plug_x: float) -> Cable:
 	var dev := Clickable.new()
-	dev.display_name = name_
 	dev.position = pos
 	add_child(dev)
-	Build.box(dev, sz, Vector3(0, sz.y / 2, 0), Color(0.12, 0.12, 0.13))
-	if sz.x > 0.2:
-		for row in 5:
-			Build.box(dev, Vector3(sz.x - 0.04, 0.004, 0.018), Vector3(0, sz.y + 0.002, -0.05 + row * 0.024), Color(0.22, 0.22, 0.24))
-	Build.collider(dev, sz + Vector3(0, 0.01, 0), Vector3(0, sz.y / 2, 0))
-	dev.inspect_text = info
 	var end := Node3D.new()
-	end.position = Vector3(0, sz.y / 2, sz.z / 2)
 	dev.add_child(end)
 	var c: Cable = Cable.new().setup("usb", Color(0.1, 0.1, 0.1), 1.6, 0.0025)
 	add_child(c)
-	c.add_plug("usb_a", "USB-A-Stecker (%s)" % name_.replace("USB-", ""), Color(0.15, 0.15, 0.16), rest(plug_x, -0.08, PI))
+	c.add_plug("usb_a", "USB-A-Stecker (%s)" % ("Tastatur" if art == "tastatur" else "Maus"), Color(0.15, 0.15, 0.16), rest(plug_x, -0.08, PI))
 	c.fixed_b = end
+	_eingabe[art] = {"dev": dev, "end": end, "modell": null, "form": null}
 	return c
+
+
+## Legt das Tastatur-Maus-Set der Stufe (Peripherie.SETS) auf die Werkbank; Kabel bleiben gesteckt.
+func peripherie_setzen(id: String) -> void:
+	peripherie = id
+	var d := Peripherie.daten(id)
+	for art in _eingabe:
+		var e: Dictionary = _eingabe[art]
+		var dev: Clickable = e["dev"]
+		if e["modell"]:
+			e["modell"].free()
+			e["form"].free()
+		var m := Node3D.new()
+		dev.add_child(m)
+		var g: Vector3 = PeripherieModell.tastatur(m, id) if art == "tastatur" else PeripherieModell.maus(m, id)
+		e["modell"] = m
+		e["form"] = Build.collider(dev, g + Vector3(0, 0.01, 0), Vector3(0, g.y / 2, 0))
+		_huelle(dev, g)
+		e["end"].position = Vector3(0, g.y / 2 if art == "maus" else 0.012, g.z / 2)
+		dev.display_name = d[art]
+		dev.inspect_text = d[art + "_info"]
+
+
+## Unsichtbarer Quader in Modellgröße: die Fokus-Umrandung (Interactable) misst nur direkte Meshes.
+func _huelle(dev: Node3D, g: Vector3) -> void:
+	var h: MeshInstance3D = dev.get_node_or_null("Huelle")
+	if h == null:
+		h = MeshInstance3D.new()
+		h.name = "Huelle"
+		h.mesh = BoxMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0, 0, 0, 0)
+		h.material_override = mat
+		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dev.add_child(h)
+	h.mesh.size = g
+	h.position.y = g.y / 2
 
 
 # ---------------------------------------------------------------- PC abstellen

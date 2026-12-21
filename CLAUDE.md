@@ -22,6 +22,7 @@ game/                  Godot-Projekt (project.godot)
 | `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
 | `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
+| `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Tastatur-Maus-Sets (Standard, Komfort, Profi): Katalog, Kauf aus der Werkstattkasse, aktives Set (`user://werkstatt.cfg`); detaillierte Modelle mit deutschem ISO-Layout; Werkstatt-PC mit Shop am Stehpult |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
