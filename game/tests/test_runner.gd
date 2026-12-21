@@ -79,7 +79,7 @@ func check(cond: bool, text: String) -> void:
 func aim(pos: Vector3, ziel: Vector3) -> void:
 	var p = Game.player
 	p.global_position = pos
-	var d: Vector3 = (ziel - (pos + Vector3(0, 1.65, 0))).normalized()
+	var d: Vector3 = (ziel - (pos + Vector3(0, p.camera.position.y, 0))).normalized()
 	p.rotation.y = atan2(-d.x, -d.z)
 	p._pitch = asin(d.y)
 	p.camera.rotation.x = p._pitch
@@ -991,6 +991,8 @@ func _run13() -> void:
 		check(not f.strom_ok, "Unter Spannung geöffnet: Abzug")
 	if mode == "shot":
 		await _shot13_innen()
+	elif mode == "gold":
+		await _pc_hinlegen_test(pc)
 	pc.eps_einrasten()
 	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
 	if mode == "bronze":
@@ -1060,8 +1062,85 @@ func _shot13_innen() -> void:
 		pc.drehen_90()
 		await wait(0.6)
 	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
+	pc.drehen_90()
+	await wait(0.6)
+	await _pc_hinlegen_test(pc)
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
 	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
 	Engine.time_scale = 4.0
+
+
+## Unterste Kante des Gehäuses (Welt-y) und Mitte der Grundfläche.
+func _pc_unterkante(pc: OfficePC) -> float:
+	var m := pc.masse()
+	var y := INF
+	for ix in [-1, 1]:
+		for iy in [0, 1]:
+			for iz in [-1, 1]:
+				y = minf(y, (pc.global_transform * Vector3(ix * m.x / 2, iy * m.y, iz * m.z / 2)).y)
+	return y
+
+
+func _pc_mitte(pc: OfficePC) -> Vector3:
+	return pc.global_transform * Vector3(0, pc.masse().y / 2, 0)
+
+
+## [L] PC hinlegen, liegend drehen, [C] hinhocken, Seitenteil liegend abnehmen, wieder aufstellen.
+func _pc_hinlegen_test(pc: GamingPC) -> void:
+	var mitte := _pc_mitte(pc)
+	var glas_vorher := pc.global_transform.basis.x
+	var p = Game.player
+	aim(Vector3(mitte.x, 0, 2.75), mitte)
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99, "[L] am Gehäuse: PC liegt, Glasseite oben")
+	check(absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegender PC liegt auf der Platte (Unterkante %.3f, Platte %.3f)" % [_pc_unterkante(pc), Workbench.TOP])
+	var m2 := _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegt an derselben Stelle (Versatz %.3f m)" % Vector2(m2.x - mitte.x, m2.z - mitte.z).length())
+	check("aufstellen" in Game.fall.pc_prompt(p), "Prompt bietet [L] aufstellen an")
+	pc.drehen_90()
+	await wait(0.6)
+	m2 = _pc_mitte(pc)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99 and absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegend um 90° gedreht: bleibt flach auf der Platte")
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegend dreht der PC auf der Stelle")
+	pc.drehen(-PI / 2)
+	await wait(0.6)
+	# [C] hinhocken
+	Input.parse_input_event(_aktion("hocken", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("hocken", false))
+	await wait(0.6)
+	check(p.hockt and p.camera.position.y < Player.AUGE_HOCKE + 0.05, "[C] hinhocken senkt die Augenhöhe (%.2f m)" % p.camera.position.y)
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	check(pc.side_open, "Glasseite ist für den Liegend-Test abgenommen")
+	var s_ab: Vector3 = pc._seite.global_position
+	check(s_ab.y > Workbench.TOP + 0.1 and s_ab.z > _pc_mitte(pc).z + 0.2, "Liegend abgenommenes Glas steht hinter dem PC (y %.2f)" % s_ab.y)
+	var innen := pc.global_transform * Vector3(-0.06, 0.3, 0.05)
+	aim(Vector3(innen.x, 0, 2.85), innen)
+	await _shot("1_3_03_liegend")
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99 and absf(pc.global_position.y - Workbench.TOP) < 0.005, "[L] stellt den PC wieder auf")
+	m2 = _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01 and pc.global_transform.basis.x.dot(glas_vorher) > 0.99, "Aufgestellt an alter Stelle und Ausrichtung")
+	p.hockt = true
+	p.camera.position.y = Player.AUGE_HOCKE
+	aim(Vector3(mitte.x, 0, 2.85), mitte)
+	await _shot("1_3_03_hocke")
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	pc.hinlegen()
+	await wait(0.8)
+	pc.aufrichten()
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99, "Aufnehmen richtet einen liegenden PC sofort auf")
 
 
 # ---------------------------------------------------------------- Auftrag 1.4
