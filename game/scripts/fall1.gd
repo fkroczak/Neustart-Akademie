@@ -266,7 +266,7 @@ func ask_question(id: String) -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(60)
+	add_time(Peripherie.eingabe_zeit(60))   # Ticket tippen: schneller mit besserer Tastatur
 	last_line = "Alles klar, ich warte hier vorne. Danke!"
 	log_event("Gerät angenommen, Ticket angelegt")
 	Game.hud.close_dialog()
@@ -497,7 +497,7 @@ func os_eingabe() -> String:
 
 ## [E] am Monitor: Mit Desktop setzt man sich an den PC (Bildschirmmodus), sonst Statusmeldung.
 func on_monitor_click(m) -> void:
-	if m.shows_desktop():
+	if m.shows_desktop() or (m.zeigt_firmware() and Game.pc.has_method("bios_taste")):
 		Game.hud.bildschirm.betreten(m)
 		if os_eingabe() == "":
 			Game.msg("Weder Maus noch Tastatur angeschlossen – kein Mauszeiger, keine Tastenanschläge. Das OS lässt sich nicht bedienen.")
@@ -509,14 +509,14 @@ func on_monitor_click(m) -> void:
 
 func _os_shutdown() -> void:
 	Game.hud.close_dialog()
-	add_time(10)
+	add_time(Peripherie.eingabe_zeit(10))
 	log_event("OS: Herunterfahren gewählt")
 	Game.pc.request_shutdown()
 
 
 func _os_restart() -> void:
 	Game.hud.close_dialog()
-	add_time(10)
+	add_time(Peripherie.eingabe_zeit(10))
 	log_event("OS: Neustart gewählt")
 	Game.pc.request_restart()
 
@@ -533,7 +533,7 @@ func open_ticket() -> void:
 
 func save_doc(d: Dictionary) -> void:
 	if d != doc:
-		add_time(60)
+		add_time(Peripherie.eingabe_zeit(60))
 		log_event("Ticket dokumentiert")
 	doc = d
 

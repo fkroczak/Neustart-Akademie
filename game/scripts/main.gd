@@ -89,6 +89,12 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall15.new()
 		"1.6":
 			return Fall16.new()
+		"1.7":
+			return Fall17.new()
+		"1.8":
+			return Fall18.new()
+		"1.9":
+			return Fall19.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -314,6 +320,7 @@ func _network() -> void:
 
 
 func _lab_details() -> void:
+	add_child(WerkstattPoster.new())
 	# ESD-Zone: gelb-schwarze Bodenmarkierung vor den Werkbänken
 	var x0 := -3.4
 	var x1 := 3.4

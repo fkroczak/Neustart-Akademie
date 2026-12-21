@@ -6,6 +6,7 @@ extends RefCounted
 
 ## befehl -> [App-Kennung, Anzeigename, Symbol, Kapitel]
 const KATALOG := {
+	"explorer": ["explorer", "Explorer", "ordner", 1],
 	"cmd": ["cmd", "Eingabeaufforderung", "konsole", 2],
 	"control": ["control", "Systemsteuerung", "zahnrad", 2],
 	"msinfo32": ["msinfo32", "Systeminformationen", "info", 2],
@@ -27,7 +28,7 @@ const KATALOG := {
 
 ## Kurzformen, die Windows ebenfalls annimmt
 const ALIASE := {
-	"cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
+	"explorer.exe": "explorer", "cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
 	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
 	"compmgmt": "compmgmt.msc", "services": "services.msc",
 }

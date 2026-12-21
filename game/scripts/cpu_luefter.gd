@@ -13,6 +13,7 @@ var zustand := "ok"
 var pc = null                   ## GamingPC
 var _teile: Node3D
 var _rotor: Node3D
+var _wackel_t := 0.0
 
 
 ## Baut Rahmen, Rotor und Leuchtstreifen; rgb/staub sammeln die Meshes für den PC.
@@ -77,10 +78,15 @@ func drehen(real_delta: float, an: bool, temp: float) -> void:
 	if not an or zustand in ["ab", "neu_lose"]:
 		return
 	if zustand == "defekt":
-		_rotor.rotate_object_local(Vector3.BACK, real_delta * randf_range(0.0, 4.0))
-		_rotor.position.x = randf_range(-0.0012, 0.0012)
+		# Ausgeschlagenes Lager: dreht langsam und ruckend, die Nabe taumelt sichtbar (Kippen + Versatz)
+		_wackel_t += real_delta
+		var spin := _rotor.rotation.z + real_delta * (6.0 if fmod(_wackel_t, 0.7) < 0.45 else 0.8)
+		_rotor.rotation = Vector3(sin(_wackel_t * 23.0) * 0.07, cos(_wackel_t * 19.0) * 0.07, spin)
+		_rotor.position = Vector3(sin(_wackel_t * 31.0) * 0.002, cos(_wackel_t * 27.0) * 0.002, -0.013)
 		return
-	_rotor.position.x = 0.0
+	_rotor.position = Vector3(0, 0, -0.013)
+	_rotor.rotation.x = 0.0
+	_rotor.rotation.y = 0.0
 	var u: float = drehzahl_cpu_fan(temp) if zustand != "cha_fan" else 1000.0
 	_rotor.rotate_object_local(Vector3.BACK, real_delta * u / 40.0)
 

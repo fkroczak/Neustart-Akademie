@@ -23,6 +23,8 @@ var _spawned := 0
 ## Aktives Tastatur-Maus-Set (Peripherie.SETS)
 var peripherie := "standard"
 var _eingabe := {}   ## "tastatur"/"maus" -> {dev, end, modell, form}
+var bootstick: Clickable   ## aktiver Boot-Stick in der Schublade „Peripherie“
+var _peripherie_lade: Drawer
 
 
 func setup(no_: int, monitor_def: Array) -> Workbench:
@@ -127,6 +129,10 @@ func _fill_drawers() -> void:
 			"Schraubendreher-Set: PH0, PH1, PH2, TX10, TX15, TX25.\nKreuzschlitz PH2 passt auf die meisten Gehäuse- und Netzteilschrauben.", _nehmen("Schraubendreher"))
 	w.add_item("Kunststoff-Hebelwerkzeug (Spudger)", Vector3(0.012, 0.006, 0.15), Vector3(0.05, 0, 0.12), Color(0.15, 0.15, 0.15),
 		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.")
+	w.add_item("Netzteiltester", Vector3(0.06, 0.025, 0.1), Vector3(0.0, 0, 0.32), Color(0.85, 0.8, 0.2),
+		"ATX-Netzteiltester: misst +12 V, +5 V, +3,3 V, +5 V Standby und Power Good. Wird statt des Mainboards an den ATX-24-Pin gesteckt.", _nehmen("Netzteiltester"))
+	w.add_item("Multimeter", Vector3(0.08, 0.035, 0.15), Vector3(0.16, 0, 0.32), Color(0.95, 0.75, 0.1),
+		"Digitalmultimeter: Gleichspannung (DC), Wechselspannung, Widerstand, Durchgang. Knopfzelle messen: DC 20 V, rot an Plus, schwarz an Minus.", _nehmen("Multimeter"))
 	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
 	w.add_item("ESD-Armband (gesperrt)", Vector3(0.08, 0.01, 0.08), Vector3(0.18, 0, 0.12), Color(0.15, 0.3, 0.6),
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
@@ -140,14 +146,16 @@ func _fill_drawers() -> void:
 	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.")
 	var pe: Drawer = by["Peripherie"]
 	pe.add_item("Ersatz-USB-Tastatur", Vector3(0.44, 0.022, 0.14), Vector3(0, 0, 0.1), Color(0.12, 0.12, 0.13), "Werkstatt-Tastatur (QWERTZ).")
-	pe.add_item("USB-Stick „Rettungsstick“", Vector3(0.02, 0.008, 0.055), Vector3(-0.15, 0, 0.3), Color(0.9, 0.5, 0.1),
-		"Bootfähiger Stick mit MemTest86+ (Speichertest) und Clonezilla (Datenträger klonen).")
+	_peripherie_lade = pe
+	bootstick_setzen(Peripherie.aktiv("boot"))
 	pe.add_item("USB-Maus", Vector3(0.06, 0.035, 0.105), Vector3(0.1, 0, 0.3), Color(0.12, 0.12, 0.13), "Werkstatt-Maus.")
 	var kab: Drawer = by["Kabel"]
 	kab.add_item("Patchkabel Cat 6A, 2 m (blau)", Vector3(0.12, 0.03, 0.12), Vector3(-0.12, 0, 0.12), Color(0.15, 0.35, 0.8),
 		"Netzwerk-Patchkabel RJ45, Cat 6A (bis 10 Gbit/s). Verbindet PC und Netzwerkdose.", func(p): spawn_patch(p))
 	kab.add_item("Kaltgerätekabel 1,8 m", Vector3(0.12, 0.04, 0.12), Vector3(0.1, 0, 0.12), Color(0.06, 0.06, 0.06),
 		"Netzkabel Schuko auf C13 (Kaltgerätestecker), 10 A.", func(p): spawn_power(p))
+	kab.add_item("SATA-Datenkabel 50 cm", Vector3(0.1, 0.01, 0.08), Vector3(0.0, 0, 0.32), Color(0.75, 0.1, 0.1),
+		"SATA-Datenkabel, 7-polig, mit Metall-Rastnasen, ein Ende gewinkelt. Nicht knicken.", _nehmen("SATA-Datenkabel"))
 	var e: Drawer = by["Ersatzteile"]
 	e.add_item("DDR4-RAM 8 GB", Vector3(0.133, 0.003, 0.031), Vector3(-0.15, 0, 0.1), Color(0.1, 0.35, 0.15),
 		"DDR4-3200 UDIMM, 288 Pins. Kerbe sitzt anders als bei DDR5 – nicht vertauschbar.")
@@ -155,12 +163,14 @@ func _fill_drawers() -> void:
 		"DDR5-5600 UDIMM, 288 Pins, eigener Spannungsregler (PMIC) auf dem Modul.")
 	e.add_item("M.2-SSD 1 TB (NVMe)", Vector3(0.022, 0.003, 0.08), Vector3(0.05, 0, 0.12), Color(0.1, 0.1, 0.12),
 		"M.2 2280, PCIe 4.0 x4 (NVMe). Wird mit einer M3-Schraube befestigt.")
+	e.add_item("Ersatz-Netzteil 750 W", Vector3(0.15, 0.086, 0.14), Vector3(0.1, 0, 0.32), Color(0.12, 0.12, 0.13),
+		"ATX-Netzteil 750 W, 80 PLUS Gold, mit ATX-24-Pin, EPS 4+4, PCIe-Kabeln.", _nehmen("Ersatz-Netzteil 750 W"))
 	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.")
 	var l: Drawer = by["Lüfter & Kühlung"]
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),
 		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.", _nehmen("Gehäuselüfter 120 mm"))
 	l.add_item("CMOS-Batterie CR2032", Vector3(0.02, 0.0032, 0.02), Vector3(0.1, 0, 0.1), Color(0.75, 0.75, 0.78),
-		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.")
+		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.", _nehmen("CMOS-Batterie CR2032"))
 	l.add_item("Druckluftspray", Vector3(0.06, 0.06, 0.2), Vector3(0.2, 0, 0.12), Color(0.2, 0.5, 0.75),
 		"Druckluftspray (nicht brennbar) zum Ausblasen von Kühlern, Lüftern und Staubfiltern.\nLüfter dabei festhalten, Dose aufrecht halten.", _nehmen("Druckluftspray"))
 	var ad: Drawer = by["Adapter"]
@@ -329,9 +339,38 @@ func peripherie_setzen(id: String) -> void:
 		e["modell"] = m
 		e["form"] = Build.collider(dev, g + Vector3(0, 0.01, 0), Vector3(0, g.y / 2, 0))
 		_huelle(dev, g)
-		e["end"].position = Vector3(0, g.y / 2 if art == "maus" else 0.012, g.z / 2)
+		e["end"].position = Vector3(0, 0.007 if art == "maus" else g.y * 0.55, g.z / 2 + 0.006)
 		dev.display_name = d[art]
 		dev.inspect_text = d[art + "_info"]
+
+
+## Legt den Boot-Stick (Peripherie.BOOTSTICKS) in die Schublade „Peripherie“.
+func bootstick_setzen(id: String) -> void:
+	var d := Peripherie.daten(id)
+	if bootstick:
+		bootstick.free()
+	bootstick = _peripherie_lade.add_item(d["name"], d["groesse"], Vector3(-0.15, 0, 0.3), d["farbe"], d["info"])
+	bootstick.set_meta("boot", id)
+	var g: Vector3 = d["groesse"]
+	var metall := Color(0.75, 0.76, 0.78)
+	match id:
+		"isolaufwerk":
+			# Display und drei Bedientasten oben, USB-C-Buchse an der Stirnseite
+			Build.box(bootstick, Vector3(0.03, 0.0008, 0.018), Vector3(0, g.y + 0.0004, 0.018), Color(0.25, 0.55, 0.85), 0.8)
+			var t := Build.label(bootstick, "ISO 3/12\nMemTest86+", Vector3(0, g.y + 0.0009, 0.018), 18, Color(1, 1, 1), 0.00009)
+			t.rotation_degrees = Vector3(-90, 180, 0)
+			for i in 3:
+				Build.box(bootstick, Vector3(0.007, 0.0012, 0.007), Vector3(0.012 - i * 0.012, g.y + 0.0006, -0.01), Color(0.35, 0.36, 0.38))
+			Build.box(bootstick, Vector3(0.009, 0.003, 0.001), Vector3(0, g.y / 2, g.z / 2 + 0.0004), Color(0.05, 0.05, 0.05))
+			var m := Build.label(bootstick, "IMAGODRIVE MINI PRO", Vector3(0, g.y + 0.0004, -0.03), 22, Color(0.7, 0.72, 0.75), 0.0001)
+			m.rotation_degrees = Vector3(-90, 180, 0)
+			Build.box(bootstick, Vector3(0.002, 0.003, 0.006), Vector3(-g.x / 2 - 0.0008, g.y / 2, -0.02), Color(0.85, 0.2, 0.15))   # Schreibschutz-Schalter
+		_:
+			# USB-A-Stecker aus Metall an der Stirnseite
+			Build.box(bootstick, Vector3(0.012, 0.0045, 0.012), Vector3(0, g.y / 2, g.z / 2 + 0.006), metall)
+			if id == "multiboot":
+				var l := Build.label(bootstick, "FLINKDISK 128", Vector3(0, g.y + 0.0004, -0.002), 20, Color(1, 1, 1), 0.0001)
+				l.rotation_degrees = Vector3(-90, 180, 0)
 
 
 ## Unsichtbarer Quader in Modellgröße: die Fokus-Umrandung (Interactable) misst nur direkte Meshes.

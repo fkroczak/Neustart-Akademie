@@ -20,7 +20,7 @@ const WINX := [
 	["Installierte Apps", "appwiz.cpl"], ["Energieoptionen", "powercfg.cpl"], ["Ereignisanzeige", "eventvwr.msc"],
 	["System", "msinfo32"], ["Geräte-Manager", "devmgmt.msc"], ["Netzwerkverbindungen", "ncpa.cpl"],
 	["Datenträgerverwaltung", "diskmgmt.msc"], ["Computerverwaltung", "compmgmt.msc"], ["Terminal", "cmd"],
-	["", ""], ["Task-Manager", "taskmgr"], ["Einstellungen", "control"], ["Suchen", "suchen"], ["Ausführen", "run"],
+	["", ""], ["Task-Manager", "taskmgr"], ["Einstellungen", "control"], ["Datei-Explorer", "explorer"], ["Suchen", "suchen"], ["Ausführen", "run"],
 	["", ""], ["Herunterfahren", "shutdown /s /t 0"], ["Neu starten", "shutdown /r /t 0"], ["Desktop", "desktop"],
 ]
 
@@ -144,7 +144,7 @@ func _taskleiste() -> void:
 	_leiste_mitte = mitte
 	leiste.add_child(mitte)
 	for e in [["start", "Start", func(): start_umschalten()], ["suche", "Suchen", func(): start_umschalten(true, true)],
-			["monitor", "Hardware-Monitor", func(): starten("hwmon")]]:
+			["ordner", "Explorer", func(): starten("explorer")], ["monitor", "Hardware-Monitor", func(): starten("hwmon")]]:
 		var b := _leisten_knopf(e[0], e[1])
 		b.set_meta("art", e[0])
 		b.pressed.connect(e[2])
@@ -634,6 +634,8 @@ func taste_event(e: InputEventKey) -> void:
 		match code:
 			KEY_R:
 				starten("run")
+			KEY_E:
+				starten("explorer")
 			KEY_X:
 				winx_umschalten()
 			KEY_D:
@@ -797,7 +799,11 @@ func _aktualisieren() -> void:
 	_winx.visible = winx_offen
 	if _winx_knoepfe.size() > 0:
 		_winx.reset_size()
-		_winx.position = Vector2(8, HOEHE - LEISTE - _winx.size.y - 6)
+		# Wie unter Windows 11 mit zentrierter Taskleiste: über der Start-Schaltfläche
+		var start_x := 8.0
+		if _leiste_mitte.get_child_count() > 0:
+			start_x = (_leiste_mitte.get_child(0) as Control).global_position.x
+		_winx.position = Vector2(start_x, HOEHE - LEISTE - _winx.size.y - 6)
 	for i in _winx_knoepfe.size():
 		var b: Button = _winx_knoepfe[i][0]
 		var z: Array = FensterBefehle.zerlegen(_winx_knoepfe[i][1])
@@ -808,6 +814,19 @@ func _aktualisieren() -> void:
 	for b in _leiste_mitte.get_children():
 		if b.get_meta("art", "") == "monitor":
 			b.visible = ist_gebaut("hwmon")
+
+
+## Uhr im Infobereich: Mit CMOS-Batterie (Gaming-PC) zeigt sie die Systemuhr des PCs,
+## nach einem CMOS-Reset also das Werksdatum – wie unter Windows ohne Zeitsynchronisierung.
+func uhr_text() -> String:
+	var cmos = pc.get("cmos") if pc else null
+	if cmos != null and cmos.has_method("uhr_text"):
+		var teile: PackedStringArray = str(cmos.uhr_text()).split(" ")
+		if teile.size() == 2:
+			return "%s\n%s" % [teile[1], teile[0]]
+	var now := int(Fall1.START_CLOCK + (Game.fall.game_time if Game.fall else 0.0))
+	var d := Time.get_date_dict_from_system()
+	return "%02d:%02d\n%02d.%02d.%d" % [now / 3600 % 24, (now / 60) % 60, d["day"], d["month"], d["year"]]
 
 
 ## Zeitstempel für das Ereignisprotokoll (Spieluhr, heutiges Datum).
@@ -846,10 +865,7 @@ func _process(delta: float) -> void:
 		pc = Game.pc
 	if _uhr == null:
 		return
-	if Game.fall:
-		var now := int(Fall1.START_CLOCK + Game.fall.game_time)
-		var d := Time.get_date_dict_from_system()
-		_uhr.text = "%02d:%02d\n%02d.%02d.%d" % [now / 3600, (now / 60) % 60, d["day"], d["month"], d["year"]]
+	_uhr.text = uhr_text()
 	if pc and Game.net:
 		_netz_symbol.art = "netz" if "VLAN" in str(Game.net.status_short(pc)) else "netz_aus"
 		_netz_symbol.queue_redraw()

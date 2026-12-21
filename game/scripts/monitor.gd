@@ -207,8 +207,18 @@ func shows_desktop() -> bool:
 	return shown.begins_with("desktop")
 
 
+## Zeigt den Startbildschirm (POST) oder das UEFI-Setup – dann kann man sich mit Tastatur davorsetzen.
+func zeigt_firmware() -> bool:
+	return shown.begins_with("post") or shown.begins_with("bios")
+
+
 func _set_screen(st: String, inp: String) -> void:
 	var key := st + "|" + inp
+	# Veränderliche Inhalte (UEFI-Auswahl, Uhr am Desktop) erneuern die Anzeige
+	if _pc and st == "bios" and _pc.has_method("bios_text"):
+		key += "|" + _pc.bios_text()
+	elif _pc and st == "desktop" and _pc.has_method("laufwerke_text"):
+		key += "|" + _pc.laufwerke_text()
 	if key == shown:
 		return
 	shown = key
@@ -226,6 +236,9 @@ func _set_screen(st: String, inp: String) -> void:
 		"post":
 			bg = Color(0, 0, 0)
 			txt = "%s\n\n\nF2 = BIOS-Setup     F12 = Boot-Menü" % (_pc.post_logo if _pc else "BIOS")
+		"bios":
+			bg = Color(0.05, 0.08, 0.3)
+			txt = _pc.bios_text() if _pc and _pc.has_method("bios_text") else ""
 		"boot":
 			bg = Color(0, 0, 0)
 			txt = "Wird gestartet ..."
@@ -235,6 +248,8 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Fenster OS (fiktiv)\nAngemeldet: %s\n\n[ Start ]   Desktop bereit" % (_pc.os_benutzer if _pc else "")
 			if net != "":
 				txt += "\nNetzwerk: " + net
+			if _pc and _pc.has_method("laufwerke_text"):
+				txt += "\n" + _pc.laufwerke_text()
 		"shutdown":
 			bg = Color(0.05, 0.2, 0.45)
 			txt = "Wird heruntergefahren ..."

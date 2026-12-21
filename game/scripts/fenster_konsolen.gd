@@ -18,6 +18,7 @@ static func registrieren(os) -> void:
 		var kennung: String = id
 		os.app_fabriken[kennung] = func(o): return oeffnen(o, kennung)
 	os.app_fabriken["cmd"] = func(o): return FensterCmd.oeffnen(o)
+	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
 
 
 static func oeffnen(os, id: String) -> FensterOSFenster:
@@ -27,6 +28,9 @@ static func oeffnen(os, id: String) -> FensterOSFenster:
 	match id:
 		"compmgmt":
 			_computerverwaltung(os, f)
+		"explorer":
+			f.custom_minimum_size = Vector2(620, 0)
+			_explorer(os, f)
 		"control":
 			_systemsteuerung(os, f)
 		"sysdm":
@@ -159,10 +163,19 @@ static func _gaming(pc) -> bool:
 ## Gerätedaten des PCs (fiktive Hersteller).
 static func hardware(pc) -> Dictionary:
 	if _gaming(pc):
-		return {"modell": "Aerion X5 (Eigenbau)", "hersteller": "Eigenbau", "board": "Valtor B650 Pro", "cpu": "Arkon X8 7800, 8 Kerne, 4,2 GHz",
+		var hw := {"modell": "Aerion X5 (Eigenbau)", "hersteller": "Eigenbau", "board": "Valtor B650 Pro", "cpu": "Arkon X8 7800, 8 Kerne, 4,2 GHz",
 			"gpu": "Nordlicht GX 7700", "ram": "32,0 GB", "ssd": "Kronwerk NVMe SSD 1 TB", "gb": 931.51, "bios": "Valtor UEFI 1.42, 12.03.2025"}
+		if pc.get("cmos") != null:
+			hw["ram"] = "32,0 GB (" + str(pc.cmos.ram_text()).trim_prefix("32 GB ") + ")"
+		return hw
 	return {"modell": "Kronwerk M3", "hersteller": "Kronwerk", "board": "Kronwerk M3-Board", "cpu": "Arkon X4 5400, 4 Kerne, 3,6 GHz",
 		"gpu": "Arkon Onboard-Grafik", "ram": "16,0 GB", "ssd": "Kronwerk SSD 512 GB", "gb": 476.94, "bios": "Kronwerk UEFI 2.07, 05.11.2024"}
+
+
+## Zweite Festplatte (Daten, D:) – nur sichtbar, wenn das Mainboard sie über SATA erkennt.
+static func hdd(pc) -> bool:
+	var sp = pc.get("speicher") if pc else null
+	return sp != null and sp.hdd_erkannt()
 
 
 static func _systeminfo(pc) -> Array:
@@ -187,7 +200,7 @@ static func _geraete_manager(os) -> Control:
 		["Audio, Video und Gamecontroller", ["High Definition Audio-Gerät"]],
 		["Bildschirmadapter", [hw["gpu"]]],
 		["Computer", ["ACPI x64-basierter PC"]],
-		["Laufwerke", [hw["ssd"]]],
+		["Laufwerke", [hw["ssd"]] + (["Kronwerk HDD 2 TB SATA"] if hdd(pc) else [])],
 		["Monitore", ["Generischer PnP-Monitor"]],
 		["Netzwerkadapter", ["Kronwerk Gigabit-Netzwerkadapter"]],
 		["Prozessoren", [hw["cpu"]]],
@@ -213,22 +226,32 @@ static func _datentraeger(os) -> Control:
 	var c := gb - 0.1 - 0.75
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], [
+	var zeilen := [
 		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(c * 0.74)],
 		["(Datenträger 0 Partition 1)", "Einfach", "Basis", "", "Fehlerfrei (EFI-Systempartition)", "100 MB", "100 MB"],
-		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"],
-	], [160, 70, 60, 90, 330, 90, 110]))
-	# Grafische Ansicht von Datenträger 0
+		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"]]
+	if hdd(os.pc):
+		zeilen.insert(1, ["(D:) Daten", "Einfach", "Basis", "NTFS", "Fehlerfrei (Primäre Partition)", _gb(1863.01), _gb(712.4)])
+	v.add_child(_tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], zeilen,
+		[160, 70, 60, 90, 330, 90, 110]))
+	# Grafische Ansicht: je Datenträger eine Zeile
+	v.add_child(_datentraeger_zeile("Datenträger 0\nBasis\n%s\nOnline" % _gb(gb), [["100 MB\nFehlerfrei (EFI)", 60],
+		["(C:) System\n%s NTFS\nFehlerfrei (Startpartition)" % _gb(c), 470], ["750 MB\nFehlerfrei (Wiederherst.)", 110]]))
+	if hdd(os.pc):
+		v.add_child(_datentraeger_zeile("Datenträger 1\nBasis\n%s\nOnline" % _gb(1863.01), [["(D:) Daten\n%s NTFS\nFehlerfrei (Primäre Partition)" % _gb(1863.01), 640]]))
+	return v
+
+
+static func _datentraeger_zeile(kopf: String, felder: Array) -> HBoxContainer:
 	var zeile := HBoxContainer.new()
-	zeile.custom_minimum_size.y = 70
+	zeile.custom_minimum_size.y = 64
 	zeile.add_theme_constant_override("separation", 2)
-	v.add_child(zeile)
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", FensterOSFenster.stil(Color(0.93, 0.94, 0.96), 2))
 	info.custom_minimum_size.x = 120
-	info.add_child(_label("Datenträger 0\nBasis\n%s\nOnline" % _gb(gb), 12))
+	info.add_child(_label(kopf, 11))
 	zeile.add_child(info)
-	for p in [["100 MB\nFehlerfrei (EFI)", 60], ["(C:) System\n%s NTFS\nFehlerfrei (Startpartition)" % _gb(c), 470], ["750 MB\nFehlerfrei (Wiederherst.)", 110]]:
+	for p in felder:
 		var feld := PanelContainer.new()
 		var s := FensterOSFenster.stil(Color.WHITE, 0, Color(0.7, 0.72, 0.75))
 		s.border_width_top = 6
@@ -241,7 +264,41 @@ static func _datentraeger(os) -> Control:
 		l.clip_text = true
 		feld.add_child(l)
 		zeile.add_child(feld)
-	return v
+	return zeile
+
+
+## Explorer, „Dieser PC“: Laufwerke mit Belegung, wie man sie dem Kunden zeigt.
+static func _explorer(os, f: FensterOSFenster) -> void:
+	var hw := hardware(os.pc)
+	var c: float = hw["gb"] - 0.85
+	f.inhalt.add_child(_label("Dieser PC", 15, AKZENT))
+	f.inhalt.add_child(_label("Geräte und Laufwerke (%d)" % (2 if hdd(os.pc) else 1), 12, Color(0.42, 0.44, 0.48)))
+	var raster := GridContainer.new()
+	raster.columns = 2
+	raster.add_theme_constant_override("h_separation", 24)
+	raster.add_theme_constant_override("v_separation", 12)
+	f.inhalt.add_child(raster)
+	var laufwerke := [["System (C:)", c, c * 0.74]]
+	if hdd(os.pc):
+		laufwerke.append(["Daten (D:)", 1863.01, 712.4])
+	for lw in laufwerke:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		h.add_child(FensterSymbol.neu("festplatte", 36, Color(0.35, 0.38, 0.42)))
+		var v := VBoxContainer.new()
+		v.add_child(_label(lw[0], 13))
+		var balken := ProgressBar.new()
+		balken.show_percentage = false
+		balken.custom_minimum_size = Vector2(220, 12)
+		balken.value = 100.0 * (1.0 - lw[2] / lw[1])
+		balken.add_theme_stylebox_override("background", FensterOSFenster.stil(Color(0.88, 0.89, 0.91), 1, Color(0.75, 0.76, 0.78)))
+		balken.add_theme_stylebox_override("fill", FensterOSFenster.stil(Color(0.15, 0.55, 0.9), 1))
+		v.add_child(balken)
+		v.add_child(_label("%s frei von %s" % [_gb(lw[2]), _gb(lw[1])], 11, Color(0.42, 0.44, 0.48)))
+		h.add_child(v)
+		h.set_meta("laufwerk", lw[0])
+		raster.add_child(h)
+	f.set_meta("laufwerke", laufwerke.map(func(x): return x[0]))
 
 
 static func _gb(gb: float) -> String:
