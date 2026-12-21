@@ -302,6 +302,7 @@ func _run() -> void:
 
 	if mode == "shot":
 		await _screenshots()
+		await _peripherie_shots()
 		_finish()
 		return
 
@@ -522,7 +523,6 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("17_hilfe.png"))
 	print("Screenshot 17_hilfe")
 	Game.hud.show_help(false)
-	await _peripherie_shots(dir)
 
 
 func _finish() -> void:
@@ -564,7 +564,10 @@ func _peripherie_test(wb: Workbench) -> void:
 
 
 ## Nahaufnahmen der drei Sets an Werkbank 2 und der Shop-Dialog am Werkstatt-PC.
-func _peripherie_shots(dir: String) -> void:
+func _peripherie_shots() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	if dir == "":
+		dir = "user://"
 	var wb: Workbench = Game.benches[1]
 	var kb: Vector3 = wb._eingabe["tastatur"]["dev"].global_position
 	var cam := Camera3D.new()

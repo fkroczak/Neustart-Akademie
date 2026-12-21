@@ -25,6 +25,7 @@ func _ready() -> void:
 		if a.begins_with("--test="):
 			mode = a.substr(7)
 	Game.cables = {}
+	Game.shop = null
 	Game.monitors = []
 	Game.surfaces = []
 	Game.benches = []
@@ -36,7 +37,6 @@ func _ready() -> void:
 	Game.pc = null
 	Game.player = null
 	Game.net = null
-	Game.shop = null
 	# Testmodi außer "menu" starten direkt Auftrag 1.1
 	if mode != "" and mode != "menu":
 		Game.auftrag = "1.1"
@@ -58,9 +58,9 @@ func _ready() -> void:
 	_benches()
 	_network()
 	_lab_details()
-	_shop()
 	_cables()
 	_player()
+	_shop()
 	hud.show_help(true)
 	_add_runner()
 
