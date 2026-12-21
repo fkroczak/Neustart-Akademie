@@ -36,6 +36,8 @@ func _ready() -> void:
 		_run15.call_deferred()
 	elif Game.auftrag == "1.6":
 		_run16.call_deferred()
+	elif Game.auftrag == "1.7":
+		_run17.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -1631,6 +1633,152 @@ func _shot16_luefter() -> void:
 	check(ziel != null and str(ziel.display_name).begins_with("CPU-Lüfter"), "CPU-Lüfter lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
 	Game.player.inspecting = true
 	await _shot("1_6_02_luefter")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run17() -> void:
+	await wait(0.3)
+	var f: Fall17 = Game.fall
+	var pc: GamingPC = Game.pc
+	var nt: Netzteil = pc.netzteil
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall17 and nt.defekt and not nt.zwoelf_ok(), "Auftrag 1.7: +12 V außerhalb der Toleranz")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall17.FRAGEN_17:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wann"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Im Leerlauf läuft der PC")
+	await wait(0.3)
+	pc.belastung_umschalten()
+	var t := 0.0
+	while pc.state != OfficePC.S.OFF and t < 40.0:
+		await wait(0.1)
+		t += 0.1
+	check(pc.state == OfficePC.S.OFF and f.abschaltung_gesehen and pc.cpu_temp < 85.0, "Unter Last schlagartig aus, CPU kühl (%d °C)" % roundi(pc.cpu_temp))
+	check(f.malus.is_empty(), "Abschaltung durch das Netzteil kostet keinen Abzug")
+	if mode == "keine":
+		f.ask_question("windows")
+		f.save_doc({"fa": true, "os": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„OS neu installiert“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt17("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	if gm:
+		f.werkzeug_nehmen("Netzteiltester")
+		nt._atx_r()
+		check(nt.tester_dran and not nt.atx_am_board, "ATX-24-Pin am Netzteiltester")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzkabel für die Messung eingesteckt")
+		var mt := 0.0
+		while not f._tester_vorher and mt < 3.0:
+			await wait(0.1)
+			mt += 0.1
+		check(f._tester_vorher and "11.31" in nt._anzeige.text, "Tester zeigt +12 V 11,31 V (%s)" % nt._anzeige.text.get_slice("\n", 0))
+		pc.press_power()
+		check(pc.state == OfficePC.S.OFF, "Ohne ATX am Mainboard startet nichts")
+		if mode == "shot":
+			await _shot17_tester()
+			aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+			if not EsdArmband.angelegt:
+				esd.umschalten()
+		pw.plug_a.pull_out(null)
+	nt.tauschen()
+	check(nt.defekt, "Ohne Werkzeug und Ersatzteil kein Tausch")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
+	nt.tauschen()
+	check(not nt.defekt and nt.getauscht and nt.atx_am_board and nt.zwoelf_ok(), "Netzteil getauscht, ATX am Mainboard")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "tausch": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt17("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s %s" % [("ja" if gm else "nein"), str(f.malus)])
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "petrovic" in m2.status_text(), "Monitor zeigt Desktop (petrovic)")
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 120.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Abschaltung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("1_7_02_nachher")
+		Game.hud.bildschirm.verlassen()
+		Engine.time_scale = 4.0
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "last": true, "mess1": gm, "esd": gm, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt17(r["medal"])
+	if mode == "shot":
+		await _shot("1_7_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt17(medal: String) -> void:
+	check(Auftraege.medaille("1.7") == medal, "Fortschritt gespeichert: 1.7 = %s (%s)" % [medal, Auftraege.medaille("1.7")])
+	check(Auftraege.freigeschaltet("1.8") == (medal != "keine"), "Auftrag 1.8 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot17_tester() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ts: Vector3 = pc.netzteil._tester.global_position
+	aim(Vector3(ts.x - 0.05, 0, ts.z - 0.45), ts + Vector3(0, 0.03, 0))
+	Game.player.inspecting = true
+	await _shot("1_7_01_tester")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()

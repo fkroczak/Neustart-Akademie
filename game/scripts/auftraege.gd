@@ -13,7 +13,7 @@ const KATALOG := [
 	{"id": "1.4", "kapitel": 1, "titel": "„Piept und startet nicht“", "richtzeit": 30, "spielbar": true},
 	{"id": "1.5", "kapitel": 1, "titel": "„Wird zu warm, wird laut, stürzt bei Last ab“", "richtzeit": 45, "spielbar": true},
 	{"id": "1.6", "kapitel": 1, "titel": "„Rattert und schleift“", "richtzeit": 30, "spielbar": true},
-	{"id": "1.7", "kapitel": 1, "titel": "„Geht manchmal einfach aus“", "richtzeit": 45, "spielbar": false},
+	{"id": "1.7", "kapitel": 1, "titel": "„Geht manchmal einfach aus“", "richtzeit": 45, "spielbar": true},
 	{"id": "1.8", "kapitel": 1, "titel": "„Festplatte wird nicht erkannt“", "richtzeit": 30, "spielbar": false},
 	{"id": "1.9", "kapitel": 1, "titel": "„Uhrzeit falsch, BIOS-Meldung beim Start“", "richtzeit": 20, "spielbar": false},
 	{"id": "2.1", "kapitel": 2, "titel": "„PC wird immer langsamer, klickt“", "richtzeit": 90, "spielbar": false},

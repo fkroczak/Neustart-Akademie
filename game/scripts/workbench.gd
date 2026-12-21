@@ -129,6 +129,8 @@ func _fill_drawers() -> void:
 			"Schraubendreher-Set: PH0, PH1, PH2, TX10, TX15, TX25.\nKreuzschlitz PH2 passt auf die meisten Gehäuse- und Netzteilschrauben.", _nehmen("Schraubendreher"))
 	w.add_item("Kunststoff-Hebelwerkzeug (Spudger)", Vector3(0.012, 0.006, 0.15), Vector3(0.05, 0, 0.12), Color(0.15, 0.15, 0.15),
 		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.")
+	w.add_item("Netzteiltester", Vector3(0.06, 0.025, 0.1), Vector3(0.0, 0, 0.32), Color(0.85, 0.8, 0.2),
+		"ATX-Netzteiltester: misst +12 V, +5 V, +3,3 V, +5 V Standby und Power Good. Wird statt des Mainboards an den ATX-24-Pin gesteckt.", _nehmen("Netzteiltester"))
 	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
 	w.add_item("ESD-Armband (gesperrt)", Vector3(0.08, 0.01, 0.08), Vector3(0.18, 0, 0.12), Color(0.15, 0.3, 0.6),
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
@@ -157,6 +159,8 @@ func _fill_drawers() -> void:
 		"DDR5-5600 UDIMM, 288 Pins, eigener Spannungsregler (PMIC) auf dem Modul.")
 	e.add_item("M.2-SSD 1 TB (NVMe)", Vector3(0.022, 0.003, 0.08), Vector3(0.05, 0, 0.12), Color(0.1, 0.1, 0.12),
 		"M.2 2280, PCIe 4.0 x4 (NVMe). Wird mit einer M3-Schraube befestigt.")
+	e.add_item("Ersatz-Netzteil 750 W", Vector3(0.15, 0.086, 0.14), Vector3(0.1, 0, 0.32), Color(0.12, 0.12, 0.13),
+		"ATX-Netzteil 750 W, 80 PLUS Gold, mit ATX-24-Pin, EPS 4+4, PCIe-Kabeln.", _nehmen("Ersatz-Netzteil 750 W"))
 	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.")
 	var l: Drawer = by["Lüfter & Kühlung"]
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),
