@@ -77,7 +77,7 @@ func _ready() -> void:
 	_menue.add_child(box)
 	_titel = Label.new()
 	box.add_child(_titel)
-	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Belastungstest", _belastung], ["Abbrechen", func(): _menue_umschalten(false)]]:
+	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Belastungstest", _belastung], ["Laufwerksdiagnose (smartctl)", _smart], ["Abbrechen", func(): _menue_umschalten(false)]]:
 		var b := Button.new()
 		b.text = e[0]
 		b.focus_mode = Control.FOCUS_NONE
@@ -154,18 +154,20 @@ func taste(code: int, gedrueckt: bool) -> void:
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
 				_menue_umschalten(false)
-				if Game.pc.get("bios_offen"):
+				if Game.pc.get("bios_offen") or Game.pc.get("bootmenue_offen"):
 					Game.pc.bios_taste(KEY_ESCAPE)
+				if Game.pc.get("smart_offen"):
+					Game.pc.smart_offen = false
 			_esc_t = -1.0
 		return
 	if not gedrueckt or not hat_tastatur():
 		return
-	if Game.pc.get("bios_offen") and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+	if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
 		Game.pc.bios_taste(code)
 		_aktualisieren()
 		return
 	match code:
-		KEY_F1, KEY_F2:
+		KEY_F1, KEY_F2, KEY_F12:
 			if Game.pc.has_method("bios_taste"):
 				Game.pc.bios_taste(code)
 		KEY_META:
@@ -203,12 +205,24 @@ func _menue_umschalten(auf: bool) -> void:
 ## Startmenü-Einträge, die das Gerät anbietet (Belastungstest nur mit Hardware-Monitor, z. B. GamingPC).
 func _sichtbar() -> Array:
 	var hw: bool = Game.pc != null and Game.pc.has_method("belastung_umschalten")
-	return _eintraege.filter(func(e): return hw or e[0].text.trim_prefix("> ").begins_with("Belastungstest") == false)
+	var smart: bool = Game.pc != null and Game.pc.has_method("smart_verfuegbar") and Game.pc.smart_verfuegbar()
+	return _eintraege.filter(func(e):
+		var n: String = e[0].text.trim_prefix("> ")
+		if n.begins_with("Belastungstest"):
+			return hw
+		if n.begins_with("Laufwerksdiagnose"):
+			return smart
+		return true)
 
 
 func _belastung() -> void:
 	_menue_umschalten(false)
 	Game.pc.belastung_umschalten()
+
+
+func _smart() -> void:
+	_menue_umschalten(false)
+	Game.pc.smart_anzeigen()
 
 
 func _herunterfahren() -> void:
@@ -247,14 +261,11 @@ func _aktualisieren() -> void:
 	if desktop and Game.pc.has_method("temp_text"):
 		_status.text += "\nHardware-Monitor: " + Game.pc.temp_text()
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
-	if hat_tastatur() and desktop:
+	if hat_tastatur() and desktop and Game.pc.get("smart_offen"):
+		t += "\n[Esc] Bericht schließen"
+	elif hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü · [Enter] auswählen"
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
-		if Game.pc.get("bios_offen"):
-			if Game.pc.get("bios_seite") == "main":
-				t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
-			t += "\n[Esc] UEFI-Setup verlassen"
-		else:
-			t += "\n[F1] UEFI-Setup öffnen" if Game.pc.get("cmos_halt") else "\n[F2] UEFI-Setup öffnen"
+		t += Game.pc.firmware_hinweis() if Game.pc.has_method("firmware_hinweis") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
 	_hinweis.set_halten(_esc_t / HALTEN_ZEIT if _esc_t > 0.1 else -1.0)
