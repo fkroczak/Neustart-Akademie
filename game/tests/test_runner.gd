@@ -1,7 +1,7 @@
 extends Node
 ## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
-## Auftrag 1.2: zusätzlich --auftrag=1.2 (Modi gold, silber, bronze, keine, shot).
+## Auftrag 1.2/1.3: zusätzlich --auftrag=1.2 bzw. 1.3 (Modi gold, silber, bronze, keine, shot).
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -23,6 +23,8 @@ func _ready() -> void:
 	Auftraege.zuruecksetzen()
 	if Game.auftrag == "1.2":
 		_run12.call_deferred()
+	elif Game.auftrag == "1.3":
+		_run13.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -669,6 +671,141 @@ func _shot12_bild(m2: Monitor, wb: Workbench) -> void:
 	var sc: Vector3 = m2.bildschirm_pose()[0]
 	aim(Vector3(sc.x + 0.25, 0, sc.z - 1.2), sc + Vector3(0, -0.15, 0))
 	await _shot("1_2_07_bild")
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 1.3
+
+func _run13() -> void:
+	await wait(0.3)
+	var f: Fall13 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pc: GamingPC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall13 and not pc.eps_sitzt, "Auftrag 1.3: Gaming-PC mit losem EPS-Stecker")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	check(esd != null and not EsdArmband.angelegt, "ESD-Armband liegt auf der Werkbank")
+	for q in Fall13.FRAGEN_13:
+		if gm or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(f.pc_on_bench, "PC auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_hdmi").try_insert(kab["hdmi"].plug_a) and m2.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b), "Monitor an die Grafikkarte")
+	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
+	pc.press_power()
+	check(pc.state != OfficePC.S.OFF and pc.screen_state() == "", "Power-Taste: Lüfter laufen an, kein Bild")
+	await wait(1.0)
+	check(pc.state == OfficePC.S.OFF and f.kurz_gesehen and not f.ever_powered, "Nach knapp 1 s wieder aus, kein POST")
+	check(f.malus.is_empty(), "Kurzstart zählt nicht als hartes Ausschalten")
+	if mode == "keine":
+		f.save_doc({"fa": true, "psu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1, "„Netzteil defekt“ als falsche Angabe erkannt")
+		_check_fortschritt13("keine")
+		_finish()
+		return
+	pc.eps_einrasten()
+	check(not pc.eps_sitzt, "Bei geschlossenem Gehäuse kommt man nicht an den Stecker")
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+		check(not pc.has_power(), "Netzstecker gezogen")
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+		check(EsdArmband.angelegt, "ESD-Armband angelegt")
+	pc.toggle_side()
+	check(pc.side_open, "Glas-Seitenteil abgenommen")
+	if gm:
+		check(f.malus.is_empty() and f.esd_ok and f.strom_ok, "Stromlos und mit ESD geöffnet: kein Abzug")
+	elif mode == "silber":
+		check(not f.esd_ok and f.strom_ok and f.malus.size() == 1, "Ohne ESD-Armband geöffnet: Abzug")
+	else:
+		check(not f.strom_ok, "Unter Spannung geöffnet: Abzug")
+	if mode == "shot":
+		await _shot13_innen()
+	pc.eps_einrasten()
+	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		pc.force_off()
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt13("bronze")
+		_finish()
+		return
+	pc.toggle_side()
+	check(not pc.side_open, "Gehäuse wieder verschlossen")
+	if gm:
+		aim(Vector3(0.2, 0, -1.5), Vector3(0, 1, -3))
+		await wait(0.2)
+		check(not EsdArmband.angelegt, "Armband löst sich, wenn man weggeht")
+		aim(Vector3(0.0, 0, 2.7), Vector3(0, 1, 3.6))
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "wolff" in m2.status_text(), "Monitor zeigt Desktop (wolff)")
+	if mode == "shot":
+		await _shot("1_3_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": mode != "silber", "sicht": true, "inst": true, "test1": true, "kunde": mode != "silber"})
+	if mode != "silber":
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "silber" if mode == "silber" else "gold"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt13(r["medal"])
+	if mode == "shot":
+		await _shot("1_3_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt13(medal: String) -> void:
+	check(Auftraege.medaille("1.3") == medal, "Fortschritt gespeichert: 1.3 = %s (%s)" % [medal, Auftraege.medaille("1.3")])
+	check(Auftraege.freigeschaltet("1.4") == (medal != "keine"), "Auftrag 1.4 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot13_innen() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	check(pc.global_transform.basis.x.dot(Vector3(0, 0, -1)) > 0.99, "[R] am Seitenteil: Glasseite zeigt zum Spieler")
+	var ziel := pc.global_transform * Vector3(-0.06, 0.3, 0.05)
+	aim(Vector3(ziel.x, 0, 2.75), ziel)
+	await _shot("1_3_01_innen")
+	var eps := pc.global_transform * Vector3(-0.09, 0.4, 0.17)
+	aim(Vector3(eps.x - 0.1, 0, 2.85), eps)
+	await get_tree().process_frame
+	var ziel_eps = Game.player.pick_target()
+	check(ziel_eps != null and ziel_eps.display_name == "EPS-12-V-Stecker (CPU)", "Bei offenem Gehäuse lässt sich der EPS-Stecker anvisieren (%s)" % (ziel_eps.display_name if ziel_eps else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_3_02_eps")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
+	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
 	Engine.time_scale = 4.0
 
 

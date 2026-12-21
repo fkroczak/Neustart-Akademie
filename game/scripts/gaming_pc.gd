@@ -7,6 +7,14 @@ extends OfficePC
 ## Lokal: Front zeigt nach -Z, Rückseite nach +Z, Boden bei y = 0, Glasseite bei +X.
 ## Rückseite (von hinten gesehen): I/O-Blende oben links, 120-mm-Lüfter oben rechts,
 ## sieben Slotblenden darunter (Grafikkarte in Slot 2–3, Ausgänge waagerecht in einer Reihe), Netzteil unten.
+## Innen (Glasseite +X): Mainboard an der Wand -X mit EPS-12-V-Buchse oben links, ATX-24-Pin vorn rechts,
+## Debug-LEDs (CPU, DRAM, VGA, BOOT). Steckt der EPS-Stecker nicht (Auftrag 1.3), laufen die Lüfter
+## nur kurz an und das Netzteil schaltet sofort wieder ab – kein POST, kein Signalton.
+
+## Netzteil schaltet nach kurzem Anlaufen wieder ab (EPS-Stecker nicht eingerastet)
+signal kurz_an
+## Handgriff im Gehäuse (z. B. "eps"), damit der Fall Strom und ESD-Schutz prüfen kann
+signal eingriff(teil: String)
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -17,16 +25,31 @@ const ROT_10G := Color(0.8, 0.12, 0.12)
 var _rgb: Array = []    ## Leuchtstreifen, leuchten nur im Betrieb
 var _rgb_mat := StandardMaterial3D.new()
 var _rgb_t := 0.0
+## EPS-12-V-Stecker (CPU, 4+4-Pin) eingerastet
+var eps_sitzt := true
+var _kurz := false
+var _eps_mesh: MeshInstance3D
+var _debug_leds: Dictionary = {}
+var _deckel: CollisionShape3D
+
+
+func _init() -> void:
+	post_logo = "VALTOR"
+	os_benutzer = "demir"
 
 
 func _build() -> void:
-	post_logo = "VALTOR"
-	os_benutzer = "demir"
 	var col := Color(0.07, 0.07, 0.08)
 	var body := Clickable.new()
 	body.display_name = "Gaming-PC"
 	add_child(body)
-	Build.collider(body, Vector3(GW, GH, GD), Vector3(0, GH / 2, 0))
+	# Kollision nur an den Wänden, damit man bei abgenommener Glasseite ins Innere greifen kann
+	Build.collider(body, Vector3(0.01, GH, GD), Vector3(-GW / 2 + 0.005, GH / 2, 0))
+	# Deckel: bei offener Seite abgeschaltet, sonst verdeckt er von oben die Stecker am oberen Mainboardrand
+	_deckel = Build.collider(body, Vector3(GW, 0.01, GD), Vector3(0, GH - 0.005, 0))
+	Build.collider(body, Vector3(GW, 0.11, GD), Vector3(0, 0.055, 0))
+	Build.collider(body, Vector3(GW, GH, 0.01), Vector3(0, GH / 2, -GD / 2 + 0.005))
+	Build.collider(body, Vector3(GW, GH, 0.01), Vector3(0, GH / 2, GD / 2 - 0.005))
 	# Gehäuse als Schale, damit das Innere durch die Glasseite sichtbar ist
 	Build.box(body, Vector3(0.003, GH, GD), Vector3(-GW / 2 + 0.0015, GH / 2, 0), col)
 	Build.box(body, Vector3(GW, 0.003, GD), Vector3(0, GH - 0.0015, 0), col)
@@ -171,15 +194,23 @@ func _g_side() -> void:
 	glas.metallic_specular = 0.9
 	side_mesh.material_override = glas
 	Build.collider(side, Vector3(0.008, GH - 0.02, GD - 0.02))
-	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s" % ("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)")
+	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s · [R] PC um 90° drehen" % ("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)")
 	side.on_interact = func(_p): toggle_side()
+	side.on_alt = func(_p): drehen_90()
 	side.inspect_text = "Durch das Glas sichtbar: Mainboard, CPU-Kühler, zwei RAM-Riegel und eine große Grafikkarte im oberen PCIe-x16-Steckplatz (Nordlicht GX 7700, fiktiv).\nIhre Bildausgänge liegen hinten in den Slotblenden, nicht an der I/O-Blende."
 	# Innenleben: immer sichtbar (Glasseite)
 	interior = Node3D.new()
 	add_child(interior)
 	var ix := -GW / 2 + 0.006
-	Build.box(interior, Vector3(0.003, 0.3, 0.3), Vector3(ix, 0.3, 0.07), Color(0.12, 0.13, 0.14))   # Mainboard (ATX)
+	Build.box(interior, Vector3(0.003, 0.3, 0.3), Vector3(ix, 0.3, 0.07), Color(0.16, 0.2, 0.19))   # Mainboard (ATX)
+	# Innenbeleuchtung (stilisiert: Werkstattlampe), damit Stecker auch bei ausgeschaltetem PC erkennbar sind
+	var licht := OmniLight3D.new()
+	licht.position = Vector3(0.02, 0.36, 0.05)
+	licht.omni_range = 0.35
+	licht.light_energy = 0.8
+	interior.add_child(licht)
 	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
+	_g_stecker(ix)
 	# CPU-Turmkühler mit Lüfter
 	Build.box(interior, Vector3(0.12, 0.12, 0.05), Vector3(ix + 0.065, 0.35, 0.09), Color(0.62, 0.64, 0.66))
 	Build.box(interior, Vector3(0.12, 0.12, 0.025), Vector3(ix + 0.065, 0.35, 0.052), Color(0.09, 0.09, 0.1))
@@ -211,6 +242,72 @@ func _g_side() -> void:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
 		var ring := Build.cylinder(interior, 0.06, 0.004, Vector3(0, fy, -GD / 2 + 0.027), Color(0.2, 0.2, 0.22), true)
 		_rgb.append(ring)
+
+
+## Stromstecker am Mainboard (EPS oben links, ATX-24-Pin vorn) und Debug-LEDs.
+func _g_stecker(ix: float) -> void:
+	var schwarz := Color(0.04, 0.04, 0.045)
+	# EPS-12-V-Buchse (8-polig) oben hinten am Mainboard, Kabelstrang zur Netzteilabdeckung
+	Build.box(interior, Vector3(0.006, 0.01, 0.02), Vector3(ix + 0.004, 0.4, 0.17), Color(0.85, 0.85, 0.82))
+	var eps := Clickable.new()
+	eps.display_name = "EPS-12-V-Stecker (CPU)"
+	eps.position = Vector3(ix + 0.012, 0.4, 0.17)
+	interior.add_child(eps)
+	_eps_mesh = Build.box(eps, Vector3(0.012, 0.011, 0.021), Vector3.ZERO, schwarz)
+	Build.box(eps, Vector3(0.006, 0.006, 0.016), Vector3(0.009, 0, 0), Color(0.9, 0.75, 0.2))   # Adern gelb/schwarz
+	Build.collider(eps, Vector3(0.03, 0.03, 0.035))
+	eps.prompt_cb = func(_p): return "EPS-12-V-Stecker (CPU) – %s" % ("sitzt fest" if eps_sitzt else "[E] bis zum Einrasten eindrücken")
+	eps.on_interact = func(_p): eps_einrasten()
+	eps.inspect_cb = func(): return "EPS-12-V-Stecker, 8-polig (4+4), versorgt die CPU über die Spannungswandler.\nCodiert: passt nicht in eine PCIe-6+2-Buchse und umgekehrt.\nZustand: %s" % ("eingerastet" if eps_sitzt else "NICHT eingerastet – Rastnase steht hoch, Stecker sitzt schief")
+	for i in 3:
+		Build.box(interior, Vector3(0.004, 0.004, 0.27), Vector3(ix + 0.02 + i * 0.003, 0.415, 0.03), schwarz)
+	Build.box(interior, Vector3(0.012, 0.33, 0.012), Vector3(ix + 0.022, 0.27, -0.11), schwarz)
+	# ATX-24-Pin vorn rechts am Mainboard (steckt fest)
+	var atx := Clickable.new()
+	atx.display_name = "ATX-24-Pin-Stecker"
+	atx.position = Vector3(ix + 0.014, 0.3, -0.07)
+	interior.add_child(atx)
+	Build.box(atx, Vector3(0.016, 0.052, 0.012), Vector3.ZERO, schwarz)
+	Build.collider(atx, Vector3(0.03, 0.06, 0.03))
+	atx.prompt_cb = func(_p): return "ATX-24-Pin-Stecker – sitzt fest"
+	atx.inspect_text = "ATX-24-Pin-Stecker: Hauptstromversorgung des Mainboards (3,3 V, 5 V, 12 V).\nRastnase eingerastet, sitzt fest."
+	# Debug-LEDs neben dem ATX-Stecker
+	var names := ["CPU", "DRAM", "VGA", "BOOT"]
+	for i in names.size():
+		var led := Build.led(interior, Vector3(ix + 0.002, 0.27 - i * 0.008, -0.05), 0.003)
+		led.rotation_degrees.y = 90
+		_debug_leds[names[i]] = led
+		var l := Build.label(interior, names[i], Vector3(ix + 0.0022, 0.27 - i * 0.008, -0.037), 20, Color(0.9, 0.9, 0.9), 0.00025)
+		l.rotation_degrees.y = 90
+
+
+## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
+func debug_led(name: String, an: bool) -> void:
+	if _debug_leds.has(name):
+		Build.set_led(_debug_leds[name], an, Color(1.0, 0.25, 0.15))
+
+
+## Fehler einbauen: EPS-Stecker nur aufgesteckt (Fall-Vorbereitung, ohne Zeit/Meldung).
+func set_eps(sitzt: bool) -> void:
+	eps_sitzt = sitzt
+	if _eps_mesh:
+		_eps_mesh.position.x = 0.0 if sitzt else 0.004
+		_eps_mesh.rotation_degrees.y = 0.0 if sitzt else 8.0
+
+
+func eps_einrasten() -> void:
+	if not side_open:
+		Game.msg("Erst das Glas-Seitenteil abnehmen.")
+		return
+	eingriff.emit("eps")
+	if eps_sitzt:
+		Game.msg("Der EPS-Stecker sitzt bereits fest.")
+		return
+	set_eps(true)
+	Game.add_time(15)
+	if Game.fall:
+		Game.fall.log_event("EPS-12-V-Stecker eingerastet")
+	Game.msg("Klick – EPS-12-V-Stecker eingerastet. Die CPU bekommt jetzt Strom.")
 
 
 ## Lüfter (Rotor dreht um die lokale Z-Achse des Rückgabeknotens).
@@ -251,7 +348,34 @@ func liefert_bild(p: Port) -> bool:
 	return p.video and p.device == self and p.get_meta("gpu", false)
 
 
+func _start_post() -> void:
+	if eps_sitzt:
+		super()
+		return
+	# Ohne CPU-Strom bricht das Netzteil den Start ab, bevor der POST beginnt
+	state = S.POST
+	t = 0.0
+	beeped = true
+	_kurz = true
+	debug_led("CPU", true)
+
+
+func screen_state() -> String:
+	return "" if _kurz else super()
+
+
 func _process(real_delta: float) -> void:
+	if _kurz and state == S.POST:
+		if t > 0.8:
+			_kurz = false
+			state = S.OFF
+			t = 0.0
+			debug_led("CPU", false)
+			Game.msg("Lüfter laufen kurz an – nach knapp einer Sekunde ist das Gerät wieder aus. Kein Signalton, kein Bild.")
+			kurz_an.emit()
+	elif _kurz and state == S.OFF:
+		_kurz = false
+		debug_led("CPU", false)
 	super(real_delta)
 	var on := state != S.OFF
 	_rgb_t += real_delta
@@ -262,10 +386,22 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_energy_multiplier = 2.0
 
 
+## Um 90° drehen, damit die Glasseite zum Spieler zeigt (bzw. weiter zur Rückseite).
+func drehen_90() -> void:
+	if rotating or carried:
+		return
+	rotating = true
+	Game.add_time(3)
+	var tw := create_tween()
+	tw.tween_property(self, "rotation:y", rotation.y + PI / 2, 0.4)
+	tw.finished.connect(func(): rotating = false)
+
+
 ## Glasseite abnehmen: Innenleben bleibt sichtbar (es ist ohnehin durch das Glas zu sehen).
 func toggle_side() -> void:
 	side_open = not side_open
 	side_mesh.visible = not side_open
+	_deckel.disabled = side_open
 	Game.add_time(40)
 	if side_open:
 		Game.fall.on_case_opened()
