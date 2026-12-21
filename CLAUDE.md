@@ -1,0 +1,89 @@
+# Neustart-Akademie – Leitfaden für Agenten und Mitwirkende
+
+3D-Lernspiel (Egoperspektive) zum Berufsalltag von Fachinformatiker:innen Systemintegration und IT-Systemelektroniker:innen. Gebaut wird in **Godot 4.4 (GDScript)**. Konzept: [`docs/KONZEPT.md`](docs/KONZEPT.md). Das Konzept ist die fachliche Quelle; widerspricht eine Aufgabe dem Konzept, nachfragen.
+
+## Projektstruktur
+
+```
+docs/KONZEPT.md        Spielkonzept (Fälle, Bewertung, Progression)
+game/                  Godot-Projekt (project.godot)
+  scenes/main.tscn     einzige Szene, nur Wurzelknoten + main.gd
+  scripts/             gesamte Logik, eine Klasse pro Datei
+  tests/test_runner.gd automatische Durchläufe (headless)
+```
+
+| Datei | Verantwortung |
+|---|---|
+| `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
+| `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf |
+| `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
+| `pc.gd`, `monitor.gd`, `power_strip.gd` | Geräte mit Anschlüssen und Simulation |
+| `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
+| `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
+| `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
+| `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
+| `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
+
+## Ausführen und testen
+
+```bash
+godot --path game                                    # spielen
+godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
+for m in gold silber bronze keine; do godot --headless --path game -- --test=$m; done
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
+```
+
+- **Jede Änderung muss alle vier Testmodi bestehen** (`FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
+- `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
+
+## Grundprinzipien (aus dem Konzept)
+
+1. **Technik ist ehrlich, Grafik darf stilisiert sein.** Stecker, Ports, Beep-Codes, Stop-Codes und Abläufe müssen fachlich stimmen. Im Zweifel recherchieren und die Quelle im Commit oder Kommentar nennen.
+2. **Fiktive Marken.** Hersteller und kommerzielle Software tragen erfundene Namen (Kronwerk, Fenster OS, …). Offene Standards (USB, HDMI, DDR5), genormte Codes (Windows-Stop-Codes) und Open-Source-Tools (MemTest86+, Clonezilla) dürfen echt heißen. Keine echten Logos oder Markennamen.
+3. **Methode vor Glück.** Systematisches Vorgehen muss schneller sein als wahlloses Tauschen.
+4. **Prüfen gehört zur Reparatur:** Bronze = behoben, Silber = plus dokumentierter Funktionstest, Gold = plus Sonderleistung und Richtzeit.
+5. **Fehler kosten, beenden aber nicht das Spiel.** Abzüge, Reklamation, Ruf – kein Game Over.
+
+## Code-Konventionen
+
+- **Alles wird per Code gebaut.** Keine neuen `.tscn`-Szenen und keine importierten 3D-Modelle; Geometrie mit `Build.box/cylinder/label/collider` bzw. eigenen Helfern. Texturen prozedural erzeugen (keine Binärdateien ins Repo, außer ausdrücklich abgesprochen).
+- **Eine Klasse pro Datei** mit `class_name` und einem `##`-Doku-Kommentar darunter, der Zweck und Koordinatenkonvention nennt.
+- **Sprache:** Oberfläche, Kommentare, Fall-Texte und Bezeichner aus der Fachdomäne auf **Deutsch** (`Fall1`, `RICHTZEIT`, `ticket_created`); technische Standardbegriffe dürfen englisch bleiben (`state`, `port`, `plug`). Commit-Nachrichten auf Englisch.
+- **Typisierung:** Typen angeben, wo sie bekannt sind. `:=` nur, wenn die rechte Seite einen festen Typ hat. Bei Variant-Werten (Dictionary-Zugriff, untypisierte Rückgaben, Ternär mit Node-Referenzen) `var x: Typ = ...` oder `var x = ...` verwenden, sonst bricht der Parser ab („Cannot infer the type“). Funktionen, die `null` oder einen Wert liefern, mit `-> Variant` deklarieren.
+- Tabs zur Einrückung, `snake_case` für Funktionen/Variablen, `PascalCase` für Klassen, `UPPER_CASE` für Konstanten, private Helfer mit `_`-Präfix.
+- Kleine, gezielte Änderungen; keine Umformatierung fremder Dateien.
+
+## Koordinaten und Maße
+
+- Einheiten in **Metern**, y = oben, Boden bei y = 0.
+- **Geräte:** Vorderseite zeigt lokal nach **−Z**, Rückseite nach **+Z** (PC, Monitor). Gerätefuß bei lokal y = 0.
+- **Ports:** lokale **+Z-Achse zeigt aus dem Gerät heraus**; Ports auf der Vorderseite werden um 180° um Y gedreht, nach oben zeigende Buchsen um −90° um X.
+- **Stecker:** Kontaktspitze bei lokal z = 0, Körper erstreckt sich nach +Z. `insert_depth` legt fest, wie weit der Stecker in der Buchse verschwindet; lose Stecker stehen `LOOSE_GAP` (1,2 cm) weiter heraus.
+- Realistische Größen verwenden (z. B. HDMI-Buchse 15 × 5,5 mm, Mini-Tower 18 × 38 × 40 cm).
+- Neue Tische/Ablagen in `Game.surfaces` eintragen, damit Kabel darauf aufliegen.
+
+## Wichtige Bausteine
+
+- **Neuer Anschlusstyp:** Steckermodell in `Plug._spec()` (Kragen, Gehäuse, Aufschrift) ergänzen, Buchse mit `Port.build_face()` erzeugen; `port_type` der Buchse = `connector` des Steckers.
+- **Neues Gerät:** eigene Klasse mit Ports (`device = self`), `has_power()`/Zustandsmaschine nach dem Muster von `OfficePC`. Gerätezeiten mit `delta * Game.speed` rechnen (Zeitraffer).
+- **Interaktion:** `Clickable` mit `prompt_cb`, `on_interact` (E), `on_alt` (R), `on_hold` (4 s halten), `inspect_text`/`inspect_cb` (Nahansicht F). Prompts nennen die Taste: `"[E] ..."`.
+- **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[T]` schaltet Zeitraffer ×10.
+- **Meldungen:** `Game.msg(text)` für kurze Rückmeldungen; Fall-Ereignisse mit `fall.log_event()` für die Nachbesprechung protokollieren.
+
+## Neuen Fall anlegen
+
+Vorlage ist `fall1.gd`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
+
+## Oberfläche und Texte
+
+- Die Standardschrift hat nicht alle Unicode-Zeichen. **Nicht verwenden:** ✓ ✔ ✘ → ← ● ◌ und Emojis. Erlaubt sind Umlaute, ß, „ “, –, …, ·, ×, °.
+- Texte kurz, sachlich, in der Sprache eines Systemhauses („Kaltgerätekabel“, „Netzteilschalter auf I“).
+- Fachbegriffe beim ersten Auftreten in der Nahansicht erklären (Port-`info`, Geräte-`inspect_text`).
+
+## Git und Zusammenarbeit
+
+- `main` ist immer spielbar und alle Tests bestehen. Arbeit auf eigenem Branch, Merge per Pull Request.
+- Kleine, thematisch geschlossene Commits; Nachricht auf Englisch, erste Zeile ≤ 72 Zeichen, darunter kurz was und warum.
+- **Parallelarbeit:** Vor dem Start den aktuellen `main` holen. `main.gd`, `hud.gd` und `fall1.gd` sind zentrale Dateien – dort nur das Nötigste ändern und Konflikte früh durch Rebase auf `main` auflösen. Neue Inhalte bevorzugt in **neue Dateien** (eigene Geräteklasse, eigener Fall).
+- Keine Geheimnisse, Zugangsdaten oder echten Kundendaten ins Repo.

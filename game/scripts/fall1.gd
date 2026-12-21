@@ -1,0 +1,381 @@
+class_name Fall1
+extends Node
+## Fall 1 (Tutorial): „Der PC geht nicht an“ – Kaltgerätekabel steckt nur halb im Netzteil.
+## Verwaltet Spielzeit, Kundengespräch, Ticket, Startzyklen und Bewertung.
+
+const TITEL := "Fall 1: „Der PC geht nicht an“"
+const RICHTZEIT := 900.0          ## 15 min Spielzeit
+const TIME_SCALE := 1.0           ## Echtzeit; Zeitraffer über Game.speed ([T])
+const START_CLOCK := 9.0 * 3600.0
+const AW_MINUTEN := 15
+const AW_PREIS := 22.5            ## € netto je angefangene 15 min
+
+const QUESTIONS := [
+	{"id": "was", "frage": "Was genau passiert, wenn Sie den Einschaltknopf drücken?",
+		"antwort": "Gar nichts. Kein Lämpchen, kein Lüfter – einfach tot.",
+		"notiz": "Kein Lebenszeichen: zuerst die Stromversorgung prüfen."},
+	{"id": "seit", "frage": "Hat sich vor dem Problem etwas verändert?",
+		"antwort": "Ich habe gestern den Schreibtisch umgeräumt und den PC dabei hinten an der Wand entlanggeschoben. Danach ging er nicht mehr an.",
+		"notiz": "Umgeräumt und hinten angestoßen: Kabel und Schalter auf der Rückseite prüfen."},
+	{"id": "kabel", "frage": "Haben Sie das Netzkabel mitgebracht?",
+		"antwort": "Ja, das steckt hinten noch dran. Hab's einfach mit eingepackt.",
+		"notiz": "Das Kundenkabel steckt noch hinten am Netzteil."},
+	{"id": "daten", "frage": "Sind wichtige Daten auf dem Gerät – gibt es eine Sicherung?",
+		"antwort": "Ja, meine ganze Buchhaltung! Gesichert hab ich ehrlich gesagt noch nie ...",
+		"notiz": "Datensicherung ansprechen ist professionell (Haftung, DSGVO) – Folgeauftrag möglich."},
+]
+
+const DOC_LINES := [
+	{"id": "fa", "text": "Fehleraufnahme: Gerät lässt sich nicht einschalten (Kundenangabe: nach Umräumen)"},
+	{"id": "sicht", "text": "Sichtprüfung: Kaltgerätekabel nicht vollständig in Netzteilbuchse eingesteckt"},
+	{"id": "psu", "text": "Netzteil getauscht"},
+	{"id": "inst", "text": "Instandsetzung: Kaltgerätekabel korrekt und fest gesteckt"},
+	{"id": "schalter", "text": "Sichtprüfung/Instandsetzung: Netzteilschalter stand auf O (aus) – auf I gestellt"},
+	{"id": "test1", "text": "Funktionstest: Kaltstart mit Bildausgabe, OS-Start i. O., ordnungsgemäß heruntergefahren"},
+	{"id": "ram", "text": "Arbeitsspeicher getestet (Speichertest), keine Fehler"},
+	{"id": "test2", "text": "Funktionstest wiederholt: komplett abgesteckt, neu verkabelt, 2. Kaltstart i. O."},
+	{"id": "mb", "text": "Mainboard defekt – Austausch empfohlen"},
+	{"id": "kunde", "text": "Kunde über Fehlerursache informiert"},
+]
+
+var game_time := 0.0
+var finished := false
+var asked := {}
+var ticket_created := false
+var pc_on_bench := false
+var informed := false
+var case_opened := false
+var ever_powered := false
+var cycles: Array = []
+var cur = null
+var unplugged_since := {}
+var doc := {}
+var malus: Array = []
+var events: Array = []
+var result: Dictionary = {}
+var _pc_tip_shown := false
+var last_line := "Guten Tag! Mein PC geht einfach nicht mehr an. Gestern lief er noch. Können Sie mal draufschauen?"
+
+
+func _process(delta: float) -> void:
+	var pc = Game.pc
+	for m in Game.monitors:
+		m.refresh(pc)
+	if finished:
+		return
+	game_time += delta * TIME_SCALE * Game.speed
+	if cur != null and pc.state == OfficePC.S.RUNNING:
+		for m in Game.monitors:
+			if m.shows_desktop():
+				cur["with_image"] = true
+	if Game.hud:
+		Game.hud.set_clock(_clock_text(), game_time > RICHTZEIT)
+		Game.hud.set_objective(_objective())
+
+
+func add_time(sec: float) -> void:
+	if not finished:
+		game_time += sec
+
+
+func log_event(t: String) -> void:
+	events.append([game_time, t])
+
+
+static func mmss(s: float) -> String:
+	var i := int(s)
+	return "%02d:%02d" % [i / 60, i % 60]
+
+
+func _clock_text() -> String:
+	var now := int(START_CLOCK + game_time)
+	var t := "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(RICHTZEIT)]
+	if Game.speed > 1.0:
+		t += "      >> ZEITRAFFER x%d  [T] beendet" % int(Game.speed)
+	return t
+
+
+func _objective() -> String:
+	if not ticket_created:
+		return "Ein Kunde wartet am Tresen. Sprich ihn an."
+	if not pc_on_bench:
+		return "Bring den PC des Kunden zur Werkbank."
+	if not ever_powered:
+		return "Finde heraus, warum der PC nicht startet."
+	return "Teste das Gerät gründlich, dokumentiere im Ticket [N] und übergib es dem Kunden."
+
+
+# ---------------------------------------------------------------- Kunde
+
+func talk_customer() -> void:
+	if finished:
+		return
+	var opts: Array = []
+	if not ticket_created:
+		for q in QUESTIONS:
+			if not asked.has(q["id"]):
+				opts.append([q["frage"], ask_question.bind(q["id"])])
+		opts.append(["> Gerät annehmen und Ticket anlegen", accept_device])
+	else:
+		if ever_powered and not informed:
+			opts.append(["Kunden über die Fehlerursache informieren", inform])
+		var lbl := "> Gerät übergeben und abrechnen"
+		if Game.pc.state != OfficePC.S.OFF:
+			lbl += "   (Achtung: Der PC läuft noch!)"
+		opts.append([lbl, handover_dialog])
+	opts.append(["Gespräch beenden", Game.hud.close_dialog])
+	Game.hud.show_dialog("Herr Albers (Kunde)", last_line, opts)
+
+
+func ask_question(id: String) -> void:
+	for q in QUESTIONS:
+		if q["id"] == id:
+			asked[id] = true
+			add_time(30)
+			last_line = "„%s“\n\nNotiz: %s" % [q["antwort"], q["notiz"]]
+			log_event("Kundenfrage: " + q["frage"])
+	talk_customer()
+
+
+func accept_device() -> void:
+	ticket_created = true
+	add_time(60)
+	last_line = "Alles klar, ich warte hier vorne. Danke!"
+	log_event("Gerät angenommen, Ticket angelegt")
+	Game.hud.close_dialog()
+	Game.msg("Ticket #20261221-01 angelegt. [N] öffnet das Ticket.")
+
+
+func inform() -> void:
+	informed = true
+	add_time(30)
+	last_line = "Ach, so einfach! Beim Umräumen hab ich das Kabel wohl halb rausgezogen und den kleinen Schalter hinten umgelegt. Danke für den Hinweis!"
+	log_event("Kunde über Ursache informiert")
+	talk_customer()
+
+
+func handover_dialog() -> void:
+	Game.hud.show_dialog("Übergabe", "Gerät jetzt übergeben und abrechnen? Danach wird der Fall bewertet.",
+		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]])
+
+
+func handover() -> Dictionary:
+	if Game.pc.state != OfficePC.S.OFF:
+		Game.pc.cut_power()
+	add_time(60)
+	log_event("Übergabe und Abrechnung")
+	finished = true
+	result = evaluate()
+	Game.hud.show_result(_result_bbcode(result), restart)
+	return result
+
+
+func restart() -> void:
+	get_tree().reload_current_scene()
+
+
+# ---------------------------------------------------------------- Werkbank
+
+func pc_prompt(_p) -> String:
+	if not pc_on_bench:
+		if ticket_created:
+			return "PC des Kunden – [E] zur Werkbank tragen"
+		return "PC des Kunden – erst annehmen (Kunden ansprechen)"
+	return "PC-Gehäuse – [R] drehen (Vorder-/Rückseite)"
+
+
+func pc_interact(_p) -> void:
+	if not pc_on_bench:
+		if ticket_created:
+			carry_pc()
+		else:
+			Game.msg("Nimm das Gerät erst offiziell an: Kunden ansprechen und Ticket anlegen.")
+	elif not _pc_tip_shown:
+		_pc_tip_shown = true
+		Game.msg("Tipp: [F] Nahansicht. Zur Rückseite: [R] drehen oder um die Werkbank laufen.")
+
+
+func pc_alt(_p) -> void:
+	if pc_on_bench:
+		Game.pc.rotate_180()
+
+
+func carry_pc() -> void:
+	if pc_on_bench:
+		return
+	pc_on_bench = true
+	add_time(30)
+	var pc = Game.pc
+	var tw: Tween = pc.create_tween()
+	tw.tween_property(pc, "global_position", Game.bench_pc_pos, 0.6)
+	tw.parallel().tween_property(pc, "rotation:y", 0.0, 0.6)
+	Game.cables["power"].plug_a.set_rest(Game.bench_schuko_rest)
+	log_event("PC zur Werkbank gebracht")
+	Game.msg("PC steht auf der Werkbank.")
+
+
+func on_case_opened() -> void:
+	log_event("Gehäuse geöffnet")
+	if Game.pc.has_power():
+		malus.append([-10, "Gehäuse unter Spannung geöffnet – vorher Netzstecker ziehen!"])
+		Game.msg("GEFAHR: Gehäuse geöffnet, während das Gerät am Strom hängt!")
+	if not case_opened:
+		case_opened = true
+		malus.append([-5, "Gehäuse unnötig geöffnet – der Fehler war von außen erkennbar."])
+		Game.msg("Achtung: Ohne ESD-Ausrüstung im Gehäuse – Risiko für Bauteile! (ESD-Armband gibt es später im Shop.)")
+
+
+func on_monitor_click(m) -> void:
+	if m.shows_desktop():
+		if Game.pc.has_input_device():
+			Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers",
+				[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
+		else:
+			Game.msg("Keine Maus/Tastatur angeschlossen – das OS lässt sich nicht bedienen.")
+	else:
+		Game.msg("%s: %s" % [m.model_name, m.status_text()])
+
+
+func _os_shutdown() -> void:
+	Game.hud.close_dialog()
+	add_time(10)
+	log_event("OS: Herunterfahren gewählt")
+	Game.pc.request_shutdown()
+
+
+func _os_restart() -> void:
+	Game.hud.close_dialog()
+	add_time(10)
+	log_event("OS: Neustart gewählt")
+	Game.pc.request_restart()
+
+
+func open_ticket() -> void:
+	if finished:
+		return
+	if not ticket_created:
+		Game.msg("Noch kein Ticket – erst den Kunden ansprechen und das Gerät annehmen.")
+		return
+	Game.hud.show_ticket("Ticket #20261221-01 · Herr Albers · Office-PC", DOC_LINES, doc, save_doc)
+
+
+func save_doc(d: Dictionary) -> void:
+	if d != doc:
+		add_time(60)
+		log_event("Ticket dokumentiert")
+	doc = d
+
+
+# ---------------------------------------------------------------- Ereignisse
+
+func on_plug_changed(plug, inserted: bool) -> void:
+	if not inserted:
+		unplugged_since[plug.cable.kind] = true
+	var where: String = plug.port.label_text if plug.port else ""
+	log_event(("%s eingesteckt/angedrückt: %s" % [plug.label_text, where]) if inserted else ("%s gezogen" % plug.label_text))
+
+
+func on_post_start() -> void:
+	ever_powered = true
+	cur = {"with_image": false, "clean": false,
+		"recabled": unplugged_since.has("power") and unplugged_since.has("video")}
+	cycles.append(cur)
+	unplugged_since.clear()
+	log_event("PC eingeschaltet (POST)")
+
+
+func on_os_started() -> void:
+	log_event("Betriebssystem gestartet")
+
+
+func on_pc_off(clean: bool) -> void:
+	if cur != null:
+		cur["clean"] = clean
+		cur = null
+	if clean:
+		log_event("Ordnungsgemäß heruntergefahren")
+	else:
+		log_event("Hart ausgeschaltet / Strom getrennt")
+		malus.append([-5, "Gerät hart ausgeschaltet bzw. im Betrieb vom Strom getrennt."])
+
+
+# ---------------------------------------------------------------- Bewertung
+
+func _doc_truth(id: String, good: int, recabled_good: bool) -> bool:
+	match id:
+		"fa":
+			return true
+		"sicht", "inst", "schalter":
+			return ever_powered
+		"test1":
+			return good >= 1
+		"test2":
+			return recabled_good
+		"kunde":
+			return informed
+	return false
+
+
+func evaluate() -> Dictionary:
+	var good := 0
+	var recabled_good := false
+	for c in cycles:
+		if c["with_image"] and c["clean"]:
+			good += 1
+			if good >= 2 and c["recabled"]:
+				recabled_good = true
+	var false_claims: Array = []
+	for l in DOC_LINES:
+		if doc.get(l["id"], false) and not _doc_truth(l["id"], good, recabled_good):
+			false_claims.append(l["text"])
+	var doc_core: bool = doc.get("fa", false) and doc.get("inst", false) and doc.get("schalter", false)
+	var doc_ok: bool = false_claims.is_empty() and doc_core
+	var in_time := game_time <= RICHTZEIT
+	var bronze := ever_powered
+	var silver: bool = bronze and good >= 1 and doc_ok and doc.get("test1", false)
+	var gold: bool = silver and recabled_good and doc.get("test2", false) and informed and in_time
+	var medal := "gold" if gold else ("silber" if silver else ("bronze" if bronze else "keine"))
+	var crit: Array = [
+		[bronze, "Fehler behoben: Gerät startet (Kaltgerätekabel fest gesteckt, Netzteilschalter auf I)"],
+		[good >= 1, "Kaltstart mit Bildausgabe, OS-Start beobachtet, ordnungsgemäß heruntergefahren"],
+		[doc_core, "Ticket: Fehleraufnahme, Kabel und Netzteilschalter dokumentiert"],
+		[false_claims.is_empty(), "Ticket: keine falschen Angaben"],
+		[doc.get("test1", false), "Ticket: Funktionstest dokumentiert"],
+		[recabled_good, "Sonderleistung: komplett abgesteckt, neu verkabelt, 2. Kaltstart mit Bild i. O."],
+		[doc.get("test2", false), "Ticket: Wiederholungstest dokumentiert"],
+		[informed, "Kunde über die Ursache informiert"],
+		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(RICHTZEIT)]],
+	]
+	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
+	points += asked.size() * 2
+	for m in malus:
+		points += m[0]
+	var aw := int(ceil(game_time / (AW_MINUTEN * 60.0)))
+	return {"medal": medal, "criteria": crit, "false_claims": false_claims, "points": points,
+		"aw": aw, "preis": aw * AW_PREIS, "good_cycles": good, "time": game_time}
+
+
+func _result_bbcode(r: Dictionary) -> String:
+	var colors := {"gold": "#ffd34d", "silber": "#d8dde3", "bronze": "#d08a4e", "keine": "#ff6b6b"}
+	var names := {"gold": "GOLD", "silber": "SILBER", "bronze": "BRONZE", "keine": "NICHT BEHOBEN – Reklamation"}
+	var s := "[center][b][font_size=20]%s[/font_size][/b]\n[font_size=44][color=%s]%s[/color][/font_size][/center]\n\n" % [TITEL, colors[r["medal"]], names[r["medal"]]]
+	s += "[b]Kriterien[/b]\n"
+	for c in r["criteria"]:
+		s += "[color=%s]%s[/color]  %s\n" % ["#7be07b" if c[0] else "#ff7b7b", "[+]" if c[0] else "[  ]", c[1]]
+	for fc in r["false_claims"]:
+		s += "[color=#ff7b7b]Falsche Angabe im Ticket:[/color] %s\n" % fc
+	if not malus.is_empty():
+		s += "\n[b]Abzüge[/b]\n"
+		for m in malus:
+			s += "[color=#ff9b6b]%d[/color]  %s\n" % [m[0], m[1]]
+	s += "\n[b]Punkte:[/b] %d    [b]Abrechnung:[/b] %d AW à %d min = %.2f € netto\n" % [r["points"], r["aw"], AW_MINUTEN, r["preis"]]
+	s += "\n[b]Dein Ablauf (Spielzeit)[/b]\n"
+	var start := maxi(0, events.size() - 22)
+	for i in range(start, events.size()):
+		s += "%s  %s\n" % [mmss(events[i][0]), events[i][1]]
+	s += "\n[b]Idealer Weg[/b]\n"
+	s += "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
+	s += "Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
+	s += "Starten, OS-Start abwarten, ordnungsgemäß herunterfahren. Alles abstecken, neu verkabeln, zweiter Kaltstart. "
+	s += "Gehäuse bleibt zu. Ticket wahrheitsgemäß dokumentieren, Kunden auf die Ursache hinweisen, übergeben."
+	return s
