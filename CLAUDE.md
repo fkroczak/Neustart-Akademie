@@ -15,7 +15,8 @@ game/                  Godot-Projekt (project.godot)
 | Datei | Verantwortung |
 |---|---|
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
-| `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf |
+| `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf; ohne gewählten Auftrag nur Kulisse + Hauptmenü |
+| `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü mit Auftragsauswahl |
 | `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
 | `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
@@ -33,11 +34,11 @@ game/                  Godot-Projekt (project.godot)
 ```bash
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
-for m in gold silber bronze keine; do godot --headless --path game -- --test=$m; done
+for m in gold silber bronze keine menu; do godot --headless --path game -- --test=$m; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
 ```
 
-- **Jede Änderung muss alle vier Testmodi bestehen** (`FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
 
@@ -81,7 +82,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 
 ## Neuen Fall anlegen
 
-Vorlage ist `fall1.gd`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
+Vorlage ist `fall1.gd`. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
 
 ## Oberfläche und Texte
 

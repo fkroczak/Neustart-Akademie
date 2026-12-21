@@ -47,16 +47,17 @@ godot --path game
 - Kabel als ruhig durchhängende Kurven, die auf Tisch und Tresen aufliegen
 - Stecker nach Originalform (Metallkragen, Rändelschrauben, DP-Entriegelung, Schuko-Stifte) mit Aufschrift; Buchsen mit Kragen und Beschriftung
 - Stecker mit Zuständen *lose / fest*, falsche Stecker passen nicht
+- Hauptmenü mit Auftragsbuch: Aufträge nach Fallkatalog, nächster Auftrag erst nach bestandenem Vorgänger (mind. Bronze), beste Medaille wird gespeichert
 - Start-Simulation: Strom → POST mit BIOS-Signalton (1× kurz) → OS-Start → Desktop → Herunterfahren / hart aus
 - Spielzeit in Echtzeit mit Richtzeit (15 min), realistische Start-/Herunterfahrzeiten, Zeitraffer per [T]
 - Fall-Fehler: Kaltgerätekabel steckt nur halb **und** der Netzteilschalter steht auf O, Ticket-Dokumentation, Bewertung Bronze/Silber/Gold mit Nachbesprechung
 
 ## Automatische Tests
 
-Spielen Fall 1 ohne Eingaben durch und prüfen die Medaillen:
+Spielen Fall 1 ohne Eingaben durch und prüfen die Medaillen; `menu` prüft Hauptmenü, Freischaltung und Spielstand:
 
 ```bash
-for m in gold silber bronze keine; do godot --headless --path game -- --test=$m; done
+for m in gold silber bronze keine menu; do godot --headless --path game -- --test=$m; done
 ```
 
 Screenshots (braucht Grafik, z. B. `xvfb-run`): `SHOT_DIR=/pfad godot --path game -- --test=shot`

@@ -26,7 +26,7 @@ var result_panel: PanelContainer
 var result_text: RichTextLabel
 var _on_restart: Callable
 
-const HELP := """NEUSTART-AKADEMIE – Fall 1: „Der PC geht nicht an“
+const HELP := """NEUSTART-AKADEMIE – Auftrag 1.1: „Der PC geht nicht an“
 
 Du bist Level-1-Support im Systemhaus. Ein Kunde wartet am Tresen.
 
@@ -202,6 +202,8 @@ func _ready() -> void:
 	rv.add_child(rb)
 	var again := _button("Nochmal spielen", rb)
 	again.pressed.connect(func(): if _on_restart.is_valid(): _on_restart.call())
+	var menu := _button("Zum Hauptmenü", rb)
+	menu.pressed.connect(Hauptmenue.oeffnen.bind(self))
 	var quit := _button("Beenden", rb)
 	quit.pressed.connect(func(): get_tree().quit())
 	result_panel.visible = false
@@ -209,7 +211,7 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- Bausteine
 
-func _sb(bg: Color, border := Color(0, 0, 0, 0), radius := 6, margin := 10.0) -> StyleBoxFlat:
+static func _sb(bg: Color, border := Color(0, 0, 0, 0), radius := 6, margin := 10.0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
@@ -221,7 +223,7 @@ func _sb(bg: Color, border := Color(0, 0, 0, 0), radius := 6, margin := 10.0) ->
 
 
 ## Kästchen für Checkboxen (prozedural, 20 px): leer mit Rahmen bzw. blau gefüllt mit Haken.
-func _check_icon(on: bool) -> ImageTexture:
+static func _check_icon(on: bool) -> ImageTexture:
 	var img := Image.create(20, 20, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	img.fill_rect(Rect2i(1, 1, 18, 18), Color(0.75, 0.82, 0.9))
@@ -235,7 +237,7 @@ func _check_icon(on: bool) -> ImageTexture:
 
 
 ## Einheitliches Aussehen für Buttons und Checkboxen.
-func _theme() -> Theme:
+static func _theme() -> Theme:
 	var t := Theme.new()
 	var n := _sb(Color(0.13, 0.17, 0.23), Color(0.22, 0.3, 0.4))
 	n.content_margin_left = 14
