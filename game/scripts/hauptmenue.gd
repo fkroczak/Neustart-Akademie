@@ -20,6 +20,7 @@ var seite := "start"
 var menue_buttons: Dictionary = {}
 var tages_liste: VBoxContainer
 var tages_buttons: Array = []
+var kasse_label: Label
 var maus_regler: HSlider
 var laut_regler: HSlider
 var vollbild_box: CheckBox
@@ -30,6 +31,13 @@ var _untertitel: Label
 ## Zurück ins Hauptmenü (vom Ergebnisfenster).
 static func oeffnen(n: Node) -> void:
 	Game.auftrag = ""
+	n.get_tree().reload_current_scene.call_deferred()
+
+
+## Tagesauftrag starten: Laufkunde mit den Fehlern aus t (siehe FallTages).
+static func tages_starten(n: Node, t: Dictionary) -> void:
+	Game.tagesauftrag = t
+	Game.auftrag = "tag"
 	n.get_tree().reload_current_scene.call_deferred()
 
 
@@ -176,15 +184,30 @@ func _fill_tages() -> void:
 		_label("%s (%s) · %s" % [t["kunde"], t["art"], t["geraet"]], 19, tv)
 		var anz: int = t["fehler"].size()
 		_label("%s  ·  %s  ·  Richtzeit %d min" % [t["titel"], "1 Fehler" if anz == 1 else "%d Fehler" % anz, t["richtzeit"]], 15, tv, HUD.C_MUTED)
-		_label("%d €" % t["lohn"], 20, h, C_GOLD).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var b := _button("Bald", h)
+		var med := Tagesauftraege.medaille(t)
+		var badge := PanelContainer.new()
+		badge.custom_minimum_size = Vector2(96, 34)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(badge)
+		if C_MEDAL.has(med):
+			badge.add_theme_stylebox_override("panel", HUD._sb(C_MEDAL[med], Color(1, 1, 1, 0.6), 17, 4))
+			var bl := _label(med.to_upper(), 15, badge, Color(0.08, 0.08, 0.1))
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			badge.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var lohn := Tagesauftraege.lohn_fuer(t)
+		var ll := _label("%d €" % lohn, 20, h, C_GOLD)
+		ll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ll.custom_minimum_size.x = 60
+		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var b := _button("Annehmen" if lohn == t["lohn"] else "Nochmal", h)
 		b.custom_minimum_size = Vector2(120, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.disabled = true
-		b.tooltip_text = "Zufallskunden sind in Vorbereitung."
+		b.tooltip_text = "Erledigt – nochmal für den halben Lohn" if lohn != t["lohn"] else "Kunden annehmen"
+		b.pressed.connect(tages_starten.bind(self, t))
 		tages_buttons.append(b)
-	_label("Spielbar werden die Tagesaufträge mit dem Zufallskunden-Modus; die Auswahl oben ist schon die von heute.", 15, tages_liste, HUD.C_MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	kasse_label = _label("Werkstattkasse: %d €  ·  Morgen kommen neue Kunden." % Tagesauftraege.kasse(), 17, tages_liste, HUD.C_MUTED)
 
 
 func _seite_einstellungen(sv: VBoxContainer) -> void:

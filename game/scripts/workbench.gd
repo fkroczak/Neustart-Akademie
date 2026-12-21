@@ -275,6 +275,13 @@ func _desk_items() -> void:
 	# Hocker
 	var st := Vector3(0.1, 0, -0.75)
 	Build.cylinder(self, 0.18, 0.05, st + Vector3(0, 0.68, 0), Color(0.15, 0.15, 0.17))
+	# Sitzfläche als Ablage für [Q] (eigener Layer, der Spieler läuft weiter hindurch)
+	var sitz := StaticBody3D.new()
+	sitz.collision_layer = Player.ABLAGE_LAYER
+	sitz.collision_mask = 0
+	sitz.position = st + Vector3(0, 0.68, 0)
+	add_child(sitz)
+	Build.collider(sitz, Vector3(0.3, 0.05, 0.3))
 	Build.cylinder(self, 0.025, 0.62, st + Vector3(0, 0.35, 0), Color(0.6, 0.6, 0.62))
 	Build.cylinder(self, 0.24, 0.03, st + Vector3(0, 0.03, 0), Color(0.15, 0.15, 0.17))
 

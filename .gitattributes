@@ -1,0 +1,3 @@
+# Godot-Skripte und Texte immer mit LF auschecken (CRLF verdoppelt Zeilenumbrüche in Labels)
+* text=auto eol=lf
+*.png binary
