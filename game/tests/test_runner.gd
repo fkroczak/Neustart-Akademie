@@ -343,26 +343,52 @@ func _run() -> void:
 	await get_tree().process_frame
 	Input.action_release("fast")
 	check(Game.speed == speed_vorher, "Im Bildschirmmodus lösen Spieltasten (T) nichts aus")
+	var fos: FensterOS = bs.os
+	check(m2._screen_mat.albedo_texture != null and not m2._screen_label.visible, "Monitor zeigt die Oberfläche von Fenster OS")
 	bs.taste(KEY_META, true)
+	bs.taste(KEY_META, false)
 	check(bs.menue_offen, "Windows-Taste öffnet das Startmenü")
+	bs.tippen("ausf")
+	check("Ausführen" in fos.treffer_namen(), "Suche im Startmenü findet „Ausführen“ (%s)" % ", ".join(fos.treffer_namen()))
 	bs.taste(KEY_ESCAPE, true)
 	bs.taste(KEY_ESCAPE, false)
 	check(not bs.menue_offen and bs.aktiv, "Kurzes Esc geht an das OS: Startmenü zu, Modus bleibt")
+	bs.kuerzel(KEY_X)
+	check(fos.winx_offen, "Win+X öffnet das Schnellmenü")
+	bs.taste(KEY_ESCAPE, true)
+	bs.taste(KEY_ESCAPE, false)
+	check(not fos.winx_offen, "Esc schließt das Schnellmenü")
+	bs.kuerzel(KEY_R)
+	check("run" in fos.offene_fenster(), "Win+R öffnet „Ausführen“")
+	bs.tippen("gibtsnicht")
+	bs.taste(KEY_ENTER, true)
+	bs.taste(KEY_ENTER, false)
+	await get_tree().process_frame
+	check(fos.offene_fenster() == ["meldung"], "Unbekannter Befehl: Fehlermeldung wie unter Windows (%s)" % [fos.offene_fenster()])
+	bs.taste(KEY_ENTER, true)
+	await get_tree().process_frame
+	bs.taste(KEY_ESCAPE, true)
+	bs.taste(KEY_ESCAPE, false)
+	await get_tree().process_frame
+	check(fos.offene_fenster().is_empty(), "Esc schließt die Meldung")
+	await _fenster_os_test(bs, fos)
 	bs.taste(KEY_ESCAPE, true)
 	await wait(1.3)
 	bs.taste(KEY_ESCAPE, false)
 	check(not bs.aktiv and not Game.hud.is_modal(), "Esc 1 s halten: aufgestanden, Spieltasten wieder aktiv")
 	f.on_monitor_click(m2)
-	bs.taste(KEY_META, true)
-	bs.taste(KEY_DOWN, true)
-	bs.taste(KEY_UP, true)
+	bs.kuerzel(KEY_R)
+	check(fos._run_feld.text == "cmd", "„Ausführen“ merkt sich die letzte Eingabe")
+	bs.tippen("shutdown /s /t 0")
 	bs.taste(KEY_ENTER, true)
-	check(await wait_state(OfficePC.S.OFF), "Start 1: per Tastatur heruntergefahren")
+	check("shutdown /s /t 0" in fos.meldungen, "Befehl shutdown /s /t 0 ausgeführt")
+	check(await wait_state(OfficePC.S.OFF), "Start 1: per Tastatur heruntergefahren (Win+R, shutdown /s /t 0)")
 	check(not bs.menue_offen, "Startmenü nach dem Herunterfahren geschlossen")
 	bs.verlassen()
 	kab["kbd"].plug_a.pull_out(null)
 	check(not pc.has_keyboard(), "Tastatur abgezogen")
 	bs.taste(KEY_META, true)
+	bs.taste(KEY_META, false)
 	check(not bs.menue_offen, "Ohne Tastatur keine Tastenanschläge")
 	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
 	_peripherie_test(wb)
@@ -418,6 +444,98 @@ func _menu() -> Hauptmenue:
 		if c is Hauptmenue:
 			return c
 	return null
+
+
+## Eingabeaufforderung und Konsolen von Fenster OS (PC hängt hier im Gäste-VLAN 30).
+## Laufwerke, die der Explorer („Dieser PC“) am aktuellen PC zeigt.
+func _explorer_laufwerke() -> Array:
+	var fos: FensterOS = Game.hud.bildschirm.os
+	fos.pc = Game.pc
+	var f := fos.starten("explorer")
+	var l: Array = f.get_meta("laufwerke") if f else []
+	if f:
+		f.schliessen()
+	return l
+
+
+func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
+	# Der Rundgang durch alle Konsolen gehört nicht zum Fall: Spielzeit danach zurücksetzen
+	var zeit_vorher: float = Game.fall.game_time
+	bs.kuerzel(KEY_R)
+	bs.tippen("cmd")
+	bs.taste(KEY_ENTER, true)
+	var cmd = fos.oberstes()
+	check(cmd != null and cmd.id == "cmd", "Win+R, cmd: Eingabeaufforderung offen")
+	var aus: Label = cmd.get_meta("ausgabe")
+	bs.tippen("ipconfig")
+	bs.taste(KEY_ENTER, true)
+	check("IPv4-Adresse" in aus.text and "10.30.0.112" in aus.text and "Standardgateway . . . . . . . . . : 10.30.0.1" in aus.text, "ipconfig zeigt IP aus dem Gäste-VLAN")
+	bs.tippen("ping 10.30.0.1")
+	bs.taste(KEY_ENTER, true)
+	check("Antwort von 10.30.0.1: Bytes=32" in aus.text and "Verloren = 0" in aus.text, "ping auf das Gateway: Antworten")
+	bs.tippen("ping fs01")
+	bs.taste(KEY_ENTER, true)
+	check("Zeitüberschreitung der Anforderung." in aus.text, "ping fs01 aus dem Gäste-VLAN: Zeitüberschreitung")
+	bs.tippen("ipconfg")
+	bs.taste(KEY_ENTER, true)
+	check("Der Befehl \"ipconfg\" ist entweder falsch geschrieben" in aus.text, "Tippfehler: Meldung wie unter Windows")
+	check(FensterCmd.ipconfig(null, false).contains("Medium getrennt"), "ipconfig ohne Netz: Medium getrennt")
+	bs.tippen("cls")
+	bs.taste(KEY_ENTER, true)
+	check(aus.text == "", "cls leert die Ausgabe")
+	bs.tippen("diskmgmt.msc")
+	bs.taste(KEY_ENTER, true)
+	check(fos.oberstes() != null and fos.oberstes().id == "diskmgmt", "diskmgmt.msc aus cmd öffnet die Datenträgerverwaltung")
+	# Jede Konsole aus dem Katalog lässt sich öffnen
+	var fehlt: Array = []
+	for b in FensterBefehle.KATALOG:
+		var id: String = FensterBefehle.KATALOG[b][0]
+		if not fos.ist_gebaut(id):
+			if not id in ["hwmon", "smart"]:   # nur an PCs mit Hardware-Monitor bzw. System-HDD
+				fehlt.append(b)
+			continue
+		fos.ausfuehren(b)
+		var o = fos.oberstes()
+		if o == null or o.id != id:
+			fehlt.append(b)
+	check(fehlt.is_empty(), "Alle Befehle öffnen ihre Konsole (fehlt: %s)" % ", ".join(fehlt))
+	# Computerverwaltung: links Datenträgerverwaltung wählen
+	var cm = fos.starten("compmgmt")
+	var baum: Tree = cm.get_meta("baum")
+	var ziel: TreeItem = baum.get_root().get_child(1).get_child(0)
+	ziel.select(0)
+	await get_tree().process_frame
+	check(ziel.get_text(0) == "Datenträgerverwaltung", "Computerverwaltung: Eintrag Datenträgerverwaltung vorhanden")
+	# Programme und Features: Programm deinstallieren
+	var vorher: int = fos.programme.size()
+	var aw = fos.starten("appwiz")
+	var liste: Tree = _finde(aw, Tree)
+	liste.get_root().get_child(0).select(0)
+	_finde(aw, Button, "Deinstallieren").pressed.emit()
+	check(fos.programme.size() == vorher - 1, "Programme und Features: Deinstallieren entfernt den Eintrag")
+	check(fos.ereignisse.size() >= 1 and fos.ereignisse[0][2] == "Kernel-General", "Ereignisanzeige hat Systemereignisse")
+	for i in 30:
+		if fos.oberstes() == null:
+			break
+		fos.oberstes().schliessen()
+		await get_tree().process_frame
+	check(fos.offene_fenster().is_empty(), "Alle Fenster geschlossen")
+	Game.fall.game_time = zeit_vorher
+
+
+func _finde(n: Node, typ, text: String = "") -> Variant:
+	for c in n.find_children("*", "", true, false):
+		if is_instance_of(c, typ) and (text == "" or (c is Button and c.text == text)):
+			return c
+	return null
+
+
+## Bild der Fenster-OS-Oberfläche speichern (volle Auflösung, ohne 3D-Szene).
+func _os_bild(fos: FensterOS, name: String) -> void:
+	await wait(0.3)
+	await RenderingServer.frame_post_draw
+	fos.get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join(name + ".png"))
+	print("Screenshot ", name)
 
 
 func _shot(name: String) -> void:
@@ -667,10 +785,52 @@ func _screenshots() -> void:
 	Game.hud.ticket_panel.visible = false
 	Game.fall.on_monitor_click(wb.monitor)
 	Game.hud.bildschirm.taste(KEY_META, true)
+	Game.hud.bildschirm.taste(KEY_META, false)
 	await wait(1.0)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join("16_bildschirmmodus.png"))
 	print("Screenshot 16_bildschirmmodus")
+	var bsm: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bsm.os
+	# Mauspunkt auf dem Monitor -> Pixel der OS-Oberfläche (Hin- und Rückweg)
+	var ecken: Array = wb.monitor.bildschirm_ecken()
+	var welt: Vector3 = ecken[0] + (ecken[1] - ecken[0]) * 0.25 + (ecken[2] - ecken[0]) * 0.75
+	var fenster_px := get_viewport().get_camera_3d().unproject_position(welt)
+	var os_px = bsm._os_punkt(get_viewport().get_final_transform().affine_inverse() * fenster_px)
+	check(os_px != null and os_px.distance_to(Vector2(320, 540)) < 3.0, "Mausposition trifft die richtige Stelle der OS-Oberfläche (%s)" % [os_px])
+	await _os_bild(fos, "16b_os_start")
+	bsm.tippen("ausf")
+	await _os_bild(fos, "16c_os_suche")
+	bsm.taste(KEY_ESCAPE, true)
+	bsm.taste(KEY_ESCAPE, false)
+	bsm.kuerzel(KEY_X)
+	await _os_bild(fos, "16d_os_winx")
+	bsm.taste(KEY_ESCAPE, true)
+	bsm.taste(KEY_ESCAPE, false)
+	bsm.kuerzel(KEY_R)
+	bsm.tippen("diskmgmt.msc")
+	await _os_bild(fos, "16e_os_ausfuehren")
+	bsm.taste(KEY_ESCAPE, true)
+	bsm.taste(KEY_ESCAPE, false)
+	fos.starten("cmd")
+	for c in ["ipconfig", "ping 10.20.0.1", "ping fs01"]:
+		bsm.tippen(c)
+		bsm.taste(KEY_ENTER, true)
+	await _os_bild(fos, "16f_os_cmd")
+	fos.oberstes().schliessen()
+	for k in ["explorer", "diskmgmt", "devmgmt", "appwiz", "eventvwr", "services", "msinfo32", "control", "ncpa", "powercfg", "taskmgr"]:
+		fos.starten(k)
+		await _os_bild(fos, "16g_os_" + k)
+		fos.oberstes().schliessen()
+	var cm = fos.starten("compmgmt")
+	cm.get_meta("baum").get_root().get_child(1).get_child(0).select(0)
+	await _os_bild(fos, "16h_os_compmgmt")
+	cm.schliessen()
+	bsm.taste(KEY_META, true)
+	bsm.taste(KEY_META, false)
+	await _os_bild(fos, "16i_os_start")
+	bsm.taste(KEY_ESCAPE, true)
+	bsm.taste(KEY_ESCAPE, false)
 	Game.hud.bildschirm.verlassen()
 	# Hilfe (H) muss auch in kleinen Fenstern ganz aufs Bild passen
 	Game.hud.show_help(true)
@@ -1389,9 +1549,11 @@ func _run15() -> void:
 		var bs: Bildschirmmodus = Game.hud.bildschirm
 		check(bs.aktiv and "CPU" in bs._status.text, "Hardware-Monitor im Bildschirmmodus (%s)" % bs._status.text.get_slice("\n", 1))
 		bs._menue_umschalten(true)
-		var namen: Array = bs._sichtbar().map(func(e): return e[0].text)
-		check(namen.size() == 4, "Startmenü mit Belastungstest (%s)" % ", ".join(namen))
-		bs._belastung()
+		var namen: Array = bs.os.angeheftet_namen()
+		check("Hardware-Monitor" in namen, "Startmenü: Hardware-Monitor angeheftet (%s)" % ", ".join(namen))
+		var hw: FensterOSFenster = bs.os.starten("hwmon")
+		check(hw != null and not bs.menue_offen, "Hardware-Monitor als Fenster geöffnet")
+		hw.get_meta("knopf").pressed.emit()
 		check(pc.last, "Belastungstest läuft")
 		if mode == "shot":
 			Engine.time_scale = 1.0
@@ -1825,6 +1987,7 @@ func _run18() -> void:
 	var m2: Monitor = wb.monitor
 	var bs: Bildschirmmodus = Game.hud.bildschirm
 	check(f is Fall18 and sp.kabel == "defekt" and not sp.hdd_erkannt(), "Auftrag 1.8: SATA-Datenkabel defekt")
+	check(not "Daten (D:)" in _explorer_laufwerke(), "Explorer zeigt nur C: (D: fehlt)")
 	var esd: EsdArmband = null
 	for c in wb.get_children():
 		if c is EsdArmband:
@@ -1914,6 +2077,7 @@ func _run18() -> void:
 	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
 	await wait(0.3)
 	check(m2.shows_desktop() and "D: Daten" in m2.status_text(), "Am Desktop ist D: wieder da")
+	check("Daten (D:)" in _explorer_laufwerke(), "Explorer (Dieser PC) zeigt D: wieder an")
 	if mode == "shot":
 		await _shot("1_8_03_desktop")
 	pc.request_shutdown()
@@ -2167,6 +2331,9 @@ func _run19() -> void:
 		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
 		await wait(0.3)
 		check(CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-4800" in m2.status_text(), "Desktop: Datum 01.01.2024, RAM ohne XMP")
+		Game.hud.bildschirm.os.pc = pc
+		check(CmosBatterie.WERKSDATUM in Game.hud.bildschirm.os.uhr_text(), "Fenster OS: Uhr in der Taskleiste zeigt das Werksdatum")
+		check("DDR5-4800" in str(FensterKonsolen.hardware(pc)["ram"]), "Systeminformationen: RAM ohne XMP")
 		pc.request_shutdown()
 		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
 	if mode == "keine":
@@ -2252,6 +2419,8 @@ func _run19() -> void:
 	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart ohne CMOS-Meldung bis zum Desktop")
 	await wait(0.3)
 	check(not CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-6000" in m2.status_text(), "Desktop: Uhr stimmt, RAM mit XMP")
+	Game.hud.bildschirm.os.pc = pc
+	check(not CmosBatterie.WERKSDATUM in Game.hud.bildschirm.os.uhr_text(), "Fenster OS: Uhr in der Taskleiste stimmt wieder")
 	check(f.kaltstart_ok == gm, "Kaltstart-Test %s" % ("bestanden" if gm else "nicht gemacht"))
 	if mode == "shot":
 		await _shot("1_9_04_desktop")
@@ -2343,17 +2512,18 @@ func _run21() -> void:
 	if gm:
 		f.on_monitor_click(m2)
 		check(bs.aktiv, "Am Bildschirm Platz genommen")
+		# Startmenü öffnen, „smart“ suchen, Enter: Eingabeaufforderung mit smartctl
 		bs.taste(KEY_META, true)
-		var n := 0
-		for e in bs._sichtbar():
-			if e[0].text.trim_prefix("> ").begins_with("Laufwerksdiagnose"):
-				break
-			n += 1
-		for i in n:
-			bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_META, false)
+		bs.tippen("smart")
+		check("Laufwerksdiagnose (smartctl)" in bs.os.treffer_namen(), "Startmenü-Suche findet die Laufwerksdiagnose")
 		bs.taste(KEY_ENTER, true)
+		bs.taste(KEY_ENTER, false)
 		await wait(0.3)
-		check(pc.smart_offen and f.smart_vorher and "Reallocated" in m2.status_text() and "PASSED" in m2.status_text(), "SMART-Bericht: PASSED, aber hohe Rohwerte")
+		var smart_f: FensterOSFenster = bs.os.oberstes()
+		var smart_txt: String = smart_f.get_meta("ausgabe").text if smart_f and smart_f.has_meta("ausgabe") else ""
+		check(f.smart_vorher and "Reallocated" in smart_txt and "PASSED" in smart_txt, "SMART-Bericht in der Eingabeaufforderung: PASSED, aber hohe Rohwerte")
+		check("smartctl" in FensterCmd.ausfuehren(bs.os, "smartctl -H -A /dev/sda", smart_f), "smartctl auch direkt in cmd")
 		if mode == "shot":
 			Engine.time_scale = 1.0
 			Game.hud.show_help(false)
@@ -2362,7 +2532,7 @@ func _run21() -> void:
 			Engine.time_scale = 4.0
 		bs.taste(KEY_ESCAPE, true)
 		bs.taste(KEY_ESCAPE, false)
-		check(not pc.smart_offen, "[Esc] schließt den Bericht")
+		check(not pc.smart_offen and bs.os.oberstes() == null, "[Esc] schließt die Eingabeaufforderung")
 		bs.verlassen()
 	pc.request_shutdown()
 	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")

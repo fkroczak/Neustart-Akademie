@@ -113,7 +113,7 @@ func _objective() -> String:
 		return "Die Kundendaten sind überschrieben. Dokumentiere ehrlich und übergib das Gerät."
 	if not sp.ssd:
 		if not smart_vorher:
-			return "Ursache prüfen: PC starten, im Startmenü die Laufwerksdiagnose (SMART) aufrufen."
+			return "Ursache prüfen: PC starten, im Startmenü „smart“ suchen (Laufwerksdiagnose) oder in cmd smartctl -H -A /dev/sda."
 		return "HDD fällt aus: SSD einbauen (Netz trennen, ESD, Gehäuse öffnen)."
 	if not sp.ssd_geklont:
 		return "System klonen: Boot-Stick einstecken, beim Start [F12], Clonezilla device-device HDD auf SSD."
@@ -131,7 +131,7 @@ func _tipp_text() -> String:
 	var sp: Datentraeger = pc.speicher
 	if not sp.ssd:
 		if not smart_vorher:
-			return "Monitor (Grafikkarte), Tastatur und Netz anschließen, starten. Am Desktop [Win] und „Laufwerksdiagnose (smartctl)“. Auf die Rohwerte von ID 5, 197 und 198 achten."
+			return "Monitor (Grafikkarte), Tastatur und Netz anschließen, starten. Am Desktop [Win], „smart“ tippen, Enter: „Laufwerksdiagnose (smartctl)“. Auf die Rohwerte von ID 5, 197 und 198 achten."
 		if pc.state != OfficePC.S.OFF:
 			return "Ordnungsgemäß herunterfahren. Nichts auf der kranken Platte reparieren – erst die Daten retten."
 		if pc.has_power():
