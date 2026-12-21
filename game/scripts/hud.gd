@@ -38,6 +38,8 @@ const HELP_LINKS := [
 	[["R", "Maus rechts"], "andrücken, drehen, schwenken"],
 	[["Q"], "Stecker hier ablegen"],
 	[["F"], "Nahansicht"],
+	[["L"], "PC hinlegen / aufstellen"],
+	[["C"], "hinhocken / aufstehen"],
 ]
 const HELP_RECHTS := [
 	[["T"], "Tipp zur aktuellen Lage"],

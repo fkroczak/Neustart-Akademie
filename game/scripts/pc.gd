@@ -25,6 +25,10 @@ var restart_pending := false
 var psu_on := true
 var side_open := false
 var rotating := false
+## Liegt auf der Seite (Seitenteil oben), um bequem ins Gehäuse zu greifen.
+var liegt := false
+var _gier := 0.0
+var _auflage := Vector3.ZERO
 ## true, solange der Spieler den PC trägt (Ports werden dann nicht angezielt).
 var carried := false
 ## Firmware-Logo beim POST und Benutzername im OS (je Kundengerät)
@@ -411,10 +415,71 @@ func toggle_side() -> void:
 
 
 func rotate_180() -> void:
-	if rotating:
+	drehen(PI)
+
+
+## Außenmaße (Breite, Höhe, Tiefe) für Drehen und Hinlegen.
+func masse() -> Vector3:
+	return Vector3(W, H, D)
+
+
+## Um die Hochachse drehen (Standard 90°), stehend oder liegend.
+func drehen(winkel: float = PI / 2) -> void:
+	if rotating or carried:
 		return
+	_lage_merken()
 	rotating = true
 	Game.add_time(3)
+	var von := _gier
+	_gier += winkel
+	var k := 1.0 if liegt else 0.0
 	var tw := create_tween()
-	tw.tween_property(self, "rotation:y", rotation.y + PI, 0.5)
+	tw.tween_method(func(a: float): _setze_lage(a, k), von, _gier, 0.4)
 	tw.finished.connect(func(): rotating = false)
+
+
+## Auf die Seite legen (Seitenteil nach oben) bzw. wieder aufstellen.
+func hinlegen() -> void:
+	if rotating or carried:
+		return
+	_lage_merken()
+	rotating = true
+	liegt = not liegt
+	Game.add_time(5)
+	var von := 0.0 if liegt else 1.0
+	var tw := create_tween()
+	tw.tween_method(func(k: float): _setze_lage(_gier, k), von, 1.0 - von, 0.5)
+	tw.finished.connect(func(): rotating = false)
+
+
+## Sofort aufrecht stellen (z. B. beim Aufnehmen).
+func aufrichten() -> void:
+	if not liegt:
+		return
+	liegt = false
+	_setze_lage(_gier, 0.0)
+
+
+func _setze_lage(gier: float, k: float) -> void:
+	global_transform = _lage_xform(gier, k)
+	_lage_gewechselt()
+
+
+## Für Unterklassen: nach jeder Lageänderung (z. B. abgenommenes Seitenteil mitführen).
+func _lage_gewechselt() -> void:
+	pass
+
+
+func _lage_merken() -> void:
+	if not liegt:
+		_auflage = global_position
+		_gier = rotation.y
+
+
+## Lage auf der Ablage: gier = Drehung um die Hochachse, k = 0 stehend … 1 liegend
+## (gekippt um die Tiefenachse; das Seitenteil auf +X zeigt dann nach oben).
+func _lage_xform(gier: float, k: float) -> Transform3D:
+	var m := masse()
+	var b := Basis(Vector3.UP, gier) * Basis(Vector3.BACK, PI / 2 * k)
+	var mitte := _auflage + Vector3.UP * lerpf(m.y / 2, m.x / 2, k)
+	return Transform3D(b, mitte - b * Vector3(0, m.y / 2, 0))

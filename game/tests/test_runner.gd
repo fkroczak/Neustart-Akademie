@@ -1,7 +1,7 @@
 extends Node
 ## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
-## Auftrag 1.2/1.3: zusätzlich --auftrag=1.2 bzw. 1.3 (Modi gold, silber, bronze, keine, shot).
+## Auftrag 1.2 … 1.5: zusätzlich --auftrag=1.2 usw. (Modi gold, silber, bronze, keine, shot).
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -32,6 +32,18 @@ func _ready() -> void:
 		_run13.call_deferred()
 	elif Game.auftrag == "1.4":
 		_run14.call_deferred()
+	elif Game.auftrag == "1.5":
+		_run15.call_deferred()
+	elif Game.auftrag == "1.6":
+		_run16.call_deferred()
+	elif Game.auftrag == "1.7":
+		_run17.call_deferred()
+	elif Game.auftrag == "1.8":
+		_run18.call_deferred()
+	elif Game.auftrag == "1.9":
+		_run19.call_deferred()
+	elif Game.auftrag == "2.1":
+		_run21.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -46,6 +58,15 @@ func wait_state(s: int, timeout := 30.0) -> bool:
 		await wait(0.1)
 		t += 0.1
 	return Game.pc.state == s
+
+
+## Wartet, bis der Abstell-Tween den PC ans Ziel gebracht hat (unter Last reicht keine feste Wartezeit).
+func _abgestellt(pc: Node3D, ziel: Vector3) -> void:
+	var t := 0.0
+	while pc.global_position.distance_to(ziel) > 0.01 and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.1)
 
 
 ## Wartet, bis der Schwenk-Tween fertig ist (unter Last sind Frames lang, feste Wartezeit reicht nicht).
@@ -75,7 +96,7 @@ func check(cond: bool, text: String) -> void:
 func aim(pos: Vector3, ziel: Vector3) -> void:
 	var p = Game.player
 	p.global_position = pos
-	var d: Vector3 = (ziel - (pos + Vector3(0, 1.65, 0))).normalized()
+	var d: Vector3 = (ziel - (pos + Vector3(0, p.camera.position.y, 0))).normalized()
 	p.rotation.y = atan2(-d.x, -d.z)
 	p._pitch = asin(d.y)
 	p.camera.rotation.x = p._pitch
@@ -125,6 +146,8 @@ func _check_hinweise() -> void:
 func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
+	_check_laden()
+	_check_poster()
 	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
@@ -159,7 +182,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	check(lp.global_position.z - start_z > 1.0, "Mit getragenem PC vorwärts laufen (%.2f m)" % (lp.global_position.z - start_z))
 	f.place_pc(wb)
-	await wait(1.0)
+	await _abgestellt(pc, wb.pc_spot())
 	check(f.pc_on_bench and f.bench == wb, "PC steht auf Werkbank 2")
 	check(pc.global_position.distance_to(wb.pc_spot()) < 0.02, "PC auf dem Stellplatz")
 	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
@@ -368,7 +391,11 @@ func _run() -> void:
 	# Zur Übergabe zurück auf den Tresen
 	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
 	f.place_pc_tresen(f.tresen)
-	await wait(0.5)
+	# Abstell-Tween abwarten (unter Last sind Frames lang, feste Wartezeit reicht nicht)
+	var tw_t := 0.0
+	while pc.global_position.distance_to(f.tresen.global_position) >= 0.02 and tw_t < 5.0:
+		await wait(0.1)
+		tw_t += 0.1
 	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
 	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
 	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
@@ -681,6 +708,7 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
+	await _screenshots_laden(dir)
 	await _shot_stecker(pc, wb)
 
 
@@ -772,6 +800,74 @@ func _nah(cam: Camera3D, name: String, pos: Vector3, ziel: Vector3) -> void:
 	cam.global_position = pos
 	cam.look_at(ziel)
 	await _shot(name)
+
+
+## Ladenlokal: Glasfront ist dicht (Kollision), Außenbereich steht dahinter.
+func _check_laden() -> void:
+	var main := get_parent()
+	var front: Ladenfront = null
+	var aussen: Aussenbereich = null
+	for c in main.get_children():
+		if c is Ladenfront:
+			front = c
+		elif c is Aussenbereich:
+			aussen = c
+	check(front != null and aussen != null, "Ladenfront und Außenbereich aufgebaut")
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for x in [0.8, Ladenfront.TUER_X, 4.0]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, -4.5), Vector3(x, 1.2, -5.6))
+		var hit := space.intersect_ray(q)
+		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
+
+
+## Werkstatt-Poster: hängen an den Wänden und erklären in der Nahansicht den Fachbegriff.
+func _check_poster() -> void:
+	var wp: WerkstattPoster = null
+	for c in get_parent().get_children():
+		if c is WerkstattPoster:
+			wp = c
+	check(wp != null and wp.get_child_count() == WerkstattPoster.POSTER.size(), "Poster mit IT-Sprüchen in der Werkstatt")
+	if wp == null:
+		return
+	var tcp: Clickable = wp.get_child(0)
+	check(tcp.get_inspect_text().contains("Drei-Wege-Handschlag") and wp.get_child(1).get_inspect_text().contains("verbindungslos"), "Nahansicht erklärt TCP und UDP")
+	for c in wp.get_children():
+		var p: Vector3 = c.global_position
+		check(p.z > -1.0 and absf(p.x) < 5.0 and p.z < 4.0, "%s hängt in der Werkstatt" % c.display_name)
+
+
+## Glasfront von innen, Ladenlokal und Außenansicht (eigene Kamera vor dem Laden).
+func _screenshots_laden(dir: String) -> void:
+	var views := [
+		["26_glasfront", Vector3(0.3, 0, -1.6), Vector3(-0.6, 1.6, -9.0)],
+		["27_ladenlokal", Vector3(-1.0, 0, -1.4), Vector3(2.0, 1.0, -4.6)],
+		["28_kunde_blick", Vector3(3.8, 0, -2.2), Vector3(-4.0, 1.3, -4.0)],
+		["31_poster_links", Vector3(-3.4, 0, 2.6), Vector3(-4.94, 1.65, 2.6)],
+		["32_poster_rueckwand", Vector3(-3.2, 0, 2.2), Vector3(-3.6, 1.9, 3.94)],
+		["33_poster_neustart", Vector3(-3.9, 0, -0.2), Vector3(-4.94, 1.6, -0.2)],
+		["34_poster_rechts", Vector3(3.2, 0, 2.2), Vector3(4.4, 1.85, 3.4)],
+	]
+	for v in views:
+		aim(v[1], v[2])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	var cam := Camera3D.new()
+	get_parent().add_child(cam)
+	for v in [["29_aussen_strasse", Vector3(-1.5, 1.7, -6.5), Vector3(3.0, 4.0, -40.0)],
+			["30_aussen_laden", Vector3(-3.0, 1.7, -16.0), Vector3(0.5, 2.0, -5.0)]]:
+		cam.position = v[1]
+		cam.look_at(v[2])
+		cam.current = true
+		Game.hud.visible = false
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	cam.queue_free()
+	Game.hud.visible = true
+	Game.player.camera.current = true
 
 
 # ---------------------------------------------------------------- Auftrag 1.2
@@ -989,6 +1085,8 @@ func _run13() -> void:
 		check(not f.strom_ok, "Unter Spannung geöffnet: Abzug")
 	if mode == "shot":
 		await _shot13_innen()
+	elif mode == "gold":
+		await _pc_hinlegen_test(pc)
 	pc.eps_einrasten()
 	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
 	if mode == "bronze":
@@ -1058,8 +1156,85 @@ func _shot13_innen() -> void:
 		pc.drehen_90()
 		await wait(0.6)
 	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
+	pc.drehen_90()
+	await wait(0.6)
+	await _pc_hinlegen_test(pc)
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
 	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
 	Engine.time_scale = 4.0
+
+
+## Unterste Kante des Gehäuses (Welt-y) und Mitte der Grundfläche.
+func _pc_unterkante(pc: OfficePC) -> float:
+	var m := pc.masse()
+	var y := INF
+	for ix in [-1, 1]:
+		for iy in [0, 1]:
+			for iz in [-1, 1]:
+				y = minf(y, (pc.global_transform * Vector3(ix * m.x / 2, iy * m.y, iz * m.z / 2)).y)
+	return y
+
+
+func _pc_mitte(pc: OfficePC) -> Vector3:
+	return pc.global_transform * Vector3(0, pc.masse().y / 2, 0)
+
+
+## [L] PC hinlegen, liegend drehen, [C] hinhocken, Seitenteil liegend abnehmen, wieder aufstellen.
+func _pc_hinlegen_test(pc: GamingPC) -> void:
+	var mitte := _pc_mitte(pc)
+	var glas_vorher := pc.global_transform.basis.x
+	var p = Game.player
+	aim(Vector3(mitte.x, 0, 2.75), mitte)
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99, "[L] am Gehäuse: PC liegt, Glasseite oben")
+	check(absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegender PC liegt auf der Platte (Unterkante %.3f, Platte %.3f)" % [_pc_unterkante(pc), Workbench.TOP])
+	var m2 := _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegt an derselben Stelle (Versatz %.3f m)" % Vector2(m2.x - mitte.x, m2.z - mitte.z).length())
+	check("aufstellen" in Game.fall.pc_prompt(p), "Prompt bietet [L] aufstellen an")
+	pc.drehen_90()
+	await wait(0.6)
+	m2 = _pc_mitte(pc)
+	check(pc.liegt and pc.global_transform.basis.x.dot(Vector3.UP) > 0.99 and absf(_pc_unterkante(pc) - Workbench.TOP) < 0.005, "Liegend um 90° gedreht: bleibt flach auf der Platte")
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01, "Liegend dreht der PC auf der Stelle")
+	pc.drehen(-PI / 2)
+	await wait(0.6)
+	# [C] hinhocken
+	Input.parse_input_event(_aktion("hocken", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("hocken", false))
+	await wait(0.6)
+	check(p.hockt and p.camera.position.y < Player.AUGE_HOCKE + 0.05, "[C] hinhocken senkt die Augenhöhe (%.2f m)" % p.camera.position.y)
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	check(pc.side_open, "Glasseite ist für den Liegend-Test abgenommen")
+	var s_ab: Vector3 = pc._seite.global_position
+	check(s_ab.y > Workbench.TOP + 0.1 and s_ab.z > _pc_mitte(pc).z + 0.2, "Liegend abgenommenes Glas steht hinter dem PC (y %.2f)" % s_ab.y)
+	var innen := pc.global_transform * Vector3(-0.06, 0.3, 0.05)
+	aim(Vector3(innen.x, 0, 2.85), innen)
+	await _shot("1_3_03_liegend")
+	Input.parse_input_event(_aktion("legen", true))
+	await get_tree().process_frame
+	Input.parse_input_event(_aktion("legen", false))
+	await wait(0.8)
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99 and absf(pc.global_position.y - Workbench.TOP) < 0.005, "[L] stellt den PC wieder auf")
+	m2 = _pc_mitte(pc)
+	check(Vector2(m2.x - mitte.x, m2.z - mitte.z).length() < 0.01 and pc.global_transform.basis.x.dot(glas_vorher) > 0.99, "Aufgestellt an alter Stelle und Ausrichtung")
+	p.hockt = true
+	p.camera.position.y = Player.AUGE_HOCKE
+	aim(Vector3(mitte.x, 0, 2.85), mitte)
+	await _shot("1_3_03_hocke")
+	p.hockt = false
+	p.camera.position.y = Player.AUGE
+	pc.hinlegen()
+	await wait(0.8)
+	pc.aufrichten()
+	check(not pc.liegt and pc.global_transform.basis.y.dot(Vector3.UP) > 0.99, "Aufnehmen richtet einen liegenden PC sofort auf")
 
 
 # ---------------------------------------------------------------- Auftrag 1.4
@@ -1187,6 +1362,615 @@ func _shot14_ram() -> void:
 	Engine.time_scale = 4.0
 
 
+func _run15() -> void:
+	await wait(0.3)
+	var f: Fall15 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall15 and pc.staub and pc.wlp == "alt" and not pc.kuehlung_ok(), "Auftrag 1.5: Kühler verstaubt, Paste eingetrocknet")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall15.FRAGEN_15:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Im Leerlauf startet der PC bis zum Desktop")
+	await wait(0.5)
+	check(pc.cpu_temp > 55.0 and not pc.last, "Leerlauf schon warm (%d °C)" % roundi(pc.cpu_temp))
+	if gm:
+		f.on_monitor_click(m2)
+		var bs: Bildschirmmodus = Game.hud.bildschirm
+		check(bs.aktiv and "CPU" in bs._status.text, "Hardware-Monitor im Bildschirmmodus (%s)" % bs._status.text.get_slice("\n", 1))
+		bs._menue_umschalten(true)
+		var namen: Array = bs._sichtbar().map(func(e): return e[0].text)
+		check(namen.size() == 4, "Startmenü mit Belastungstest (%s)" % ", ".join(namen))
+		bs._belastung()
+		check(pc.last, "Belastungstest läuft")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.speed = 1.0
+			Game.hud.show_help(false)
+			await wait(0.5)
+			await _shot("1_5_01_belastung")
+			Game.speed = Game.FAST
+			Engine.time_scale = 4.0
+		var t := 0.0
+		while pc.state != OfficePC.S.OFF and t < 20.0:
+			await wait(0.1)
+			t += 0.1
+		bs.verlassen()
+		check(pc.state == OfficePC.S.OFF and f.vorher_gemessen and f.notabschaltung, "Unter Last: Notabschaltung bei TJ_MAX")
+		check(f.malus.is_empty(), "Notabschaltung kostet keinen Abzug")
+	else:
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("neukauf")
+		f.save_doc({"fa": true, "neuer_kuehler": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Neuer Kühler“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt15("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.ausblasen()
+	check(pc.staub, "Bei geschlossenem Gehäuse kommt man nicht an den Kühler")
+	pc.toggle_side()
+	pc.ausblasen()
+	check(pc.staub, "Ohne Druckluftspray kein Ausblasen")
+	f.werkzeug_nehmen("Druckluftspray")
+	pc.ausblasen()
+	check(not pc.staub, "Kühler und Lüfter ausgeblasen")
+	f.werkzeug_nehmen("Schraubendreher")
+	pc.kuehler_abnehmen()
+	check(not pc.kuehler_montiert, "Kühler abgeschraubt")
+	if mode == "shot":
+		await _shot15_cpu()
+		# Für die Aufnahme stand der Spieler weiter weg: Armband hat sich gelöst, wieder anlegen
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	f.werkzeug_nehmen("Isopropanol 99,9 %")
+	f.werkzeug_nehmen("Wärmeleitpaste")
+	pc.wlp_bearbeiten()
+	check(pc.wlp == "entfernt", "Alte Paste entfernt")
+	pc.wlp_bearbeiten()
+	check(pc.wlp == "neu", "Neue Paste aufgetragen")
+	pc.kuehler_montieren()
+	check(pc.kuehlung_ok(), "Kühler montiert, Kühlung in Ordnung")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "rein": true, "wlp": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt15("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s %s" % [("ja" if gm else "nein"), str(f.malus)])
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "lange" in m2.status_text(), "Monitor zeigt Desktop (lange)")
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 120.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min bestanden (max. %d °C, %s, last %s)" % [roundi(pc.max_temp_last), Fall1.mmss(pc.last_zeit), pc.last])
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("1_5_03_nachher")
+		Game.hud.bildschirm.verlassen()
+		Engine.time_scale = 4.0
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "rein": true, "wlp": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt15(r["medal"])
+	if mode == "shot":
+		await _shot("1_5_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt15(medal: String) -> void:
+	check(Auftraege.medaille("1.5") == medal, "Fortschritt gespeichert: 1.5 = %s (%s)" % [medal, Auftraege.medaille("1.5")])
+	check(Auftraege.freigeschaltet("1.6") == (medal != "keine"), "Auftrag 1.6 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot15_cpu() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var cpu := pc.global_transform * Vector3(-0.09, 0.35, 0.09)
+	aim(Vector3(cpu.x, 0, 2.8), cpu)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CPU"), "CPU lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_5_02_cpu")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run16() -> void:
+	await wait(0.3)
+	var f: Fall16 = Game.fall
+	var pc: GamingPC = Game.pc
+	var lu: CpuLuefter = pc.cpu_luefter
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall16 and lu.zustand == "defekt" and lu.fan_error(), "Auftrag 1.6: Lager des CPU-Lüfters defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall16.FRAGEN_16:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "meldung"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.5)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.speed = 1.0
+		Game.hud.show_help(false)
+		var mp := m2.global_position
+		aim(Vector3(mp.x + 0.15, 0, mp.z - 1.0), mp + Vector3(0, 0.25, 0))
+		await wait(0.3)
+		await _shot("1_6_01_post")
+		Game.speed = Game.FAST
+		Engine.time_scale = 4.0
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet trotz Warnung bis zum Desktop")
+	check(f.warnung_gesehen, "POST meldet 1× lang, 4× kurz und „CPU Fan Error!“")
+	if gm:
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		var dt := 0.0
+		while not f.drehzahl_gesehen and dt < 3.0:
+			await wait(0.1)
+			dt += 0.1
+		check(f.drehzahl_gesehen and "CPU_FAN 150" in Game.hud.bildschirm._status.text, "Drehzahl im Hardware-Monitor abgelesen")
+		Game.hud.bildschirm.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("warnung")
+		f.save_doc({"fa": true, "warnung": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Warnung abgeschaltet“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt16("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "defekt", "Bei geschlossenem Gehäuse kommt man nicht an den Lüfter")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot16_luefter()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	lu._taste_r()
+	check(lu.zustand == "ab", "Defekten Lüfter abgenommen")
+	lu._taste_e()
+	check(lu.zustand == "ab", "Ohne Ersatzlüfter kein Einbau")
+	f.werkzeug_nehmen("Gehäuselüfter 120 mm")
+	lu._taste_e()
+	check(lu.zustand == "neu_lose", "Neuer Lüfter aufgeclipst")
+	lu._taste_r()
+	check(lu.zustand == "cha_fan" and lu.fan_error(), "Am CHA_FAN1: UEFI sieht am CPU_FAN keine Drehzahl")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "sicht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt16("bronze")
+		_finish()
+		return
+	lu._taste_e()
+	check(lu.zustand == "cpu_fan" and not lu.fan_error(), "Kabel auf CPU_FAN umgesteckt")
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "brandt" in m2.status_text(), "Monitor zeigt Desktop (brandt)")
+	if mode == "shot":
+		await _shot("1_6_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt16(r["medal"])
+	if mode == "shot":
+		await _shot("1_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt16(medal: String) -> void:
+	check(Auftraege.medaille("1.6") == medal, "Fortschritt gespeichert: 1.6 = %s (%s)" % [medal, Auftraege.medaille("1.6")])
+	check(Auftraege.freigeschaltet("1.7") == (medal != "keine"), "Auftrag 1.7 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot16_luefter() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var lf := pc.cpu_luefter.global_position
+	aim(Vector3(lf.x - 0.06, 0, 2.82), lf)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CPU-Lüfter"), "CPU-Lüfter lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_6_02_luefter")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run17() -> void:
+	await wait(0.3)
+	var f: Fall17 = Game.fall
+	var pc: GamingPC = Game.pc
+	var nt: Netzteil = pc.netzteil
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall17 and nt.defekt and not nt.zwoelf_ok(), "Auftrag 1.7: +12 V außerhalb der Toleranz")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall17.FRAGEN_17:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wann"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Im Leerlauf läuft der PC")
+	await wait(0.3)
+	pc.belastung_umschalten()
+	var t := 0.0
+	while pc.state != OfficePC.S.OFF and t < 40.0:
+		await wait(0.1)
+		t += 0.1
+	check(pc.state == OfficePC.S.OFF and f.abschaltung_gesehen and pc.cpu_temp < 85.0, "Unter Last schlagartig aus, CPU kühl (%d °C)" % roundi(pc.cpu_temp))
+	check(f.malus.is_empty(), "Abschaltung durch das Netzteil kostet keinen Abzug")
+	if mode == "keine":
+		f.ask_question("windows")
+		f.save_doc({"fa": true, "os": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„OS neu installiert“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt17("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	if gm:
+		f.werkzeug_nehmen("Netzteiltester")
+		nt._atx_r()
+		check(nt.tester_dran and not nt.atx_am_board, "ATX-24-Pin am Netzteiltester")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzkabel für die Messung eingesteckt")
+		var mt := 0.0
+		while not f._tester_vorher and mt < 3.0:
+			await wait(0.1)
+			mt += 0.1
+		check(f._tester_vorher and "11.31" in nt._anzeige.text, "Tester zeigt +12 V 11,31 V (%s)" % nt._anzeige.text.get_slice("\n", 0))
+		pc.press_power()
+		check(pc.state == OfficePC.S.OFF, "Ohne ATX am Mainboard startet nichts")
+		if mode == "shot":
+			await _shot17_tester()
+			aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+			if not EsdArmband.angelegt:
+				esd.umschalten()
+		pw.plug_a.pull_out(null)
+	nt.tauschen()
+	check(nt.defekt, "Ohne Werkzeug und Ersatzteil kein Tausch")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
+	nt.tauschen()
+	check(not nt.defekt and nt.getauscht and nt.atx_am_board and nt.zwoelf_ok(), "Netzteil getauscht, ATX am Mainboard")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "tausch": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt17("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s %s" % [("ja" if gm else "nein"), str(f.malus)])
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "petrovic" in m2.status_text(), "Monitor zeigt Desktop (petrovic)")
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 120.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Abschaltung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("1_7_02_nachher")
+		Game.hud.bildschirm.verlassen()
+		Engine.time_scale = 4.0
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "last": true, "mess1": gm, "esd": gm, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt17(r["medal"])
+	if mode == "shot":
+		await _shot("1_7_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt17(medal: String) -> void:
+	check(Auftraege.medaille("1.7") == medal, "Fortschritt gespeichert: 1.7 = %s (%s)" % [medal, Auftraege.medaille("1.7")])
+	check(Auftraege.freigeschaltet("1.8") == (medal != "keine"), "Auftrag 1.8 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot17_tester() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ts: Vector3 = pc.netzteil._tester.global_position
+	aim(Vector3(ts.x - 0.05, 0, ts.z - 0.45), ts + Vector3(0, 0.03, 0))
+	Game.player.inspecting = true
+	await _shot("1_7_01_tester")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run18() -> void:
+	await wait(0.3)
+	var f: Fall18 = Game.fall
+	var pc: GamingPC = Game.pc
+	var sp: Datentraeger = pc.speicher
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall18 and sp.kabel == "defekt" and not sp.hdd_erkannt(), "Auftrag 1.8: SATA-Datenkabel defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall18.FRAGEN_18:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	if gm:
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		check(bs.aktiv, "Beim Startbildschirm an den Monitor gesetzt")
+		bs.taste(KEY_F2, true)
+		await wait(0.3)
+		check(pc.bios_offen and f.bios_vorher and "Nicht vorhanden" in m2.status_text(), "UEFI-Setup: SATA1 nicht vorhanden")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await wait(0.3)
+			await _shot("1_8_01_bios")
+			Engine.time_scale = 4.0
+		await wait(1.0)
+		check(pc.state == OfficePC.S.POST, "Im UEFI-Setup bleibt der POST stehen")
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.bios_offen, "UEFI-Setup mit Esc verlassen")
+		bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and not "D:" in m2.status_text(), "Am Desktop fehlt Laufwerk D:")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("format")
+		f.save_doc({"fa": true, "hdd": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Festplatte defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt18("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	sp._taste_r()
+	check(sp.kabel == "defekt", "Bei geschlossenem Gehäuse kommt man nicht ans Kabel")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot18_kabel()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	sp._taste_r()
+	check(sp.kabel == "ab", "Defektes Kabel abgezogen")
+	sp._taste_e()
+	check(sp.kabel == "ab", "Ohne neues Kabel kein Anschluss")
+	f.werkzeug_nehmen("SATA-Datenkabel")
+	sp._taste_e()
+	check(sp.kabel == "neu" and sp.hdd_erkannt(), "Neues SATA-Datenkabel, Platte erkannt")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "sicht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt18("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "D: Daten" in m2.status_text(), "Am Desktop ist D: wieder da")
+	if mode == "shot":
+		await _shot("1_8_03_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt18(r["medal"])
+	if mode == "shot":
+		await _shot("1_8_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt18(medal: String) -> void:
+	check(Auftraege.medaille("1.8") == medal, "Fortschritt gespeichert: 1.8 = %s (%s)" % [medal, Auftraege.medaille("1.8")])
+	check(Auftraege.freigeschaltet("1.9") == (medal != "keine"), "Auftrag 1.9 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot18_kabel() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var kc: Node3D = null
+	for c in pc.speicher.get_children():
+		if c is Clickable and str(c.display_name).begins_with("SATA"):
+			kc = c
+	var k: Vector3 = kc.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()   # offene Seite (+X lokal)
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)   # Spieler kann von der Werkbank verschoben worden sein
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("SATA"), "SATA-Kabel lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_8_02_kabel")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
 func _finish() -> void:
 	print("FERTIG: %d Fehler" % fails.size())
 	get_tree().quit(1 if fails.size() > 0 else 0)
@@ -1210,7 +1994,9 @@ func _peripherie_test(wb: Workbench) -> void:
 	kc.set_value("kasse", "euro", 500)
 	kc.save(Peripherie.kasse_pfad)
 	shop.oeffnen()
-	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Dialog mit drei Sets und Schließen")
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 3, "Shop-Startseite: zwei Kategorien und Schließen")
+	shop.kategorie_zeigen("eingabe")
+	check(Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Seite Tastatur & Maus: drei Sets und Zurück")
 	check(shop.waehlen("komfort"), "Komfortset gekauft")
 	check(Peripherie.kasse() == 320, "Kasse nach Kauf: 500 € - 180 € = %d €" % Peripherie.kasse())
 	var alle := true
@@ -1222,6 +2008,27 @@ func _peripherie_test(wb: Workbench) -> void:
 	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Zweiter Klick auf ein gekauftes Set kostet nichts")
 	check(shop.waehlen("standard") and Peripherie.aktiv() == "standard" and Peripherie.kasse() == 60, "Zurück zum Standardset ohne Kosten")
 	check(Peripherie.gekauft("komfort") and Peripherie.gekauft("profi"), "Gekaufte Sets bleiben gespeichert")
+	# Eingabezeiten: Standard 100 %, Profi 75 %
+	check(is_equal_approx(Peripherie.eingabe_zeit(60), 60.0), "Standardset: Ticket tippen dauert 60 s")
+	shop.waehlen("profi")
+	check(is_equal_approx(Peripherie.eingabe_zeit(60), 45.0), "Profiset: Ticket tippen dauert 45 s")
+	var t0: float = Game.fall.game_time
+	var alt_doc: Dictionary = Game.fall.doc.duplicate()
+	Game.fall.save_doc({"fa": true, "test_peripherie": true})
+	var dauer: float = Game.fall.game_time - t0
+	check(absf(dauer - 45.0) < 0.5, "Ticket speichern mit Profiset kostet 45 s (%.1f s)" % dauer)
+	Game.fall.doc = alt_doc   # Testeingriff zurücknehmen, ohne Spielzeit zu verbuchen
+	Game.fall.game_time = t0
+	shop.waehlen("standard")
+	# Boot-Sticks
+	check(Peripherie.aktiv("boot") == "rettungsstick" and wb.bootstick.get_meta("boot") == "rettungsstick", "Rettungsstick liegt von Anfang an in der Schublade")
+	check(not shop.waehlen("isolaufwerk"), "ISO-Laufwerk zu teuer (Kasse %d €)" % Peripherie.kasse())
+	check(shop.waehlen("multiboot") and Peripherie.kasse() == 20, "Multiboot-Stick gekauft (Kasse %d €)" % Peripherie.kasse())
+	var alle_sticks := true
+	for b in Game.benches:
+		alle_sticks = alle_sticks and b.bootstick.get_meta("boot") == "multiboot"
+	check(alle_sticks, "Multiboot-Stick liegt an allen Werkbänken")
+	check(is_equal_approx(Peripherie.boot_zeit(60), 30.0) and Peripherie.aktiv() == "standard", "Multiboot-Stick halbiert die Ladezeit, Tastatur-Set bleibt")
 	Game.hud.close_dialog()
 
 
@@ -1264,12 +2071,463 @@ func _peripherie_shots() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join("24_werkstatt_pc.png"))
 	print("Screenshot 24_werkstatt_pc")
-	shop.oeffnen()
-	await wait(1.0)
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(dir.path_join("25_shop.png"))
-	print("Screenshot 25_shop")
+	var kc := ConfigFile.new()
+	kc.load(Peripherie.kasse_pfad)
+	kc.set_value("kasse", "euro", 400)
+	kc.save(Peripherie.kasse_pfad)
+	for seite in [["25_shop", ""], ["25b_shop_eingabe", "eingabe"], ["25c_shop_boot", "boot"]]:
+		if seite[1] == "":
+			shop.oeffnen()
+		else:
+			shop.kategorie_zeigen(seite[1])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(seite[0] + ".png"))
+		print("Screenshot ", seite[0])
+	shop.waehlen("isolaufwerk")
 	Game.hud.close_dialog()
+	# ISO-Laufwerk in der offenen Schublade „Peripherie“ von Werkbank 2
+	for d in Game.benches[1].drawers:
+		if d.title == "Peripherie" and not d.is_open:
+			d.toggle()
+	await wait(1.0)
+	var stick: Vector3 = Game.benches[1].bootstick.global_position
+	var cam2 := Camera3D.new()
+	cam2.fov = 40
+	get_tree().current_scene.add_child(cam2)
+	cam2.current = true
+	Game.hud.root.visible = false
+	cam2.global_position = stick + Vector3(0.03, 0.12, -0.14)
+	cam2.look_at(stick + Vector3(-0.02, 0, 0.03), Vector3.UP)
+	await wait(0.8)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("26_bootstick.png"))
+	print("Screenshot 26_bootstick")
+	cam2.queue_free()
+	Game.player.camera.current = true
+	Game.hud.root.visible = true
+	Game.hud.close_dialog()
+
+
+func _run19() -> void:
+	await wait(0.3)
+	var f: Fall19 = Game.fall
+	var pc: GamingPC = Game.pc
+	var c: CmosBatterie = pc.cmos
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall19 and c.batterie == "leer" and c.fehler and not c.zeit_gesetzt and not c.xmp, "Auftrag 1.9: CMOS-Batterie leer, Einstellungen verloren")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall19.FRAGEN_19:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "einst"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	# Fehlerbild: POST hält mit CMOS-Meldung
+	pc.press_power()
+	await wait(3.0)
+	check(pc.state == OfficePC.S.POST and pc.cmos_halt and "CMOS Checksum Bad" in m2.status_text(), "POST hält: „CMOS Checksum Bad … Press F1“")
+	f.on_monitor_click(m2)
+	check(bs.aktiv, "Am Startbildschirm Platz genommen")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("1_9_01_post")
+		Engine.time_scale = 4.0
+	if mode == "silber":
+		# Nur die Uhr stellen hilft nicht: nach der Netztrennung ist alles wieder weg
+		bs.taste(KEY_F1, true)
+		await wait(0.2)
+		check(pc.bios_offen and "Systemdatum" in m2.status_text(), "[F1] öffnet das UEFI-Setup (Main)")
+		bs.taste(KEY_ENTER, true)
+		bs.taste(KEY_F10, true)
+		check(not pc.bios_offen and c.zeit_gesetzt and not c.fehler, "Uhr gestellt und gespeichert (F10)")
+		bs.verlassen()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		pw.plug_a.pull_out(null)
+		await wait(0.2)
+		check(c.fehler and not c.zeit_gesetzt, "Netzstecker gezogen: Uhrzeit wieder verloren (Batterie leer)")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	else:
+		bs.taste(KEY_F1, true)
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.cmos_halt and not pc.bios_offen, "[F1], dann [Esc]: Start mit Werkseinstellungen")
+		bs.verlassen()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		await wait(0.3)
+		check(CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-4800" in m2.status_text(), "Desktop: Datum 01.01.2024, RAM ohne XMP")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("flash")
+		f.save_doc({"fa": true, "board": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Mainboard defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt19("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	c._taste_r()
+	check(c.batterie == "leer", "Bei geschlossenem Gehäuse kommt man nicht an die Batterie")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot19_batterie()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	c._taste_e()
+	check(not c.leer_gemessen, "Ohne Multimeter keine Messung")
+	if gm:
+		f.werkzeug_nehmen("Multimeter")
+		c._taste_e()
+		check(c.leer_gemessen and c.gemessen == "leer", "Multimeter: 2,1 V – Zelle leer")
+	c._taste_r()
+	check(c.batterie == "ab", "Knopfzelle herausgenommen")
+	c._taste_e()
+	check(c.batterie == "ab", "Ohne neue CR2032 kein Einsetzen")
+	f.werkzeug_nehmen("CMOS-Batterie CR2032")
+	c._taste_e()
+	check(c.batterie == "neu" and c.spannung() >= CmosBatterie.MIN_SPANNUNG, "Neue CR2032 eingesetzt")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+		check(c.fehler, "Batterie ohne Netz entnommen: CMOS gelöscht, Meldung beim nächsten Start")
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	await wait(3.0)
+	check(pc.cmos_halt, "Erster Start nach dem Tausch: CMOS-Meldung (erwartet)")
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F1, true)
+	check(pc.bios_offen, "UEFI-Setup geöffnet")
+	bs.taste(KEY_ENTER, true)
+	if mode != "bronze":
+		bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+	await wait(0.2)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("1_9_03_setup")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_F10, true)
+	check(not pc.bios_offen and c.zeit_gesetzt and not c.fehler and c.xmp == (mode != "bronze"), "Gespeichert: Uhr gestellt, XMP %s" % ("an" if mode != "bronze" else "aus"))
+	bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "tausch": true, "zeit": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt19("bronze")
+		_finish()
+		return
+	if gm:
+		# Kaltstart-Test: Netz weg, Einstellungen müssen halten
+		pw.plug_a.pull_out(null)
+		await wait(0.2)
+		check(not c.fehler and c.zeit_gesetzt, "Netzstecker gezogen: neue Batterie hält die Einstellungen")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart ohne CMOS-Meldung bis zum Desktop")
+	await wait(0.3)
+	check(not CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-6000" in m2.status_text(), "Desktop: Uhr stimmt, RAM mit XMP")
+	check(f.kaltstart_ok == gm, "Kaltstart-Test %s" % ("bestanden" if gm else "nicht gemacht"))
+	if mode == "shot":
+		await _shot("1_9_04_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "tausch": true, "zeit": true, "xmp": true, "kalt": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt19(r["medal"])
+	if mode == "shot":
+		await _shot("1_9_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt19(medal: String) -> void:
+	check(Auftraege.medaille("1.9") == medal, "Fortschritt gespeichert: 1.9 = %s (%s)" % [medal, Auftraege.medaille("1.9")])
+
+
+func _shot19_batterie() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var bc: Node3D = null
+	for ch in pc.cmos.get_children():
+		if ch is Clickable:
+			bc = ch
+	var k: Vector3 = bc.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CMOS"), "CMOS-Batterie lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_9_02_batterie")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _klon_tasten(bs: Bildschirmmodus, folge: Array) -> void:
+	for k in folge:
+		bs.taste(k, true)
+
+
+func _run21() -> void:
+	await wait(0.3)
+	var f: Fall21 = Game.fall
+	var pc: GamingPC = Game.pc
+	var sp: Datentraeger = pc.speicher
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall21 and sp.system_hdd and sp.smart_defekt and sp.boot_quelle() == "hdd", "Auftrag 2.1: System auf alternder HDD")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall21.FRAGEN_21:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wunsch"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "PC startet (langsam) bis zum Desktop")
+	check(pc._klack, "Start von der HDD dauert, Klacken")
+	await wait(0.3)
+	check("HDD 500 GB" in m2.status_text(), "Desktop: C: auf der HDD")
+	if gm:
+		f.on_monitor_click(m2)
+		check(bs.aktiv, "Am Bildschirm Platz genommen")
+		bs.taste(KEY_META, true)
+		var n := 0
+		for e in bs._sichtbar():
+			if e[0].text.trim_prefix("> ").begins_with("Laufwerksdiagnose"):
+				break
+			n += 1
+		for i in n:
+			bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+		await wait(0.3)
+		check(pc.smart_offen and f.smart_vorher and "Reallocated" in m2.status_text() and "PASSED" in m2.status_text(), "SMART-Bericht: PASSED, aber hohe Rohwerte")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await wait(0.3)
+			await _shot("2_1_01_smart")
+			Engine.time_scale = 4.0
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.smart_offen, "[Esc] schließt den Bericht")
+		bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("chkdsk")
+		f.save_doc({"fa": true, "chkdsk": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„chkdsk“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt21("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	sp._ssd_einbauen()
+	check(not sp.ssd, "Ohne SSD und Kabel kein Einbau")
+	f.werkzeug_nehmen("2,5\"-SATA-SSD 500 GB")
+	f.werkzeug_nehmen("SATA-Datenkabel")
+	sp._ssd_einbauen()
+	check(sp.ssd and "SATA2:   SSD" in sp.bios_text(), "SSD an SATA2 eingebaut")
+	if mode == "shot":
+		await _shot21_ssd()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	# Boot-Stick einstecken
+	var fp: Port = pc.port("front_usb1")
+	check(pc.port_frei_prompt(fp) == "", "Ohne Stick kein Einstecken")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(fp) and pc.boot_stick == fp and "Boot-Stick" in fp.get_prompt(Game.player), "Boot-Stick vorn eingesteckt")
+	pc.press_power()
+	await wait(0.5)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	await wait(0.2)
+	check(pc.bootmenue_offen and "USB-Stick" in m2.status_text(), "[F12]: Bootmenü mit USB-Stick")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(pc.von_stick, "Start vom Stick gewählt")
+	var t0 := 0.0
+	while pc.klon == null and t0 < 30.0:
+		await wait(0.2)
+		t0 += 0.2
+	check(pc.klon != null, "Clonezilla startet")
+	pc.klon.vorspulen(100)
+	check(pc.klon.schritt == "modus", "Clonezilla geladen")
+	if mode == "silber":
+		# Beginner ohne -rescue: Abbruch an den defekten Sektoren
+		_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER])
+		check(pc.klon.schritt == "kopie" and not pc.klon.rescue, "Klon ohne -rescue gestartet")
+		pc.klon.vorspulen(4000)
+		check(pc.klon.schritt == "fehler" and not sp.ssd_geklont, "Lesefehler: Klon bricht ab")
+		bs.taste(KEY_ENTER, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER, KEY_ENTER])
+	await wait(0.2)
+	check(pc.klon.schritt == "ziel" and pc.klon.quelle == "sda" and pc.klon.experte, "Expert, Quelle sda")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("2_1_03_clonezilla")
+		Engine.time_scale = 4.0
+	_klon_tasten(bs, [KEY_ENTER, KEY_ENTER, KEY_ENTER])
+	check(pc.klon.schritt == "kopie" and pc.klon.ziel == "sdb" and pc.klon.rescue, "Klon sda -> sdb mit -rescue läuft")
+	pc.klon.vorspulen(1500)
+	await wait(0.2)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("2_1_04_kopie")
+		Engine.time_scale = 4.0
+	pc.klon.vorspulen(3000)
+	check(pc.klon.schritt == "fertig" and sp.ssd_geklont and not sp.hdd_geloescht, "Klon abgeschlossen")
+	bs.taste(KEY_ENTER, true)
+	check(pc.state == OfficePC.S.OFF and not pc.von_stick, "poweroff: PC aus")
+	bs.verlassen()
+	pc.stick_abziehen()
+	check(pc.boot_stick == null, "Boot-Stick abgezogen")
+	# Altplatte ausbauen
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm and not EsdArmband.angelegt:
+		esd.umschalten()
+	pc.toggle_side()
+	sp._hdd_ausbauen()
+	check(not sp.hdd_da and sp.boot_quelle() == "ssd" and f.werkzeug.has("Altplatte"), "Alte HDD ausgebaut, Start von der SSD")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Start von der SSD bis zum Desktop")
+	check(not pc._klack, "Kein Klacken mehr")
+	await wait(0.3)
+	check("SSD 500 GB" in m2.status_text(), "Desktop: C: auf der SSD")
+	if mode == "shot":
+		await _shot("2_1_05_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt21("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "smart": gm, "esd": gm, "einbau": true, "klon": true, "ausbau": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt21(r["medal"])
+	if mode == "shot":
+		await _shot("2_1_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt21(medal: String) -> void:
+	check(Auftraege.medaille("2.1") == medal, "Fortschritt gespeichert: 2.1 = %s (%s)" % [medal, Auftraege.medaille("2.1")])
+
+
+func _shot21_ssd() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ziel_n: Node3D = null
+	for ch in pc.speicher.get_children():
+		if ch is Clickable and str(ch.display_name).begins_with("2,5"):
+			ziel_n = ch
+	var k: Vector3 = ziel_n.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	Game.player.inspecting = true
+	await _shot("2_1_02_ssd")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
 
 
 ## Detailstufen: Schatten, Glow, Reflexionsprobe, Materialien; im shot-Modus Vergleichsbilder und Bildzeiten.

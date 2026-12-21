@@ -21,18 +21,24 @@ game/                  Godot-Projekt (project.godot)
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |
 | `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
-| `fall12.gd`, `fall13.gd`, `fall14.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`), 1.4 „Piept und startet nicht“ (erbt von `Fall13`: Gehäuse, ESD, Sicherheitsprüfung); `main.gd` wählt den Fall in `_neuer_fall()` |
+| `fall12.gd` … `fall19.gd`, `fall21.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`; `Fall13` bringt Gehäuse, ESD und Sicherheitsprüfung), 1.4 „Piept und startet nicht“, 1.5 „Wird zu warm“ (Belastungstest), 1.6 „Rattert und schleift“, 1.8 „Festplatte wird nicht erkannt“, 1.9 „Uhrzeit falsch, BIOS-Meldung“, 2.1 „Wird immer langsamer, klickt“ (erben von `Fall13`), 1.7 „Geht manchmal einfach aus“ (erbt von `Fall15`); `main.gd` wählt den Fall in `_neuer_fall()` |
 | `esd_armband.gd` | ESD-Armband auf jeder Werkbank (`EsdArmband.angelegt`); löst sich, wenn man sich entfernt |
-| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs und RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED), `[R]` am Seitenteil dreht um 90° |
-| `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
-| `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Tastatur-Maus-Sets (Standard, Komfort, Profi): Katalog, Kauf aus der Werkstattkasse, aktives Set (`user://werkstatt.cfg`); detaillierte Modelle mit deutschem ISO-Layout; Werkstatt-PC mit Shop am Stehpult |
+| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `drehen()` (90°) und `hinlegen()` (Seitenteil oben) über `_lage_xform()`; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs, RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED) und Kühlung (`set_kuehlung()`, CPU-Temperatur, Belastungstest im Startmenü, Notabschaltung bei 100 °C), `[R]` dreht um 90° |
+| `cpu_luefter.gd` | Lüfter am CPU-Kühler des Gaming-PC: Zustände (Lager defekt, abgenommen, neu, Header CPU_FAN/CHA_FAN), Drehzahl am CPU_FAN, POST-Warnung „CPU Fan Error!“ unter 200 U/min |
+| `datentraeger.gd`, `clonezilla.gd` | Festplatten im Gaming-PC: SATA-Datenkabel (ok, defekt, ab, neu), Seite „Speicherkonfiguration“ im UEFI-Setup (`[F2]` im POST, `GamingPC.bios_taste()`), Laufwerksliste auf dem Desktop; `system_hdd` (2.1): alternde System-HDD mit SMART-Bericht (Startmenü „Laufwerksdiagnose“), 2,5"-SSD an SATA2, Altplatte ausbauen. Boot-Stick in freier USB-Buchse (`Port` fragt `device.port_frei_prompt()`), Bootmenü `[F12]`, Clonezilla device-device mit `-rescue` |
+| `cmos_batterie.gd` | CMOS-Batterie CR2032 im Gaming-PC (Multimeter-Messung, Tausch) und UEFI-Einstellungen (Uhr, Speicherprofil XMP); ohne Standby-Strom und mit leerer Zelle gehen sie verloren, POST hält mit „CMOS Checksum Bad … Press F1“; UEFI-Seite „Main“ (`GamingPC.bios_seite`): Pfeile, Enter, `[F10]` speichern |
+| `netzteil.gd` | Netzteil des Gaming-PC: +12 V außerhalb der ATX-Toleranz (11,40 … 12,60 V), Abschaltung unter Dauerlast, ATX-24-Pin am Mainboard oder am Netzteiltester, Netzteiltausch |
+| `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt (Werkzeug entnehmen merkt sich `Fall1.werkzeug`), Brüstungskanal (Stromquelle `is_on()`) |
+| `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Arbeitsplatz-Ausstattung: Tastatur-Maus-Sets (Standard, Komfort, Profi; `eingabe_zeit()` verkürzt Tippen/Klicken) und Boot-Sticks (`boot_zeit()`); Kauf aus der Werkstattkasse, aktive Teile in `user://werkstatt.cfg`; Modelle mit deutschem ISO-Layout und Office-Profil; Werkstatt-PC mit Shop am Stehpult |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `grafik.gd` | Detailstufen Niedrig/Mittel/Hoch (`Einstellungen.detailstufe`): veredelt die fertige Szene nachträglich (Spotlichter, Schatten nur auf Hoch, Reflexionsprobe, Glow, Normal-Maps aus Tex-Texturen); Niedrig = ursprüngliche Darstellung |
-| `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
+| `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood"/"pflaster"/"backstein"/"sandstein", kachelgröße)`) |
+| `ladenfront.gd`, `aussenbereich.gd` | Schaufensterfront (z = −5, Glastür, Kollision) und Einrichtung des Kundenbereichs; Außenkulisse ohne Kollision (Fußgängerzone, Backsteinhäuser, Linden, Kirche am Kirchplatz) |
+| `werkstatt_poster.gd` | Poster mit IT-Sprüchen an den Werkstattwänden (eigene Texte); Nahansicht [F] erklärt den Fachbegriff (TCP/UDP, DNS, Loopback …) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `steckerform.gd` | Normformen von Steckern und Buchsen (Stirnumriss in mm, Kontakte, Rastnasen, Schraubbolzen); `prisma()` extrudiert einen Umriss |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
-| `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
+| `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion, Hinhocken `[C]`, PC hinlegen `[L]` |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
 | `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
@@ -44,12 +50,12 @@ game/                  Godot-Projekt (project.godot)
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
 for m in gold silber bronze keine menu tages; do godot --headless --path game -- --test=$m; done
-for a in 1.2 1.3 1.4; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
+for a in 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.1; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
-SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3, 1.4
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 2.1
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2`, `1.3` und `1.4`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
@@ -79,7 +85,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 - **Stecker:** Kontaktspitze bei lokal z = 0, Körper erstreckt sich nach +Z. `insert_depth` legt fest, wie weit der Stecker in der Buchse verschwindet; lose Stecker stehen `LOOSE_GAP` (1,2 cm) weiter heraus.
 - Realistische Größen verwenden (z. B. HDMI-Buchse 15 × 5,5 mm, Mini-Tower 18 × 38 × 40 cm).
 - Neue Tische/Ablagen in `Game.surfaces` eintragen, damit Kabel darauf aufliegen.
-- **Raum:** Kundenbereich z < −1 (Tresen z = −3), Glaswand bei z = −1, Werkstatt dahinter. Werkbänke an der Rückwand (z = 3,55), aus Spielersicht von links nach rechts Werkbank 1–3; Serverschrank an der Wand x = −5.
+- **Raum:** Ladenlokal mit Glasfront bei z = −5 (draußen z < −5, Pflaster eine Stufe tiefer), Kundenbereich z < −1 (Tresen z = −3), Glaswand bei z = −1, Werkstatt dahinter. Werkbänke an der Rückwand (z = 3,55), aus Spielersicht von links nach rechts Werkbank 1–3; Serverschrank an der Wand x = −5.
 - **Blickrichtung:** Wer vor einem Gerät steht (Blick nach +Z), hat lokal +X links. Das gilt auch für Werkbank-Layouts.
 
 ## Wichtige Bausteine

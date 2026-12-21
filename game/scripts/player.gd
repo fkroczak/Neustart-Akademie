@@ -7,6 +7,9 @@ const REACH := 2.3
 const HOLD_TIME := 4.0
 const FOV_NORMAL := 72.0
 const FOV_INSPECT := 32.0
+## Augenhöhe stehend und in der Hocke (m)
+const AUGE := 1.65
+const AUGE_HOCKE := 1.05
 ## Zielhilfe: Ports/Stecker in diesem Abstand (m) zum Blickstrahl werden „eingefangen“.
 const ASSIST_RADIUS := 0.035
 const ASSIST_RADIUS_HELD := 0.05
@@ -18,6 +21,8 @@ var ray: RayCast3D
 var held_plug = null
 var target = null
 var inspecting := false
+## [C] Hinhocken: tiefer schauen, z. B. von vorn ins liegende Gehäuse oder unter die Werkbank
+var hockt := false
 var mouse_sens := 0.0025
 var _pitch := 0.0
 var _hold_target = null
@@ -35,7 +40,7 @@ func _ready() -> void:
 	cs.position.y = 0.875
 	add_child(cs)
 	camera = Camera3D.new()
-	camera.position.y = 1.65
+	camera.position.y = AUGE
 	camera.fov = FOV_NORMAL
 	camera.near = 0.02
 	add_child(camera)
@@ -57,6 +62,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		Game.hud.show_help(false)
 		get_viewport().set_input_as_handled()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode != KEY_ESCAPE \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# Tasten wirken sofort, auch wenn die Maus gerade freigegeben ist (sonst ging der erste Druck verloren)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _physics_process(delta: float) -> void:
@@ -66,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	if not Game.hud.is_modal():
 		var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		dir = (transform.basis * Vector3(inp.x, 0, inp.y)).normalized()
-	var spd := SPEED * (0.4 if inspecting else 1.0)
+	var spd := SPEED * (0.4 if inspecting else 1.0) * (0.5 if hockt else 1.0)
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
 	move_and_slide()
@@ -74,6 +83,9 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, FOV_INSPECT if inspecting else FOV_NORMAL, minf(1.0, delta * 10.0))
+	# Im Bildschirmmodus ist die Kamera top_level und steht vor dem Monitor: Augenhöhe dann nicht nachführen
+	if not camera.top_level:
+		camera.position.y = lerpf(camera.position.y, AUGE_HOCKE if hockt else AUGE, minf(1.0, delta * 10.0))
 	var hud = Game.hud
 	if hud.is_modal():
 		hud.set_prompt("")
@@ -125,6 +137,11 @@ func _process(delta: float) -> void:
 		held_plug.ablegen_an(_ablagepunkt(), rotation.y)
 		Game.msg("%s abgelegt." % held_plug.label_text)
 		held_plug = null
+	if Input.is_action_just_pressed("legen") and target and Game.fall and Game.pc \
+			and (target == Game.pc or Game.pc.is_ancestor_of(target)):
+		Game.fall.pc_legen()
+	if Input.is_action_just_pressed("hocken"):
+		hockt = not hockt
 	if Input.is_action_just_pressed("inspect"):
 		inspecting = not inspecting
 	if Input.is_action_just_pressed("ticket"):

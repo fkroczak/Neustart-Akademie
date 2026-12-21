@@ -7,6 +7,8 @@ extends OfficePC
 ## Lokal: Front zeigt nach -Z, Rückseite nach +Z, Boden bei y = 0, Glasseite bei +X.
 ## Rückseite (von hinten gesehen): I/O-Blende oben links, 120-mm-Lüfter oben rechts,
 ## sieben Slotblenden darunter (Grafikkarte in Slot 2–3, Ausgänge waagerecht in einer Reihe), Netzteil unten.
+## Kühlung (Auftrag 1.5): CPU-Temperatur folgt Last, Staub und Wärmeleitpaste; Belastungstest im OS,
+## ab TJ_MAX Notabschaltung. Kühler lässt sich ausblasen, abschrauben, Paste erneuern.
 ## Innen (Glasseite +X): Mainboard an der Wand -X mit EPS-12-V-Buchse oben links, ATX-24-Pin vorn rechts,
 ## Debug-LEDs (CPU, DRAM, VGA, BOOT). Steckt der EPS-Stecker nicht (Auftrag 1.3), laufen die Lüfter
 ## nur kurz an und das Netzteil schaltet sofort wieder ab – kein POST, kein Signalton.
@@ -17,6 +19,16 @@ signal kurz_an
 signal ram_fehler
 ## Handgriff im Gehäuse (z. B. "eps"), damit der Fall Strom und ESD-Schutz prüfen kann
 signal eingriff(teil: String)
+## Temperatur unter Last hat die Warnschwelle (90 °C) bzw. TJ_MAX erreicht (Auftrag 1.5)
+signal temperatur_alarm(grad: float)
+## POST meldet „CPU Fan Error!“ (Auftrag 1.6)
+signal luefter_fehler
+## Netzteil bricht unter Last ein, Gerät schlagartig aus (Auftrag 1.7)
+signal netzteil_abschaltung
+## UEFI-Setup geöffnet (Auftrag 1.8)
+signal bios_geoeffnet
+## SMART-Werte im OS ausgelesen (Auftrag 2.1)
+signal smart_ausgelesen
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -38,6 +50,49 @@ var _seite: Clickable
 var ram_lose: Array = []
 var _riegel: Dictionary = {}
 var _ram_piep := false
+## Kühlung (Auftrag 1.5)
+const STAUB := Color(0.42, 0.39, 0.34)
+const WLP_ALT := Color(0.5, 0.5, 0.46)
+const TEMP_TAU := 25.0   ## s Spielzeit, Zeitkonstante der CPU-Temperatur
+const TJ_MAX := 100.0    ## °C, Notabschaltung
+const KUEHLER_AN := Vector3(-GW / 2 + 0.071, 0.35, 0.09)
+const KUEHLER_AB := Vector3(GW / 2 + 0.12, 0.06, -0.05)   ## abgenommen: steht neben dem PC
+var staub := false
+var wlp := "ok"         ## "ok", "alt" (eingetrocknet), "entfernt", "neu"
+var kuehler_montiert := true
+var cpu_temp := 24.0
+var last := false        ## Belastungstest läuft
+var last_zeit := 0.0     ## s Spielzeit im laufenden Belastungstest
+var max_temp_last := 0.0
+var thermisch_aus := false   ## true während der Notabschaltung (für powered_off)
+var _alarm := 0
+var _staub: Array = []
+var _kuehler: Clickable
+var _cpu: Clickable
+var _cpu_form: CollisionShape3D
+var _wlp_mesh: MeshInstance3D
+var cpu_luefter: CpuLuefter
+var netzteil: Netzteil
+var speicher: Datentraeger
+## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
+var bios_offen := false
+## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
+var bios_seite := "speicher"
+var cmos: CmosBatterie
+## POST hält bei CMOS-Fehler („Press F1 to Run SETUP“)
+var cmos_halt := false
+## Boot-Stick (Auftrag 2.1): steckt in boot_stick (Port) oder null; Bootmenü [F12]; Clonezilla läuft
+var boot_stick: Port = null
+var _stick_knoten: Node3D = null
+var bootmenue_offen := false
+var boot_auswahl := 0
+var von_stick := false
+var klon: Clonezilla = null
+var smart_offen := false
+var _klack := false
+var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
+var _psu_last := 0.0
+var _fan_piep := false
 
 
 func _init() -> void:
@@ -72,6 +127,7 @@ func _build() -> void:
 	_g_front()
 	_g_rear()
 	_g_side()
+	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
 	beeper = AudioStreamPlayer3D.new()
@@ -202,7 +258,7 @@ func _g_side() -> void:
 	glas.metallic_specular = 0.9
 	side_mesh.material_override = glas
 	Build.collider(side, Vector3(0.008, GH - 0.02, GD - 0.02))
-	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s · [R] PC um 90° drehen" % ("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)")
+	side.prompt_cb = func(_p): return "Glas-Seitenteil – [E] %s · [R] PC um 90° drehen · [L] %s" % [("wieder anbringen" if side_open else "abnehmen (Gehäuse öffnen)"), ("PC aufstellen" if liegt else "PC hinlegen")]
 	side.on_interact = func(_p): toggle_side()
 	side.on_alt = func(_p): drehen_90()
 	side.inspect_text = "Durch das Glas sichtbar: Mainboard, CPU-Kühler, zwei RAM-Riegel und eine große Grafikkarte im oberen PCIe-x16-Steckplatz (Nordlicht GX 7700, fiktiv).\nIhre Bildausgänge liegen hinten in den Slotblenden, nicht an der I/O-Blende."
@@ -219,10 +275,7 @@ func _g_side() -> void:
 	interior.add_child(licht)
 	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
 	_g_stecker(ix)
-	# CPU-Turmkühler mit Lüfter
-	Build.box(interior, Vector3(0.12, 0.12, 0.05), Vector3(ix + 0.065, 0.35, 0.09), Color(0.62, 0.64, 0.66))
-	Build.box(interior, Vector3(0.12, 0.12, 0.025), Vector3(ix + 0.065, 0.35, 0.052), Color(0.09, 0.09, 0.1))
-	_rgb.append(Build.box(interior, Vector3(0.122, 0.006, 0.026), Vector3(ix + 0.065, 0.413, 0.052), Color(0.2, 0.2, 0.22)))
+	_g_kuehlung(ix)
 	# Vier DIMM-Steckplätze (von der CPU aus A1, A2, B1, B2), Riegel DDR5 in A2 und B2 (Dual-Channel laut Handbuch)
 	var slots := {"A1": 0.013, "A2": 0.004, "B1": -0.005, "B2": -0.014}
 	for sn in slots:
@@ -264,6 +317,8 @@ func _g_side() -> void:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
 		var ring := Build.cylinder(interior, 0.06, 0.004, Vector3(0, fy, -GD / 2 + 0.027), Color(0.2, 0.2, 0.22), true)
 		_rgb.append(ring)
+		# Staubschicht auf dem Frontlüfter (Auftrag 1.5)
+		_staub.append(Build.box(interior, Vector3(0.1, 0.1, 0.002), Vector3(0, fy, -GD / 2 + 0.036), STAUB))
 
 
 ## Stromstecker am Mainboard (EPS oben links, ATX-24-Pin vorn) und Debug-LEDs.
@@ -289,10 +344,21 @@ func _g_stecker(ix: float) -> void:
 	atx.display_name = "ATX-24-Pin-Stecker"
 	atx.position = Vector3(ix + 0.014, 0.3, -0.07)
 	interior.add_child(atx)
-	Build.box(atx, Vector3(0.016, 0.052, 0.012), Vector3.ZERO, schwarz)
+	var atx_mesh := Build.box(atx, Vector3(0.016, 0.052, 0.012), Vector3.ZERO, schwarz)
 	Build.collider(atx, Vector3(0.03, 0.06, 0.03))
-	atx.prompt_cb = func(_p): return "ATX-24-Pin-Stecker – sitzt fest"
-	atx.inspect_text = "ATX-24-Pin-Stecker: Hauptstromversorgung des Mainboards (3,3 V, 5 V, 12 V).\nRastnase eingerastet, sitzt fest."
+	# Netzteil mit Tester (Auftrag 1.7) übernimmt Prompt und Handgriffe am ATX-Stecker
+	netzteil = Netzteil.new()
+	interior.add_child(netzteil)
+	netzteil.baue(self, ix)
+	netzteil.atx_stecker(atx, atx_mesh)
+	# NVMe-SSD und SATA-Festplatte mit Datenkabel (Auftrag 1.8)
+	speicher = Datentraeger.new()
+	interior.add_child(speicher)
+	speicher.baue(self, ix)
+	# CMOS-Batterie und UEFI-Einstellungen (Auftrag 1.9)
+	cmos = CmosBatterie.new()
+	interior.add_child(cmos)
+	cmos.baue(self, ix)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -301,6 +367,241 @@ func _g_stecker(ix: float) -> void:
 		_debug_leds[names[i]] = led
 		var l := Build.label(interior, names[i], Vector3(ix + 0.0022, 0.27 - i * 0.008, -0.037), 20, Color(0.9, 0.9, 0.9), 0.00025)
 		l.rotation_degrees.y = 90
+
+
+## CPU mit Wärmeleitpaste und Turmkühler (abschraubbar, Auftrag 1.5). Kühler sitzt auf der CPU an der Mainboardwand.
+func _g_kuehlung(ix: float) -> void:
+	var cpu := Clickable.new()
+	_cpu = cpu
+	cpu.display_name = "CPU (Heatspreader)"
+	cpu.position = Vector3(ix + 0.004, 0.35, 0.09)
+	interior.add_child(cpu)
+	Build.box(cpu, Vector3(0.003, 0.045, 0.0375), Vector3.ZERO, Color(0.72, 0.72, 0.7))
+	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.034, 0.028), Vector3(0.002, 0, 0), WLP_ALT)
+	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
+	_cpu_form.disabled = true
+	cpu.prompt_cb = func(_p): return _cpu_prompt()
+	cpu.on_interact = func(_p): wlp_bearbeiten()
+	cpu.inspect_cb = func(): return "CPU, Sockel LGA 1700. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
+		"alt": "eingetrocknet, rissig, grau-krümelig – leitet kaum noch Wärme",
+		"entfernt": "entfernt, Heatspreader blank (so nicht betreiben!)",
+		"neu": "frisch, dünn und gleichmäßig verteilt",
+		"ok": "in Ordnung"}[wlp]
+	var k := Clickable.new()
+	_kuehler = k
+	k.display_name = "CPU-Kühler"
+	k.position = KUEHLER_AN
+	interior.add_child(k)
+	Build.box(k, Vector3(0.12, 0.12, 0.05), Vector3(0.0, 0, 0), Color(0.62, 0.64, 0.66))
+	# 120-mm-Lüfter vorn am Kühler (eigene Klasse, Auftrag 1.6), Luft strömt nach +Z in die Lamellen
+	cpu_luefter = CpuLuefter.new()
+	cpu_luefter.position = Vector3(0.0, 0, -0.038)
+	k.add_child(cpu_luefter)
+	cpu_luefter.baue(self, _rgb, _staub)
+	_staub.append(Build.box(k, Vector3(0.115, 0.004, 0.048), Vector3(0.0, 0.061, 0), STAUB))
+	Build.collider(k, Vector3(0.12, 0.12, 0.05))
+	k.prompt_cb = func(_p): return _kuehler_prompt()
+	k.on_interact = func(_p):
+		if kuehler_montiert:
+			ausblasen()
+		else:
+			kuehler_montieren()
+	k.on_alt = func(_p):
+		if kuehler_montiert:
+			kuehler_abnehmen()
+		else:
+			ausblasen()
+	k.inspect_cb = func(): return "Tower-Kühler mit 120-mm-Lüfter (4-Pin-PWM an CPU_FAN).\nLamellen und Lüfter: %s" % (
+		"dicht mit Staub und Tierhaaren zugesetzt – die Luft kommt kaum durch" if staub else "sauber")
+
+
+func _kuehler_prompt() -> String:
+	if not kuehler_montiert:
+		return "CPU-Kühler (abgenommen) – [E] wieder montieren (Schrauben über Kreuz)%s" % (" · [R] mit Druckluft ausblasen" if staub else "")
+	return "CPU-Kühler – %s[R] abschrauben" % ("[E] mit Druckluft ausblasen · " if staub else "sauber · ")
+
+
+func _cpu_prompt() -> String:
+	match wlp:
+		"alt":
+			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen"
+		"entfernt":
+			return "CPU – [E] neue Wärmeleitpaste auftragen (erbsengroß)"
+	return "CPU – frische Wärmeleitpaste aufgetragen"
+
+
+## Kühlung (Fall-Vorbereitung, ohne Zeit/Meldung): Staub in Lüftern/Lamellen, Zustand der Paste.
+func set_kuehlung(staubig: bool, paste: String) -> void:
+	staub = staubig
+	wlp = paste
+	for m in _staub:
+		m.visible = staub
+	if _wlp_mesh:
+		_wlp_mesh.visible = wlp != "entfernt"
+		_wlp_mesh.material_override = null
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = WLP_ALT if wlp == "alt" else Color(0.78, 0.8, 0.82)
+		_wlp_mesh.material_override = mat
+
+
+## Kühlung in Ordnung: sauber, frische Paste, Kühler montiert.
+func kuehlung_ok() -> bool:
+	return not staub and wlp in ["neu", "ok"] and kuehler_montiert
+
+
+func _im_gehaeuse(teil: String) -> bool:
+	if not side_open:
+		Game.msg("Erst das Glas-Seitenteil abnehmen.")
+		return false
+	eingriff.emit(teil)
+	return true
+
+
+func _hat(werkzeug: String, schublade: String) -> bool:
+	if Game.fall and Game.fall.werkzeug.has(werkzeug):
+		return true
+	Game.msg("Dafür brauchst du %s – liegt in der Schublade „%s“." % [werkzeug, schublade])
+	return false
+
+
+func ausblasen() -> void:
+	if not _im_gehaeuse("kuehler") or not staub or not _hat("Druckluftspray", "Lüfter & Kühlung"):
+		return
+	set_kuehlung(false, wlp)
+	Game.add_time(120)
+	Game.fall.log_event("Kühler, Lüfter und Staubfilter mit Druckluft gereinigt")
+	Game.msg("Kühlerlamellen, CPU-Lüfter und Frontlüfter ausgeblasen – Lüfter dabei festgehalten, sonst drehen sie über und das Lager leidet.")
+
+
+func kuehler_abnehmen() -> void:
+	if not _im_gehaeuse("kuehler") or not kuehler_montiert:
+		return
+	if not _hat("Schraubendreher", "Werkzeug"):
+		return
+	kuehler_montiert = false
+	_kuehler.position = KUEHLER_AB
+	_cpu_form.disabled = false
+	Game.add_time(90)
+	Game.fall.log_event("CPU-Kühler abgeschraubt")
+	Game.msg("Vier Schrauben über Kreuz gelöst, Lüfterkabel von CPU_FAN abgezogen. Kühler liegt neben dem PC.%s" % (
+		" Die Paste ist eingetrocknet und rissig." if wlp == "alt" else ""))
+
+
+func kuehler_montieren() -> void:
+	if not _im_gehaeuse("kuehler") or kuehler_montiert:
+		return
+	kuehler_montiert = true
+	_kuehler.position = KUEHLER_AN
+	_cpu_form.disabled = true
+	Game.add_time(120)
+	Game.fall.log_event("CPU-Kühler montiert (%s)" % ("frische Paste" if wlp == "neu" else "OHNE frische Paste"))
+	if wlp == "entfernt":
+		Game.msg("Kühler montiert – aber ohne Wärmeleitpaste! Die CPU wird so in Sekunden heiß.")
+	else:
+		Game.msg("Kühler über Kreuz festgeschraubt, Lüfterkabel wieder an CPU_FAN.")
+
+
+func wlp_bearbeiten() -> void:
+	if not _im_gehaeuse("cpu") or kuehler_montiert:
+		return
+	match wlp:
+		"alt":
+			if not _hat("Isopropanol 99,9 %", "Kleinteile"):
+				return
+			set_kuehlung(staub, "entfernt")
+			Game.add_time(120)
+			Game.fall.log_event("Alte Wärmeleitpaste mit Isopropanol entfernt (CPU und Kühlerboden)")
+			Game.msg("Alte Paste mit Isopropanol und fusselfreiem Tuch von CPU und Kühlerboden entfernt.")
+		"entfernt":
+			if not _hat("Wärmeleitpaste", "Kleinteile"):
+				return
+			set_kuehlung(staub, "neu")
+			Game.add_time(30)
+			Game.fall.log_event("Neue Wärmeleitpaste aufgetragen")
+			Game.msg("Erbsengroßer Punkt Wärmeleitpaste in die Mitte – der Anpressdruck des Kühlers verteilt sie.")
+		_:
+			Game.msg("Die Paste ist frisch aufgetragen. Jetzt den Kühler montieren.")
+
+
+## Belastungstest im OS ein-/ausschalten (CPU auf 100 % Last).
+func belastung_umschalten() -> void:
+	if state != S.RUNNING:
+		return
+	last = not last
+	Game.add_time(5)
+	if last:
+		max_temp_last = cpu_temp
+		last_zeit = 0.0
+		_psu_last = 0.0
+		_alarm = 0
+	if Game.fall:
+		Game.fall.log_event("Belastungstest %s (CPU %d °C)" % ["gestartet" if last else "beendet", roundi(cpu_temp)])
+
+
+## Zieltemperatur der CPU in °C aus Last und Zustand der Kühlung (stilisiert, Größenordnung realistisch).
+func _ziel_temp() -> float:
+	if state == S.OFF:
+		return 24.0
+	var z := 38.0 + (32.0 if last else 0.0)
+	if staub:
+		z += 12.0
+	if not kuehler_montiert or wlp == "entfernt":
+		z += 70.0
+	elif wlp == "alt":
+		z += 20.0
+	if cpu_luefter and not cpu_luefter.kuehlt():
+		z += 25.0
+	return z
+
+
+func _temperatur(delta: float) -> void:
+	cpu_temp += (_ziel_temp() - cpu_temp) * (1.0 - exp(-delta / TEMP_TAU))
+	if state != S.RUNNING:
+		last = false
+	if not last:
+		return
+	last_zeit += delta
+	max_temp_last = maxf(max_temp_last, cpu_temp)
+	if cpu_temp >= 90.0 and _alarm < 1:
+		_alarm = 1
+		Game.msg("CPU %d °C – Lüfter auf Maximum, die CPU drosselt den Takt (Thermal Throttling)." % roundi(cpu_temp))
+		temperatur_alarm.emit(cpu_temp)
+	if cpu_temp >= TJ_MAX:
+		last = false
+		Game.msg("CPU %d °C – Überhitzungsschutz: Das System schaltet schlagartig ab." % roundi(cpu_temp))
+		thermisch_aus = true
+		temperatur_alarm.emit(cpu_temp)
+		_off(false)
+		thermisch_aus = false
+
+
+## Schwaches Netzteil: Unter Dauerlast bricht +12 V ein, das Gerät geht ohne Vorwarnung aus.
+func _netzteil_pruefen(delta: float) -> void:
+	netzteil.aktualisieren()
+	if not netzteil.defekt or not last or state != S.RUNNING:
+		return
+	_psu_last += delta
+	if _psu_last < Netzteil.LAST_BIS_AUS:
+		return
+	last = false
+	Game.msg("Schlagartig aus – kein Signalton, keine Meldung. Die CPU hatte erst %d °C." % roundi(cpu_temp))
+	netzteil_aus = true
+	netzteil_abschaltung.emit()
+	_off(false)
+	netzteil_aus = false
+
+
+## +12 V laut Mainboard-Sensor (ungenau, zeigt aber die Tendenz).
+func _zwoelf_volt() -> float:
+	if netzteil.defekt:
+		return 11.25 if last else 11.62
+	return 12.0 if last else 12.05
+
+
+## Anzeige für den Hardware-Monitor im OS.
+func temp_text() -> String:
+	var u := cpu_luefter.drehzahl_cpu_fan(cpu_temp)
+	return "CPU %d °C · CPU_FAN %d U/min · +12 V %.2f V · Last %s" % [roundi(cpu_temp), u, _zwoelf_volt(), ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
 
 
 ## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
@@ -409,7 +710,17 @@ func _start_post() -> void:
 		ram_fehler.emit()
 		return
 	if eps_sitzt:
+		post_logo = "VALTOR" + ("\n\nCPU Fan Error!" if cpu_luefter.fan_error() else "") + cmos.post_meldung()
 		super()
+		# CMOS-Prüfsumme falsch: POST wartet auf [F1]
+		cmos_halt = cmos.fehler
+		if cmos_halt:
+			Game.msg("Startbildschirm: „CMOS Checksum Bad – CMOS Date/Time Not Set – Press F1 to Run SETUP“. Der Start hält an.")
+		# Lüfterfehler: eigener Signalton statt 1× kurz (siehe _process)
+		_fan_piep = cpu_luefter.fan_error()
+		beeped = beeped or _fan_piep
+		if cpu_luefter.zustand == "defekt":
+			Game.msg("Aus dem Gehäuse kommt ein lautes Rattern und Schleifen.")
 		return
 	# Ohne CPU-Strom bricht das Netzteil den Start ab, bevor der POST beginnt
 	state = S.POST
@@ -420,7 +731,204 @@ func _start_post() -> void:
 
 
 func screen_state() -> String:
+	if (bios_offen or bootmenue_offen) and state == S.POST:
+		return "bios"
+	if state == S.RUNNING and von_stick:
+		return "bios"   # Clonezilla: Textoberfläche
+	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
+		return "bios"   # kein Startlaufwerk
 	return "" if _kurz or _ram_piep else super()
+
+
+## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
+## [Esc] verlässt es ohne Speichern; auf der Seite „Main“ wählen Pfeile/Enter, [F10] speichert.
+func bios_taste(code: int) -> void:
+	if state == S.RUNNING and von_stick and klon:
+		klon.taste(code)
+		return
+	if bootmenue_offen:
+		_bootmenue_taste(code)
+		return
+	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep:
+		bootmenue_offen = true
+		boot_auswahl = 0
+		Game.add_time(3)
+		if Game.fall:
+			Game.fall.log_event("Bootmenü geöffnet (F12)")
+		return
+	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
+		bios_offen = true
+		if bios_seite == "main":
+			cmos.setup_oeffnen()
+		Game.add_time(5)
+		if Game.fall:
+			Game.fall.log_event("UEFI-Setup geöffnet (%s)" % ("F1" if code == KEY_F1 else "F2"))
+		bios_geoeffnet.emit()
+	elif code == KEY_ESCAPE and bios_offen:
+		_bios_verlassen()
+		Game.add_time(5)
+		if Game.fall:
+			Game.fall.log_event("UEFI-Setup ohne Speichern verlassen")
+	elif bios_offen and bios_seite == "main":
+		if cmos.setup_taste(code):
+			_bios_verlassen()
+			Game.msg("Einstellungen gespeichert, Neustart des POST.")
+
+
+func _bootmenue_taste(code: int) -> void:
+	var o := _boot_optionen()
+	match code:
+		KEY_UP:
+			if not o.is_empty():
+				boot_auswahl = (boot_auswahl + o.size() - 1) % o.size()
+		KEY_DOWN:
+			if not o.is_empty():
+				boot_auswahl = (boot_auswahl + 1) % o.size()
+		KEY_ESCAPE:
+			bootmenue_offen = false
+			t = POST_TIME - 1.0
+		KEY_ENTER, KEY_KP_ENTER:
+			if o.is_empty():
+				return
+			bootmenue_offen = false
+			von_stick = o[boot_auswahl][1] == "stick"
+			t = POST_TIME - 1.0
+			Game.add_time(2)
+			if Game.fall:
+				Game.fall.log_event("Start von: %s" % o[boot_auswahl][0])
+
+
+func _bios_verlassen() -> void:
+	bios_offen = false
+	cmos_halt = false
+	t = POST_TIME - 1.0
+
+
+func bios_text() -> String:
+	if state == S.RUNNING and von_stick and klon:
+		return klon.text()
+	if bootmenue_offen:
+		return _bootmenue_text()
+	if state == S.BOOT and speicher.boot_quelle() == "":
+		return "Reboot and Select proper Boot device\nor Insert Boot Media in selected Boot device and press a key\n\n(Kein Startlaufwerk gefunden)"
+	return cmos.bios_text() if bios_seite == "main" else speicher.bios_text()
+
+
+## Tastatureingaben gehen gerade an Firmware oder Clonezilla (Bildschirmmodus leitet Pfeile/Enter/F10 weiter).
+func tasten_fangen() -> bool:
+	return (bios_offen or bootmenue_offen) and state == S.POST or (state == S.RUNNING and von_stick)
+
+
+## Tastenzeilen für den Bildschirmmodus, solange die Firmware angezeigt wird.
+func firmware_hinweis() -> String:
+	if state == S.RUNNING and von_stick:
+		return "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] auswählen"
+	if bootmenue_offen:
+		return "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] starten\n[Esc] abbrechen"
+	if bios_offen:
+		var t := ""
+		if bios_seite == "main":
+			t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
+		return t + "\n[Esc] UEFI-Setup verlassen"
+	if cmos_halt:
+		return "\n[F1] UEFI-Setup öffnen"
+	return "\n[F2] UEFI-Setup öffnen\n[F12] Bootmenü"
+
+
+func _boot_optionen() -> Array:
+	var o: Array = []
+	var q := speicher.boot_quelle()
+	if q != "":
+		o.append(["Fenster Boot Manager (%s)" % {"nvme": "NVMe-SSD", "hdd": "SATA1: HDD 500 GB", "ssd": "SATA2: SSD 500 GB"}[q], "platte"])
+	if boot_stick:
+		o.append(["UEFI: USB-Stick (%s)" % boot_stick.label_text, "stick"])
+	return o
+
+
+func _bootmenue_text() -> String:
+	var s := "%s Bootmenü\n\nStartgerät wählen:\n" % post_logo.split("\n")[0]
+	var o := _boot_optionen()
+	if o.is_empty():
+		s += "   (kein startfähiges Gerät)\n"
+	for i in o.size():
+		s += "%s %s\n" % [" >" if i == boot_auswahl else "  ", o[i][0]]
+	return s
+
+
+## Freie USB-A-Buchse: Boot-Stick aus der Schublade einstecken.
+func port_frei_prompt(p: Port) -> String:
+	if p == boot_stick:
+		return "Boot-Stick in %s – [E] abziehen" % p.label_text
+	if p.port_type == "usb_a" and boot_stick == null and Game.fall and Game.fall.werkzeug.has("Boot-Stick"):
+		return "%s (frei) – [E] Boot-Stick einstecken" % p.label_text
+	return ""
+
+
+func port_frei_aktion(p: Port) -> bool:
+	if p == boot_stick:
+		stick_abziehen()
+		return true
+	if port_frei_prompt(p) == "":
+		return false
+	boot_stick = p
+	_stick_knoten = Clickable.new()
+	_stick_knoten.display_name = "Boot-Stick"
+	p.add_child(_stick_knoten)
+	Build.box(_stick_knoten, Vector3(0.017, 0.007, 0.05), Vector3(0, 0, 0.022), Color(0.9, 0.5, 0.1))
+	Build.box(_stick_knoten, Vector3(0.012, 0.0045, 0.008), Vector3(0, 0, -0.002), Color(0.75, 0.76, 0.78))
+	Build.collider(_stick_knoten, Vector3(0.022, 0.012, 0.05), Vector3(0, 0, 0.022))
+	(_stick_knoten as Clickable).prompt_cb = func(_pl): return "Boot-Stick in %s – [E] abziehen" % p.label_text
+	(_stick_knoten as Clickable).on_interact = func(_pl): stick_abziehen()
+	Game.add_time(3)
+	if Game.fall:
+		Game.fall.log_event("Boot-Stick eingesteckt: %s" % p.label_text)
+	Game.msg("Boot-Stick eingesteckt. Beim Start [F12] = Bootmenü.")
+	return true
+
+
+func stick_abziehen() -> void:
+	if boot_stick == null:
+		return
+	if von_stick and state != S.OFF:
+		Game.msg("Clonezilla läuft vom Stick – erst beenden (poweroff).")
+		return
+	_stick_knoten.queue_free()
+	_stick_knoten = null
+	boot_stick = null
+	Game.add_time(3)
+	Game.msg("Boot-Stick abgezogen.")
+
+
+## Clonezilla am Ende: poweroff bzw. reboot.
+func clonezilla_beenden(neustart: bool) -> void:
+	von_stick = false
+	klon = null
+	_off(true)
+	Game.msg("Clonezilla beendet – %s." % ("Neustart" if neustart else "PC aus"))
+	if neustart and has_power():
+		_start_post()
+
+
+## Start-Menü-Eintrag „Laufwerksdiagnose (smartctl)“ (nur mit System-HDD).
+func smart_verfuegbar() -> bool:
+	return speicher.system_hdd and speicher.boot_quelle() == "hdd"
+
+
+func smart_anzeigen() -> void:
+	smart_offen = true
+	speicher.smart_gelesen += 1
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	var w: Dictionary = speicher.smart_werte()
+	if Game.fall:
+		Game.fall.log_event("SMART gelesen: ID 5 = %d, ID 197 = %d, ID 198 = %d (overall PASSED)" % [w["5"], w["197"], w["198"]])
+	smart_ausgelesen.emit()
+
+
+## Zusatzzeilen am Desktop: Laufwerke, Arbeitsspeicher, Uhr.
+func laufwerke_text() -> String:
+	if smart_offen:
+		return speicher.smart_text()
+	return speicher.laufwerke_text() + "\nRAM: %s\nUhr: %s" % [cmos.ram_text(), cmos.uhr_text()]
 
 
 func _ram_signal() -> void:
@@ -440,6 +948,11 @@ func _ram_aus(meldung: String) -> void:
 
 
 func press_power() -> void:
+	if state == S.OFF and has_power() and not netzteil.versorgt_board():
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Der ATX-24-Pin steckt nicht am Mainboard.")
+		return
 	if _ram_piep:
 		_press_anim()
 		Game.add_time(2)
@@ -457,6 +970,7 @@ func force_off() -> void:
 
 
 func _process(real_delta: float) -> void:
+	_boot_pruefen(real_delta * Game.speed)
 	if _kurz and state == S.POST:
 		if t > 0.8:
 			_kurz = false
@@ -475,8 +989,34 @@ func _process(real_delta: float) -> void:
 	elif _kurz and state == S.OFF:
 		_kurz = false
 		debug_led("CPU", false)
+	elif bios_offen:
+		if state != S.POST:
+			bios_offen = false
+		else:
+			t = minf(t, 2.0)   # im UEFI-Setup läuft der POST nicht weiter
+	elif cmos_halt:
+		if state != S.POST:
+			cmos_halt = false
+		else:
+			t = minf(t, 2.0)   # „Press F1 to Run SETUP“: wartet auf Eingabe
+	elif _fan_piep and state == S.POST and t > 1.0:
+		# CPU_FAN unter dem Low Limit: Signalton 1× lang, 4× kurz statt 1× kurz, Start läuft weiter
+		_fan_piep = false
+		var c := BeepCodes.get_code(BIOS, "hw_fail")
+		Game.msg("BIOS-Signalton: %s. Bildschirm: „CPU Fan Error!“" % c["text"])
+		beep(c["muster"])
+		luefter_fehler.emit()
 	super(real_delta)
+	cmos.strom_pruefen(has_power())
+	_temperatur(real_delta * Game.speed)
+	_netzteil_pruefen(real_delta * Game.speed)
 	var on := state != S.OFF
+	# Lüfter drehen mit der Temperatur hoch (zusätzlich zur Grunddrehzahl aus OfficePC)
+	cpu_luefter.drehen(real_delta, on, cpu_temp)
+	if on:
+		var mehr := clampf((cpu_temp - 45.0) / 30.0, 0.0, 1.0) * 50.0
+		for f in fans:
+			f.rotate_object_local(Vector3.BACK, real_delta * mehr)
 	_rgb_t += real_delta
 	var c := Color.from_hsv(fmod(_rgb_t * 0.08, 1.0), 0.85, 1.0)
 	_rgb_mat.albedo_color = c if on else Color(0.2, 0.2, 0.22)
@@ -485,26 +1025,71 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_energy_multiplier = 2.0
 
 
+## Startphase (Auftrag 2.1): Clonezilla vom Stick, Start von der alternden HDD (langsam, klackt), kein Startlaufwerk.
+func _boot_pruefen(delta: float) -> void:
+	if state == S.OFF:
+		von_stick = false
+		klon = null
+		bootmenue_offen = false
+		smart_offen = false
+		_klack = false
+		return
+	if state != S.RUNNING:
+		smart_offen = false
+	if (bios_offen or bootmenue_offen) and state == S.POST:
+		t = minf(t, 2.0)
+	if state == S.BOOT and von_stick:
+		state = S.RUNNING
+		t = 0.0
+		klon = Clonezilla.new(self)
+		klon.starten()
+	elif state == S.RUNNING and von_stick and klon:
+		klon.zeit(delta)
+	elif state == S.BOOT:
+		var q := speicher.boot_quelle()
+		if q == "":
+			t = 0.0   # „Reboot and Select proper Boot device“
+		elif q == "hdd" and speicher.smart_defekt:
+			t -= delta * 0.6   # Start dauert mehr als doppelt so lange
+			if not _klack:
+				_klack = true
+				Game.msg("Der Start zieht sich. Aus dem Gehäuse: leises Klacken in unregelmäßigen Abständen.")
+
+
 ## Um 90° drehen, damit die Glasseite zum Spieler zeigt (bzw. weiter zur Rückseite).
 func drehen_90() -> void:
-	if rotating or carried:
-		return
-	rotating = true
-	Game.add_time(3)
-	var tw := create_tween()
-	tw.tween_property(self, "rotation:y", rotation.y + PI / 2, 0.4)
-	tw.finished.connect(func(): rotating = false)
+	drehen(PI / 2)
+
+
+func masse() -> Vector3:
+	return Vector3(GW, GH, GD)
 
 
 ## Glasseite abnehmen: Innenleben bleibt sichtbar (es ist ohnehin durch das Glas zu sehen).
 func toggle_side() -> void:
 	side_open = not side_open
 	# Abgenommene Glasscheibe lehnt hinter dem PC an der Wand und gibt den Blick ins Gehäuse frei
-	_seite.position = Vector3(GW / 2 + 0.17, GH / 2, 0.21) if side_open else Vector3(GW / 2 + 0.002, GH / 2, 0)
-	_seite.rotation.y = PI / 2 if side_open else 0.0
+	_seite_platzieren()
 	_deckel.disabled = side_open
 	Game.add_time(40)
 	if side_open:
 		Game.fall.on_case_opened()
 	else:
 		Game.msg("Glas-Seitenteil wieder eingesetzt, Rändelschrauben angezogen.")
+
+
+## Abgenommene Glasscheibe lehnt hinter dem PC an der Wand und gibt den Blick ins Gehäuse frei.
+## Ausgerichtet an der Werkbank, egal wie der PC gedreht ist: stehend links dahinter, liegend direkt dahinter.
+func _seite_platzieren() -> void:
+	if not side_open:
+		_seite.position = Vector3(GW / 2 + 0.002, GH / 2, 0)
+		_seite.rotation = Vector3.ZERO
+		return
+	var b := Basis(Vector3.UP, Game.bench.global_rotation.y if Game.bench else rotation.y)
+	var fuss := _auflage if liegt else global_position
+	var versatz := Vector3(0, GH / 2, maxf(GH, GD) / 2 + 0.05) if liegt else Vector3(GW / 2 + 0.17, GH / 2, 0.21)
+	_seite.global_transform = Transform3D(b * Basis(Vector3.UP, PI / 2), fuss + b * versatz)
+
+
+func _lage_gewechselt() -> void:
+	_seite_platzieren()

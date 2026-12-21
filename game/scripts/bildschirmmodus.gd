@@ -42,13 +42,17 @@ func _ready() -> void:
 	add_child(_status)
 
 	_hinweis = TastenHinweis.new()
-	_hinweis.anchor_left = 0
+	# Unten rechts, damit die Tastenliste nicht über den Meldungen unten links liegt
+	_hinweis.anchor_left = 1
 	_hinweis.anchor_right = 1
 	_hinweis.anchor_top = 1
 	_hinweis.anchor_bottom = 1
-	_hinweis.offset_top = -170
+	_hinweis.offset_left = -380
+	_hinweis.offset_right = -20
+	_hinweis.offset_top = -340
 	_hinweis.offset_bottom = -10
 	add_child(_hinweis)
+	_hinweis.alignment = BoxContainer.ALIGNMENT_END
 
 	_start_btn = Button.new()
 	_start_btn.text = "Start"
@@ -67,13 +71,13 @@ func _ready() -> void:
 	_menue.anchor_bottom = 1
 	_menue.offset_left = 24
 	_menue.offset_right = 344
-	_menue.offset_top = -330
+	_menue.offset_top = -370
 	_menue.offset_bottom = -160
 	var box := VBoxContainer.new()
 	_menue.add_child(box)
 	_titel = Label.new()
 	box.add_child(_titel)
-	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Abbrechen", func(): _menue_umschalten(false)]]:
+	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Belastungstest", _belastung], ["Laufwerksdiagnose (smartctl)", _smart], ["Abbrechen", func(): _menue_umschalten(false)]]:
 		var b := Button.new()
 		b.text = e[0]
 		b.focus_mode = Control.FOCUS_NONE
@@ -150,24 +154,35 @@ func taste(code: int, gedrueckt: bool) -> void:
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
 				_menue_umschalten(false)
+				if Game.pc.get("bios_offen") or Game.pc.get("bootmenue_offen"):
+					Game.pc.bios_taste(KEY_ESCAPE)
+				if Game.pc.get("smart_offen"):
+					Game.pc.smart_offen = false
 			_esc_t = -1.0
 		return
 	if not gedrueckt or not hat_tastatur():
 		return
+	if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+		Game.pc.bios_taste(code)
+		_aktualisieren()
+		return
 	match code:
+		KEY_F1, KEY_F2, KEY_F12:
+			if Game.pc.has_method("bios_taste"):
+				Game.pc.bios_taste(code)
 		KEY_META:
 			_menue_umschalten(not menue_offen)
 			if menue_offen:
-				Game.add_time(3)   # ohne Maus dauert die Navigation länger
+				Game.add_time(Peripherie.eingabe_zeit(3))   # ohne Maus dauert die Navigation länger
 		KEY_UP:
 			if menue_offen:
-				auswahl = (auswahl + _eintraege.size() - 1) % _eintraege.size()
+				auswahl = (auswahl + _sichtbar().size() - 1) % _sichtbar().size()
 		KEY_DOWN:
 			if menue_offen:
-				auswahl = (auswahl + 1) % _eintraege.size()
+				auswahl = (auswahl + 1) % _sichtbar().size()
 		KEY_ENTER, KEY_KP_ENTER:
 			if menue_offen:
-				_eintraege[auswahl][1].call()
+				_sichtbar()[auswahl][1].call()
 	_aktualisieren()
 
 
@@ -185,6 +200,29 @@ func _process(delta: float) -> void:
 func _menue_umschalten(auf: bool) -> void:
 	menue_offen = auf and monitor != null and monitor.shows_desktop()
 	auswahl = 0
+
+
+## Startmenü-Einträge, die das Gerät anbietet (Belastungstest nur mit Hardware-Monitor, z. B. GamingPC).
+func _sichtbar() -> Array:
+	var hw: bool = Game.pc != null and Game.pc.has_method("belastung_umschalten")
+	var smart: bool = Game.pc != null and Game.pc.has_method("smart_verfuegbar") and Game.pc.smart_verfuegbar()
+	return _eintraege.filter(func(e):
+		var n: String = e[0].text.trim_prefix("> ")
+		if n.begins_with("Belastungstest"):
+			return hw
+		if n.begins_with("Laufwerksdiagnose"):
+			return smart
+		return true)
+
+
+func _belastung() -> void:
+	_menue_umschalten(false)
+	Game.pc.belastung_umschalten()
+
+
+func _smart() -> void:
+	_menue_umschalten(false)
+	Game.pc.smart_anzeigen()
 
 
 func _herunterfahren() -> void:
@@ -207,15 +245,27 @@ func _aktualisieren() -> void:
 	_start_btn.mouse_filter = filter
 	_start_btn.visible = desktop
 	_menue.visible = menue_offen
-	for i in _eintraege.size():
-		var b: Button = _eintraege[i][0]
+	var sicht := _sichtbar()
+	for e in _eintraege:
+		var b: Button = e[0]
+		var i := sicht.find(e)
+		b.visible = i >= 0
 		b.mouse_filter = filter
-		b.text = ("> " if i == auswahl and hat_tastatur() else "") + b.text.trim_prefix("> ")
+		var name_ := b.text.trim_prefix("> ")
+		if name_.begins_with("Belastungstest"):
+			name_ = "Belastungstest %s" % ("beenden" if Game.pc.get("last") else "starten")
+		b.text = ("> " if i == auswahl and hat_tastatur() else "") + name_
 	_status.text = "Maus: %s   ·   Tastatur: %s" % [
 		"angeschlossen" if maus else "fehlt – kein Mauszeiger",
 		"angeschlossen" if hat_tastatur() else "fehlt – keine Tastenanschläge"]
+	if desktop and Game.pc.has_method("temp_text"):
+		_status.text += "\nHardware-Monitor: " + Game.pc.temp_text()
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
-	if hat_tastatur() and desktop:
+	if hat_tastatur() and desktop and Game.pc.get("smart_offen"):
+		t += "\n[Esc] Bericht schließen"
+	elif hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü · [Enter] auswählen"
+	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
+		t += Game.pc.firmware_hinweis() if Game.pc.has_method("firmware_hinweis") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
 	_hinweis.set_halten(_esc_t / HALTEN_ZEIT if _esc_t > 0.1 else -1.0)
