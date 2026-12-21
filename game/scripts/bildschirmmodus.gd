@@ -150,11 +150,16 @@ func taste(code: int, gedrueckt: bool) -> void:
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
 				_menue_umschalten(false)
+				if Game.pc.get("bios_offen"):
+					Game.pc.bios_taste(KEY_ESCAPE)
 			_esc_t = -1.0
 		return
 	if not gedrueckt or not hat_tastatur():
 		return
 	match code:
+		KEY_F2:
+			if Game.pc.has_method("bios_taste"):
+				Game.pc.bios_taste(KEY_F2)
 		KEY_META:
 			_menue_umschalten(not menue_offen)
 			if menue_offen:
@@ -236,5 +241,7 @@ func _aktualisieren() -> void:
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
 	if hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü · [Enter] auswählen"
+	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
+		t += "\n[Esc] UEFI-Setup verlassen" if Game.pc.get("bios_offen") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
 	_hinweis.set_halten(_esc_t / HALTEN_ZEIT if _esc_t > 0.1 else -1.0)

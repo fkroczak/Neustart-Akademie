@@ -38,6 +38,8 @@ func _ready() -> void:
 		_run16.call_deferred()
 	elif Game.auftrag == "1.7":
 		_run17.call_deferred()
+	elif Game.auftrag == "1.8":
+		_run18.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -1800,6 +1802,158 @@ func _shot17_tester() -> void:
 	aim(Vector3(ts.x - 0.05, 0, ts.z - 0.45), ts + Vector3(0, 0.03, 0))
 	Game.player.inspecting = true
 	await _shot("1_7_01_tester")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run18() -> void:
+	await wait(0.3)
+	var f: Fall18 = Game.fall
+	var pc: GamingPC = Game.pc
+	var sp: Datentraeger = pc.speicher
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall18 and sp.kabel == "defekt" and not sp.hdd_erkannt(), "Auftrag 1.8: SATA-Datenkabel defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall18.FRAGEN_18:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	if gm:
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		check(bs.aktiv, "Beim Startbildschirm an den Monitor gesetzt")
+		bs.taste(KEY_F2, true)
+		await wait(0.3)
+		check(pc.bios_offen and f.bios_vorher and "Nicht vorhanden" in m2.status_text(), "UEFI-Setup: SATA1 nicht vorhanden")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await wait(0.3)
+			await _shot("1_8_01_bios")
+			Engine.time_scale = 4.0
+		await wait(1.0)
+		check(pc.state == OfficePC.S.POST, "Im UEFI-Setup bleibt der POST stehen")
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.bios_offen, "UEFI-Setup mit Esc verlassen")
+		bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and not "D:" in m2.status_text(), "Am Desktop fehlt Laufwerk D:")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("format")
+		f.save_doc({"fa": true, "hdd": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Festplatte defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt18("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	sp._taste_r()
+	check(sp.kabel == "defekt", "Bei geschlossenem Gehäuse kommt man nicht ans Kabel")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot18_kabel()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	sp._taste_r()
+	check(sp.kabel == "ab", "Defektes Kabel abgezogen")
+	sp._taste_e()
+	check(sp.kabel == "ab", "Ohne neues Kabel kein Anschluss")
+	f.werkzeug_nehmen("SATA-Datenkabel")
+	sp._taste_e()
+	check(sp.kabel == "neu" and sp.hdd_erkannt(), "Neues SATA-Datenkabel, Platte erkannt")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "sicht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt18("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "D: Daten" in m2.status_text(), "Am Desktop ist D: wieder da")
+	if mode == "shot":
+		await _shot("1_8_03_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt18(r["medal"])
+	if mode == "shot":
+		await _shot("1_8_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt18(medal: String) -> void:
+	check(Auftraege.medaille("1.8") == medal, "Fortschritt gespeichert: 1.8 = %s (%s)" % [medal, Auftraege.medaille("1.8")])
+	check(Auftraege.freigeschaltet("1.9") == (medal != "keine"), "Auftrag 1.9 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot18_kabel() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var kc: Node3D = null
+	for c in pc.speicher.get_children():
+		if c is Clickable and str(c.display_name).begins_with("SATA"):
+			kc = c
+	var k: Vector3 = kc.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()   # offene Seite (+X lokal)
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)   # Spieler kann von der Werkbank verschoben worden sein
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("SATA"), "SATA-Kabel lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_8_02_kabel")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()

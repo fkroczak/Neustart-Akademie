@@ -83,7 +83,9 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, FOV_INSPECT if inspecting else FOV_NORMAL, minf(1.0, delta * 10.0))
-	camera.position.y = lerpf(camera.position.y, AUGE_HOCKE if hockt else AUGE, minf(1.0, delta * 10.0))
+	# Im Bildschirmmodus ist die Kamera top_level und steht vor dem Monitor: Augenhöhe dann nicht nachführen
+	if not camera.top_level:
+		camera.position.y = lerpf(camera.position.y, AUGE_HOCKE if hockt else AUGE, minf(1.0, delta * 10.0))
 	var hud = Game.hud
 	if hud.is_modal():
 		hud.set_prompt("")

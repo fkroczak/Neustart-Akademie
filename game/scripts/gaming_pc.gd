@@ -25,6 +25,8 @@ signal temperatur_alarm(grad: float)
 signal luefter_fehler
 ## Netzteil bricht unter Last ein, Gerät schlagartig aus (Auftrag 1.7)
 signal netzteil_abschaltung
+## UEFI-Setup geöffnet (Auftrag 1.8)
+signal bios_geoeffnet
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -69,6 +71,9 @@ var _cpu_form: CollisionShape3D
 var _wlp_mesh: MeshInstance3D
 var cpu_luefter: CpuLuefter
 var netzteil: Netzteil
+var speicher: Datentraeger
+## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
+var bios_offen := false
 var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
 var _psu_last := 0.0
 var _fan_piep := false
@@ -330,6 +335,10 @@ func _g_stecker(ix: float) -> void:
 	interior.add_child(netzteil)
 	netzteil.baue(self, ix)
 	netzteil.atx_stecker(atx, atx_mesh)
+	# NVMe-SSD und SATA-Festplatte mit Datenkabel (Auftrag 1.8)
+	speicher = Datentraeger.new()
+	interior.add_child(speicher)
+	speicher.baue(self, ix)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -698,7 +707,33 @@ func _start_post() -> void:
 
 
 func screen_state() -> String:
+	if bios_offen and state == S.POST:
+		return "bios"
 	return "" if _kurz or _ram_piep else super()
+
+
+## Taste im Bildschirmmodus während des POST: [F2] öffnet das UEFI-Setup, [Esc] verlässt es ohne Speichern.
+func bios_taste(code: int) -> void:
+	if code == KEY_F2 and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
+		bios_offen = true
+		Game.add_time(5)
+		if Game.fall:
+			Game.fall.log_event("UEFI-Setup geöffnet (F2)")
+		bios_geoeffnet.emit()
+	elif code == KEY_ESCAPE and bios_offen:
+		bios_offen = false
+		t = POST_TIME - 1.0
+		Game.add_time(5)
+		if Game.fall:
+			Game.fall.log_event("UEFI-Setup ohne Speichern verlassen")
+
+
+func bios_text() -> String:
+	return speicher.bios_text()
+
+
+func laufwerke_text() -> String:
+	return speicher.laufwerke_text()
 
 
 func _ram_signal() -> void:
@@ -758,6 +793,11 @@ func _process(real_delta: float) -> void:
 	elif _kurz and state == S.OFF:
 		_kurz = false
 		debug_led("CPU", false)
+	elif bios_offen:
+		if state != S.POST:
+			bios_offen = false
+		else:
+			t = minf(t, 2.0)   # im UEFI-Setup läuft der POST nicht weiter
 	elif _fan_piep and state == S.POST and t > 1.0:
 		# CPU_FAN unter dem Low Limit: Signalton 1× lang, 4× kurz statt 1× kurz, Start läuft weiter
 		_fan_piep = false

@@ -152,6 +152,8 @@ func _fill_drawers() -> void:
 		"Netzwerk-Patchkabel RJ45, Cat 6A (bis 10 Gbit/s). Verbindet PC und Netzwerkdose.", func(p): spawn_patch(p))
 	kab.add_item("Kaltgerätekabel 1,8 m", Vector3(0.12, 0.04, 0.12), Vector3(0.1, 0, 0.12), Color(0.06, 0.06, 0.06),
 		"Netzkabel Schuko auf C13 (Kaltgerätestecker), 10 A.", func(p): spawn_power(p))
+	kab.add_item("SATA-Datenkabel 50 cm", Vector3(0.1, 0.01, 0.08), Vector3(0.0, 0, 0.32), Color(0.75, 0.1, 0.1),
+		"SATA-Datenkabel, 7-polig, mit Metall-Rastnasen, ein Ende gewinkelt. Nicht knicken.", _nehmen("SATA-Datenkabel"))
 	var e: Drawer = by["Ersatzteile"]
 	e.add_item("DDR4-RAM 8 GB", Vector3(0.133, 0.003, 0.031), Vector3(-0.15, 0, 0.1), Color(0.1, 0.35, 0.15),
 		"DDR4-3200 UDIMM, 288 Pins. Kerbe sitzt anders als bei DDR5 – nicht vertauschbar.")
