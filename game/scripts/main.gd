@@ -36,9 +36,12 @@ func _ready() -> void:
 	Game.pc = null
 	Game.player = null
 	Game.net = null
-	# Testmodi außer "menu" starten direkt Auftrag 1.1
+	# Testmodi außer "menu" starten direkt einen Auftrag (Standard 1.1, sonst --auftrag=1.2)
 	if mode != "" and mode != "menu":
 		Game.auftrag = "1.1"
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--auftrag="):
+				Game.auftrag = a.substr(10)
 	_environment()
 	_room()
 	_partition()
@@ -49,7 +52,7 @@ func _ready() -> void:
 	var hud := HUD.new()
 	add_child(hud)
 	Game.hud = hud
-	var fall := Fall1.new()
+	var fall := _neuer_fall(Game.auftrag)
 	add_child(fall)
 	Game.fall = fall
 	_customer()
@@ -61,6 +64,14 @@ func _ready() -> void:
 	_player()
 	hud.show_help(true)
 	_add_runner()
+
+
+## Fall-Klasse je Auftrag (Auftraege.KATALOG-id).
+static func _neuer_fall(id: String) -> Fall1:
+	match id:
+		"1.2":
+			return Fall12.new()
+	return Fall1.new()
 
 
 ## Hauptmenü vor der leeren Werkstatt als Kulisse.
@@ -194,8 +205,9 @@ func _counter() -> void:
 
 
 func _customer() -> void:
+	var k: Dictionary = Game.fall.kunde()
 	var c := Clickable.new()
-	c.display_name = "Herr Albers"
+	c.display_name = k["name"]
 	c.position = Vector3(0.0, 0, -3.75)
 	add_child(c)
 	var mi := MeshInstance3D.new()
@@ -204,7 +216,7 @@ func _customer() -> void:
 	cap.height = 1.2
 	mi.mesh = cap
 	mi.position.y = 0.95
-	mi.material_override = Build.mat(Color(0.25, 0.35, 0.55))
+	mi.material_override = Build.mat(k["farbe"])
 	c.add_child(mi)
 	var head := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -217,16 +229,16 @@ func _customer() -> void:
 	Build.box(c, Vector3(0.12, 0.4, 0.14), Vector3(-0.09, 0.2, 0), Color(0.2, 0.2, 0.25))
 	Build.box(c, Vector3(0.12, 0.4, 0.14), Vector3(0.09, 0.2, 0), Color(0.2, 0.2, 0.25))
 	Build.collider(c, Vector3(0.6, 1.8, 0.4), Vector3(0, 0.9, 0))
-	var name_l := Build.label(c, "Herr Albers (Kunde)", Vector3(0, 1.95, 0), 48, Color(1, 1, 1), 0.002)
+	var name_l := Build.label(c, k.get("schild", k["name"] + " (Kunde)"), Vector3(0, 1.95, 0), 48, Color(1, 1, 1), 0.002)
 	name_l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_l.outline_size = 8
-	c.prompt_cb = func(_p): return "Herr Albers (Kunde) – [E] ansprechen"
+	c.prompt_cb = func(_p): return "%s – [E] ansprechen" % k.get("schild", k["name"] + " (Kunde)")
 	c.on_interact = func(_p): Game.fall.talk_customer()
-	c.inspect_text = "Herr Albers, Privatkunde. Hat seinen Office-PC mitgebracht."
+	c.inspect_text = k["info"]
 
 
 func _pc(fall: Fall1) -> void:
-	var pc := OfficePC.new()
+	var pc: OfficePC = fall.neuer_pc()
 	pc.position = Vector3(0.55, COUNTER_TOP, -3.0)
 	pc.rotation.y = PI
 	add_child(pc)
@@ -282,7 +294,8 @@ func _lab_details() -> void:
 	# Whiteboard an der rechten Wand
 	Build.box(self, Vector3(0.02, 1.0, 1.6), Vector3(4.94, 1.6, -0.2), Color(0.97, 0.97, 0.97))
 	Build.box(self, Vector3(0.03, 0.03, 1.64), Vector3(4.93, 1.09, -0.2), Color(0.6, 0.6, 0.62))
-	var wb := Build.label(self, "HEUTE  21.12.\n- Fall 1: PC geht nicht an (Herr Albers)\n- 11:00 Abholung Drucker Fr. Sommer\n\nANNAHME-CHECKLISTE\n1. Fehlerbild erfragen  2. Daten/Sicherung?\n3. Zubehör notieren  4. Ticket anlegen\n\nNETZ:  VLAN 20 Werkstatt · 30 Gäste · 99 Mgmt", Vector3(4.925, 1.62, -0.2), 40, Color(0.1, 0.2, 0.5), 0.0016)
+	var heute := "%s (%s)" % [Game.fall.titel(), Game.fall.kunde()["name"]] if Game.fall else "Aufträge laut Auftragsbuch"
+	var wb := Build.label(self, "HEUTE  21.12.\n- " + heute + "\n- 11:00 Abholung Drucker Fr. Sommer\n\nANNAHME-CHECKLISTE\n1. Fehlerbild erfragen  2. Daten/Sicherung?\n3. Zubehör notieren  4. Ticket anlegen\n\nNETZ:  VLAN 20 Werkstatt · 30 Gäste · 99 Mgmt", Vector3(4.925, 1.62, -0.2), 40, Color(0.1, 0.2, 0.5), 0.0016)
 	wb.rotation_degrees.y = -90
 	# Wanduhr (zeigt Spielzeit)
 	var clock := Node3D.new()
@@ -342,16 +355,14 @@ func _lab_details() -> void:
 
 func _cables() -> void:
 	var pc: OfficePC = Game.pc
-	# Kundenkabel: Schuko -> C13, steckt nur halb im Netzteil (der Fehler!)
+	# Kundenkabel: Schuko -> C13; die Fehler baut der Fall ein
 	var pw: Cable = Cable.new().setup("power", Color(0.05, 0.05, 0.05), 1.8, 0.0045)
 	add_child(pw)
 	pw.add_plug("schuko", "Schuko-Stecker (Kundenkabel)", Color(0.08, 0.08, 0.08),
 		Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.3, COUNTER_TOP, -3.2)))
 	var c13 := pw.add_plug("c13", "Kaltgerätestecker C13 (Kundenkabel)", Color(0.08, 0.08, 0.08),
 		Transform3D(Basis.IDENTITY, Vector3(0.55, COUNTER_TOP, -3.3)))
-	c13.insert_into(pc.c14, false, true)
-	# Zweiter Fehler: Netzteilschalter beim Umräumen versehentlich auf O gestellt
-	pc.set_psu(false)
+	Game.fall.fehler_einbauen(pc, c13)
 	Game.cables["power"] = pw
 
 

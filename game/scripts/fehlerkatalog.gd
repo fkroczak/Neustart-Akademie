@@ -8,6 +8,7 @@ extends RefCounted
 ## signal (was Gerät/BIOS meldet), pruefweg (systematischer Weg zur Ursache), loesung,
 ## richtzeit (min), auftrag (Pflichtauftrag, in dem der Fehler eingeführt wird, sonst ""),
 ## status: "spielbar" (am Gerät eingebaut), "mechanik" (Spielmechanik vorhanden, noch kein Fall), "geplant".
+## Optional: geraet (Gerätetyp für Zufallskunden, z. B. "Gaming-PC"; sonst ein Office-Gerät).
 ## Beep-Muster nach dem Schema der UEFI-Boards (AMI-basiert), Quelle: ASUS-FAQ 1029959
 ## „How to use buzzer to troubleshoot monitor display issues“.
 
@@ -40,7 +41,7 @@ const FEHLER := [
 		"signal": "1× kurz (POST in Ordnung)",
 		"pruefweg": "Ein Signalton heißt: POST ok. Rückseite prüfen, welche Ausgänge belegt sind.",
 		"loesung": "Bildkabel an die Grafikkarte stecken.",
-		"richtzeit": 15, "auftrag": "1.2", "status": "geplant"},
+		"richtzeit": 15, "auftrag": "1.2", "status": "spielbar", "geraet": "Gaming-PC"},
 	{"id": "hw-eps-lose", "bereich": "hardware", "stufe": 1,
 		"titel": "„Geht an, aber es passiert nichts“",
 		"ursache": "EPS-12-V-Stecker (CPU, 4+4-Pin) nach Umbau nicht eingerastet.",

@@ -19,8 +19,9 @@ game/                  Godot-Projekt (project.godot)
 | `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen) und Auftragsbuch |
 | `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
-| `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung |
-| `pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation |
+| `fall1.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`) |
+| `fall12.gd` | Auftrag 1.2 „Kein Bild“ (erbt von `Fall1`); `main.gd` wählt den Fall in `_neuer_fall()` |
+| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte) |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
@@ -38,10 +39,12 @@ game/                  Godot-Projekt (project.godot)
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
 for m in gold silber bronze keine menu; do godot --headless --path game -- --test=$m; done
+for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=1.2; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu sowie gold … keine mit `--auftrag=1.2`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.
@@ -86,7 +89,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 
 ## Neuen Fall anlegen
 
-Vorlage ist `fall1.gd`. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
+Vorlage ist `fall1.gd`, Beispiel für einen abgeleiteten Fall `fall12.gd` (überschreibt nur Falldaten, `fehler_einbauen()`, `evaluate()`, `_idealer_weg()`). In `main.gd` den Fall in `_neuer_fall()` eintragen. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
 
 ## Oberfläche und Texte
 

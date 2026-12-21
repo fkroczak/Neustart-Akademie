@@ -21,6 +21,7 @@ var _status: Label
 var _menue: PanelContainer
 var _start_btn: Button
 var _eintraege: Array = []   ## [Button, Callable]
+var _titel: Label
 
 
 func _init() -> void:
@@ -70,9 +71,8 @@ func _ready() -> void:
 	_menue.offset_bottom = -160
 	var box := VBoxContainer.new()
 	_menue.add_child(box)
-	var titel := Label.new()
-	titel.text = "Fenster OS – Start · angemeldet: albers"
-	box.add_child(titel)
+	_titel = Label.new()
+	box.add_child(_titel)
 	for e in [["Herunterfahren", _herunterfahren], ["Neu starten", _neu_starten], ["Abbrechen", func(): _menue_umschalten(false)]]:
 		var b := Button.new()
 		b.text = e[0]
@@ -93,6 +93,7 @@ func betreten(m) -> void:
 	visible = true
 	menue_offen = false
 	_esc_t = -1.0
+	_titel.text = "Fenster OS – Start · angemeldet: %s" % (Game.pc.os_benutzer if Game.pc else "")
 	var cam: Camera3D = Game.player.camera
 	_kamera_alt = cam.transform
 	var pose: Array = m.bildschirm_pose()
