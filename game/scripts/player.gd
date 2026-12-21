@@ -75,6 +75,7 @@ func _process(delta: float) -> void:
 	var hud = Game.hud
 	if hud.is_modal():
 		hud.set_prompt("")
+		hud.set_hold(-1.0)
 		hud.show_inspect("")
 		target = null
 		_update_highlights()
@@ -129,11 +130,13 @@ func _process(delta: float) -> void:
 	var prompt := ""
 	if target:
 		prompt = target.get_prompt(self)
-	if _hold_target and not _hold_fired and _hold_t > 0.3:
-		prompt = "Halten ... %.1f s / 4 s" % _hold_t
+		if not "[F]" in prompt:
+			prompt += "\n[F] Nahansicht" + (" beenden" if inspecting else "")
 	if held_plug:
-		prompt += ("\n" if prompt != "" else "") + "In der Hand: %s  ([Q] ablegen)" % held_plug.label_text
+		prompt += ("\n" if prompt != "" else "") + "In der Hand: %s · [Q] ablegen" % held_plug.label_text
 	hud.set_prompt(prompt)
+	var holding := _hold_target != null and not _hold_fired and _hold_t > 0.15
+	hud.set_hold(_hold_t / HOLD_TIME if holding else -1.0)
 	if inspecting:
 		if target:
 			if not target.inspected:
