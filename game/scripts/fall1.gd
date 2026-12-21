@@ -70,6 +70,8 @@ var malus: Array = []
 var events: Array = []
 var result: Dictionary = {}
 var _pc_tip_shown := false
+## Aus den Schubladen genommene Werkzeuge und Verbrauchsmaterial (Name -> true)
+var werkzeug := {}
 var last_line := "Guten Tag! Mein PC geht einfach nicht mehr an. Gestern lief er noch. Können Sie mal draufschauen?"
 
 
@@ -460,6 +462,16 @@ static func _set_collision(n: Node, on: bool) -> void:
 		n.collision_layer = 1 if on else 0
 	for c in n.get_children():
 		_set_collision(c, on)
+
+
+func werkzeug_nehmen(name_: String) -> void:
+	if werkzeug.has(name_):
+		Game.msg("%s hast du schon dabei." % name_)
+		return
+	werkzeug[name_] = true
+	add_time(5)
+	log_event("%s aus der Schublade genommen" % name_)
+	Game.msg("%s genommen." % name_)
 
 
 func on_case_opened() -> void:

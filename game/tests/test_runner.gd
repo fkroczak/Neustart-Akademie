@@ -1,7 +1,7 @@
 extends Node
 ## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
-## Auftrag 1.2/1.3: zusätzlich --auftrag=1.2 bzw. 1.3 (Modi gold, silber, bronze, keine, shot).
+## Auftrag 1.2 … 1.5: zusätzlich --auftrag=1.2 usw. (Modi gold, silber, bronze, keine, shot).
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -32,6 +32,8 @@ func _ready() -> void:
 		_run13.call_deferred()
 	elif Game.auftrag == "1.4":
 		_run14.call_deferred()
+	elif Game.auftrag == "1.5":
+		_run15.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -366,10 +368,11 @@ func _run() -> void:
 	# Zur Übergabe zurück auf den Tresen
 	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
 	f.place_pc_tresen(f.tresen)
-	await wait(0.5)
-	# Ein langer Einzelframe kann den Timer vor dem Tween ablaufen lassen: noch ein paar Frames geben
-	for i in 3:
-		await get_tree().process_frame
+	# Abstell-Tween abwarten (unter Last sind Frames lang, feste Wartezeit reicht nicht)
+	var tw_t := 0.0
+	while pc.global_position.distance_to(f.tresen.global_position) >= 0.02 and tw_t < 5.0:
+		await wait(0.1)
+		tw_t += 0.1
 	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
 	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
 	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
@@ -1256,6 +1259,173 @@ func _shot14_ram() -> void:
 	var b2 := pc.global_transform * Vector3(-0.08, 0.37, -0.014)
 	aim(Vector3(b2.x - 0.05, 0, 2.85), b2)
 	await _shot("1_4_02_ram_nah")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _run15() -> void:
+	await wait(0.3)
+	var f: Fall15 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall15 and pc.staub and pc.wlp == "alt" and not pc.kuehlung_ok(), "Auftrag 1.5: Kühler verstaubt, Paste eingetrocknet")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall15.FRAGEN_15:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Im Leerlauf startet der PC bis zum Desktop")
+	await wait(0.5)
+	check(pc.cpu_temp > 55.0 and not pc.last, "Leerlauf schon warm (%d °C)" % roundi(pc.cpu_temp))
+	if gm:
+		f.on_monitor_click(m2)
+		var bs: Bildschirmmodus = Game.hud.bildschirm
+		check(bs.aktiv and "CPU" in bs._status.text, "Hardware-Monitor im Bildschirmmodus (%s)" % bs._status.text.get_slice("\n", 1))
+		bs._menue_umschalten(true)
+		var namen: Array = bs._sichtbar().map(func(e): return e[0].text)
+		check(namen.size() == 4, "Startmenü mit Belastungstest (%s)" % ", ".join(namen))
+		bs._belastung()
+		check(pc.last, "Belastungstest läuft")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.speed = 1.0
+			Game.hud.show_help(false)
+			await wait(0.5)
+			await _shot("1_5_01_belastung")
+			Game.speed = Game.FAST
+			Engine.time_scale = 4.0
+		var t := 0.0
+		while pc.state != OfficePC.S.OFF and t < 20.0:
+			await wait(0.1)
+			t += 0.1
+		bs.verlassen()
+		check(pc.state == OfficePC.S.OFF and f.vorher_gemessen and f.notabschaltung, "Unter Last: Notabschaltung bei TJ_MAX")
+		check(f.malus.is_empty(), "Notabschaltung kostet keinen Abzug")
+	else:
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("neukauf")
+		f.save_doc({"fa": true, "neuer_kuehler": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Neuer Kühler“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt15("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.ausblasen()
+	check(pc.staub, "Bei geschlossenem Gehäuse kommt man nicht an den Kühler")
+	pc.toggle_side()
+	pc.ausblasen()
+	check(pc.staub, "Ohne Druckluftspray kein Ausblasen")
+	f.werkzeug_nehmen("Druckluftspray")
+	pc.ausblasen()
+	check(not pc.staub, "Kühler und Lüfter ausgeblasen")
+	f.werkzeug_nehmen("Schraubendreher")
+	pc.kuehler_abnehmen()
+	check(not pc.kuehler_montiert, "Kühler abgeschraubt")
+	if mode == "shot":
+		await _shot15_cpu()
+		# Für die Aufnahme stand der Spieler weiter weg: Armband hat sich gelöst, wieder anlegen
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	f.werkzeug_nehmen("Isopropanol 99,9 %")
+	f.werkzeug_nehmen("Wärmeleitpaste")
+	pc.wlp_bearbeiten()
+	check(pc.wlp == "entfernt", "Alte Paste entfernt")
+	pc.wlp_bearbeiten()
+	check(pc.wlp == "neu", "Neue Paste aufgetragen")
+	pc.kuehler_montieren()
+	check(pc.kuehlung_ok(), "Kühler montiert, Kühlung in Ordnung")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		pc.request_shutdown()
+		await wait_state(OfficePC.S.OFF)
+		f.save_doc({"fa": true, "rein": true, "wlp": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt15("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s %s" % [("ja" if gm else "nein"), str(f.malus)])
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "lange" in m2.status_text(), "Monitor zeigt Desktop (lange)")
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 120.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min bestanden (max. %d °C, %s, last %s)" % [roundi(pc.max_temp_last), Fall1.mmss(pc.last_zeit), pc.last])
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("1_5_03_nachher")
+		Game.hud.bildschirm.verlassen()
+		Engine.time_scale = 4.0
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "sicht": true, "rein": true, "wlp": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt15(r["medal"])
+	if mode == "shot":
+		await _shot("1_5_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt15(medal: String) -> void:
+	check(Auftraege.medaille("1.5") == medal, "Fortschritt gespeichert: 1.5 = %s (%s)" % [medal, Auftraege.medaille("1.5")])
+	check(Auftraege.freigeschaltet("1.6") == (medal != "keine"), "Auftrag 1.6 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot15_cpu() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var cpu := pc.global_transform * Vector3(-0.09, 0.35, 0.09)
+	aim(Vector3(cpu.x, 0, 2.8), cpu)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CPU"), "CPU lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_5_02_cpu")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()
