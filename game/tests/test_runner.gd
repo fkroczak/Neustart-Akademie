@@ -40,6 +40,8 @@ func _ready() -> void:
 		_run17.call_deferred()
 	elif Game.auftrag == "1.8":
 		_run18.call_deferred()
+	elif Game.auftrag == "1.9":
+		_run19.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -2097,3 +2099,203 @@ func _peripherie_shots() -> void:
 	Game.player.camera.current = true
 	Game.hud.root.visible = true
 	Game.hud.close_dialog()
+
+
+func _run19() -> void:
+	await wait(0.3)
+	var f: Fall19 = Game.fall
+	var pc: GamingPC = Game.pc
+	var c: CmosBatterie = pc.cmos
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall19 and c.batterie == "leer" and c.fehler and not c.zeit_gesetzt and not c.xmp, "Auftrag 1.9: CMOS-Batterie leer, Einstellungen verloren")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall19.FRAGEN_19:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "einst"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	# Fehlerbild: POST hält mit CMOS-Meldung
+	pc.press_power()
+	await wait(3.0)
+	check(pc.state == OfficePC.S.POST and pc.cmos_halt and "CMOS Checksum Bad" in m2.status_text(), "POST hält: „CMOS Checksum Bad … Press F1“")
+	f.on_monitor_click(m2)
+	check(bs.aktiv, "Am Startbildschirm Platz genommen")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("1_9_01_post")
+		Engine.time_scale = 4.0
+	if mode == "silber":
+		# Nur die Uhr stellen hilft nicht: nach der Netztrennung ist alles wieder weg
+		bs.taste(KEY_F1, true)
+		await wait(0.2)
+		check(pc.bios_offen and "Systemdatum" in m2.status_text(), "[F1] öffnet das UEFI-Setup (Main)")
+		bs.taste(KEY_ENTER, true)
+		bs.taste(KEY_F10, true)
+		check(not pc.bios_offen and c.zeit_gesetzt and not c.fehler, "Uhr gestellt und gespeichert (F10)")
+		bs.verlassen()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		pw.plug_a.pull_out(null)
+		await wait(0.2)
+		check(c.fehler and not c.zeit_gesetzt, "Netzstecker gezogen: Uhrzeit wieder verloren (Batterie leer)")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	else:
+		bs.taste(KEY_F1, true)
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		check(not pc.cmos_halt and not pc.bios_offen, "[F1], dann [Esc]: Start mit Werkseinstellungen")
+		bs.verlassen()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		await wait(0.3)
+		check(CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-4800" in m2.status_text(), "Desktop: Datum 01.01.2024, RAM ohne XMP")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("flash")
+		f.save_doc({"fa": true, "board": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Mainboard defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt19("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	c._taste_r()
+	check(c.batterie == "leer", "Bei geschlossenem Gehäuse kommt man nicht an die Batterie")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot19_batterie()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	c._taste_e()
+	check(not c.leer_gemessen, "Ohne Multimeter keine Messung")
+	if gm:
+		f.werkzeug_nehmen("Multimeter")
+		c._taste_e()
+		check(c.leer_gemessen and c.gemessen == "leer", "Multimeter: 2,1 V – Zelle leer")
+	c._taste_r()
+	check(c.batterie == "ab", "Knopfzelle herausgenommen")
+	c._taste_e()
+	check(c.batterie == "ab", "Ohne neue CR2032 kein Einsetzen")
+	f.werkzeug_nehmen("CMOS-Batterie CR2032")
+	c._taste_e()
+	check(c.batterie == "neu" and c.spannung() >= CmosBatterie.MIN_SPANNUNG, "Neue CR2032 eingesetzt")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+		check(c.fehler, "Batterie ohne Netz entnommen: CMOS gelöscht, Meldung beim nächsten Start")
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	await wait(3.0)
+	check(pc.cmos_halt, "Erster Start nach dem Tausch: CMOS-Meldung (erwartet)")
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F1, true)
+	check(pc.bios_offen, "UEFI-Setup geöffnet")
+	bs.taste(KEY_ENTER, true)
+	if mode != "bronze":
+		bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+	await wait(0.2)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("1_9_03_setup")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_F10, true)
+	check(not pc.bios_offen and c.zeit_gesetzt and not c.fehler and c.xmp == (mode != "bronze"), "Gespeichert: Uhr gestellt, XMP %s" % ("an" if mode != "bronze" else "aus"))
+	bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "tausch": true, "zeit": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt19("bronze")
+		_finish()
+		return
+	if gm:
+		# Kaltstart-Test: Netz weg, Einstellungen müssen halten
+		pw.plug_a.pull_out(null)
+		await wait(0.2)
+		check(not c.fehler and c.zeit_gesetzt, "Netzstecker gezogen: neue Batterie hält die Einstellungen")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart ohne CMOS-Meldung bis zum Desktop")
+	await wait(0.3)
+	check(not CmosBatterie.WERKSDATUM in m2.status_text() and "DDR5-6000" in m2.status_text(), "Desktop: Uhr stimmt, RAM mit XMP")
+	check(f.kaltstart_ok == gm, "Kaltstart-Test %s" % ("bestanden" if gm else "nicht gemacht"))
+	if mode == "shot":
+		await _shot("1_9_04_desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "mess1": gm, "esd": gm, "tausch": true, "zeit": true, "xmp": true, "kalt": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt19(r["medal"])
+	if mode == "shot":
+		await _shot("1_9_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt19(medal: String) -> void:
+	check(Auftraege.medaille("1.9") == medal, "Fortschritt gespeichert: 1.9 = %s (%s)" % [medal, Auftraege.medaille("1.9")])
+
+
+func _shot19_batterie() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var bc: Node3D = null
+	for ch in pc.cmos.get_children():
+		if ch is Clickable:
+			bc = ch
+	var k: Vector3 = bc.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("CMOS"), "CMOS-Batterie lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	await _shot("1_9_02_batterie")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0

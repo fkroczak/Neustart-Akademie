@@ -131,6 +131,8 @@ func _fill_drawers() -> void:
 		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.")
 	w.add_item("Netzteiltester", Vector3(0.06, 0.025, 0.1), Vector3(0.0, 0, 0.32), Color(0.85, 0.8, 0.2),
 		"ATX-Netzteiltester: misst +12 V, +5 V, +3,3 V, +5 V Standby und Power Good. Wird statt des Mainboards an den ATX-24-Pin gesteckt.", _nehmen("Netzteiltester"))
+	w.add_item("Multimeter", Vector3(0.08, 0.035, 0.15), Vector3(0.16, 0, 0.32), Color(0.95, 0.75, 0.1),
+		"Digitalmultimeter: Gleichspannung (DC), Wechselspannung, Widerstand, Durchgang. Knopfzelle messen: DC 20 V, rot an Plus, schwarz an Minus.", _nehmen("Multimeter"))
 	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
 	w.add_item("ESD-Armband (gesperrt)", Vector3(0.08, 0.01, 0.08), Vector3(0.18, 0, 0.12), Color(0.15, 0.3, 0.6),
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
@@ -168,7 +170,7 @@ func _fill_drawers() -> void:
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),
 		"120-mm-Lüfter, 4-Pin-PWM. Pfeile am Rahmen zeigen Luft- und Drehrichtung.", _nehmen("Gehäuselüfter 120 mm"))
 	l.add_item("CMOS-Batterie CR2032", Vector3(0.02, 0.0032, 0.02), Vector3(0.1, 0, 0.1), Color(0.75, 0.75, 0.78),
-		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.")
+		"3-V-Lithium-Knopfzelle. Leer = BIOS vergisst Uhrzeit und Einstellungen.", _nehmen("CMOS-Batterie CR2032"))
 	l.add_item("Druckluftspray", Vector3(0.06, 0.06, 0.2), Vector3(0.2, 0, 0.12), Color(0.2, 0.5, 0.75),
 		"Druckluftspray (nicht brennbar) zum Ausblasen von Kühlern, Lüftern und Staubfiltern.\nLüfter dabei festhalten, Dose aufrecht halten.", _nehmen("Druckluftspray"))
 	var ad: Drawer = by["Adapter"]

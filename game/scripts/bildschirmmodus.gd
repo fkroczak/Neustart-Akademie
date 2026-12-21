@@ -156,10 +156,14 @@ func taste(code: int, gedrueckt: bool) -> void:
 		return
 	if not gedrueckt or not hat_tastatur():
 		return
+	if Game.pc.get("bios_offen") and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+		Game.pc.bios_taste(code)
+		_aktualisieren()
+		return
 	match code:
-		KEY_F2:
+		KEY_F1, KEY_F2:
 			if Game.pc.has_method("bios_taste"):
-				Game.pc.bios_taste(KEY_F2)
+				Game.pc.bios_taste(code)
 		KEY_META:
 			_menue_umschalten(not menue_offen)
 			if menue_offen:
@@ -242,6 +246,11 @@ func _aktualisieren() -> void:
 	if hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü · [Enter] auswählen"
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
-		t += "\n[Esc] UEFI-Setup verlassen" if Game.pc.get("bios_offen") else "\n[F2] UEFI-Setup öffnen"
+		if Game.pc.get("bios_offen"):
+			if Game.pc.get("bios_seite") == "main":
+				t += "\n[Pfeile] Zeile wählen\n[Enter] ändern\n[F10] speichern und beenden"
+			t += "\n[Esc] UEFI-Setup verlassen"
+		else:
+			t += "\n[F1] UEFI-Setup öffnen" if Game.pc.get("cmos_halt") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
 	_hinweis.set_halten(_esc_t / HALTEN_ZEIT if _esc_t > 0.1 else -1.0)
