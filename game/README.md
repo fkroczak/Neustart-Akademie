@@ -37,6 +37,7 @@ godot --path game
 - Systemhaus mit Tresen, Kunde (Dialog mit Porträt, Sprechblase und nummerierten Antworten), Glaswand zur Werkstatt
 - IT-Labor: Rasterdecke mit LED-Panels, Fliesenboden, ESD-Schutzzone mit Bodenmarkierung, Whiteboard, Wanduhr (zeigt die Spielzeit), Ersatzteillager, Abholregal, Elektroschrott, CO2-Löscher
 - 3 Werkbänke an der Wand: Schubladenschränke links/rechts (öffnen mit E), Flügeltürschrank in der Mitte, Holzplatte mit ESD-Matte, Lochwand mit Werkzeug, Lichtleiste, Kabelkiste, Tastatur/Maus, Hocker
+- Maus und Tastatur werden einzeln erkannt: Ohne Maus kein Klicken (Startmenü nur per Windows-Taste und Pfeilen, dauert länger), ohne Tastatur keine Tastenanschläge. Die Maus liegt rechts neben der Tastatur.
 - Brüstungskanal je Werkbank: 4 Schuko, 4 RJ45-Dosen (WB1-1 … WB3-4), beleuchteter Hauptschalter
 - Schubladen: Werkzeug, Kleinteile (Wärmeleitpaste, Schrauben, Isopropanol), Peripherie, Kabel (Patch- und Kaltgerätekabel entnehmen), Ersatzteile (RAM, SSD, Lüfter, CMOS-Batterie), Adapter
 - Monitor je Werkbank am Schwenkarm ([R] schwenkt, damit die Anschlüsse hinten erreichbar sind), mit eigenem Netzkabel, das erst eingesteckt werden muss

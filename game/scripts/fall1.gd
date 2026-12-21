@@ -286,13 +286,28 @@ func on_case_opened() -> void:
 		Game.msg("Achtung: Ohne ESD-Ausrüstung im Gehäuse – Risiko für Bauteile! (ESD-Armband gibt es später im Shop.)")
 
 
+## Womit das OS gerade bedient werden kann: "maus" (Klicken), "tastatur" (Windows-Taste,
+## Pfeile, Enter) oder "" (nichts angeschlossen). Mit Maus wird geklickt, auch wenn die Tastatur steckt.
+func os_eingabe() -> String:
+	if Game.pc.has_mouse():
+		return "maus"
+	if Game.pc.has_keyboard():
+		return "tastatur"
+	return ""
+
+
 func on_monitor_click(m) -> void:
 	if m.shows_desktop():
-		if Game.pc.has_input_device():
-			Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers",
-				[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
-		else:
-			Game.msg("Keine Maus/Tastatur angeschlossen – das OS lässt sich nicht bedienen.")
+		match os_eingabe():
+			"maus":
+				Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers · Startmenü per Mausklick",
+					[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
+			"tastatur":
+				add_time(5)
+				Game.hud.show_dialog("Fenster OS – Startmenü", "Angemeldet als: albers · Keine Maus: Startmenü über die Windows-Taste, Auswahl mit Pfeiltasten und Enter",
+					[["Herunterfahren", _os_shutdown], ["Neu starten", _os_restart], ["Abbrechen", Game.hud.close_dialog]])
+			_:
+				Game.msg("Weder Maus noch Tastatur angeschlossen – kein Mauszeiger, keine Tastenanschläge. Das OS lässt sich nicht bedienen.")
 	else:
 		Game.msg("%s: %s" % [m.model_name, m.status_text()])
 
