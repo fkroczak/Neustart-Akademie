@@ -72,7 +72,8 @@ static func heute() -> String:
 
 ## Die drei Kunden eines Tages. Leer, solange noch kein Fehler bekannt ist.
 static func fuer_tag(datum: String) -> Array:
-	var pool := Fehlerkatalog.bekannte()
+	# Nur Fehler, die FallTages am Office-PC einbauen kann (Gaming-PC-Fehler aus 1.2/1.3 folgen später)
+	var pool := Fehlerkatalog.bekannte().filter(func(f): return FallTages.URSACHE_SATZ.has(f["id"]))
 	if pool.is_empty():
 		return []
 	var rng := RandomNumberGenerator.new()

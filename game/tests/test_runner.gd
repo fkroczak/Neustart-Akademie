@@ -680,7 +680,7 @@ func _run12() -> void:
 	if mode == "shot":
 		await _shot12_tresen()
 	for q in Fall12.FRAGEN_12:
-		if mode == "gold" or q["id"] in ["was", "wo"]:
+		if (mode == "gold" and not q.get("falle", false)) or q["id"] in ["was", "wo"]:
 			f.ask_question(q["id"])
 	f.accept_device()
 	check(f.ticket_created, "Ticket angelegt")
@@ -706,6 +706,11 @@ func _run12() -> void:
 	await wait(0.3)
 	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Mainboard-HDMI: „Kein Signal“ (%s)" % m2.status_text())
 	check(f.nachgestellt and not f.bild_ok, "Fehlerbild nachgestellt, noch nicht behoben")
+	check("Grafikkarte" in f._tipp_text(), "Tipp verweist auf die Grafikkarte (%s)" % f._tipp_text())
+	var heute: Array = Tagesauftraege.fuer_tag("2026-12-21")
+	for t in heute:
+		for fid in t["fehler"]:
+			check(FallTages.URSACHE_SATZ.has(fid), "Tagesauftrag nutzt nur Fehler, die FallTages einbauen kann (%s)" % fid)
 	# USB-C mit DP-Alt-Mode hängt ebenfalls an der iGPU
 	var wb3: Workbench = Game.benches[2]
 	var m3: Monitor = wb3.monitor
@@ -826,8 +831,11 @@ func _run13() -> void:
 			esd = c
 	check(esd != null and not EsdArmband.angelegt, "ESD-Armband liegt auf der Werkbank")
 	for q in Fall13.FRAGEN_13:
-		if gm or q["id"] in ["was", "seit"]:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
 			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("netzteil")
+		check(f.malus.size() == 1, "Fangfrage „stärkeres Netzteil“ kostet Punkte")
 	f.accept_device()
 	f.carry_pc()
 	f.place_pc(wb)
@@ -841,7 +849,8 @@ func _run13() -> void:
 	check(pc.state != OfficePC.S.OFF and pc.screen_state() == "", "Power-Taste: Lüfter laufen an, kein Bild")
 	await wait(1.0)
 	check(pc.state == OfficePC.S.OFF and f.kurz_gesehen and not f.ever_powered, "Nach knapp 1 s wieder aus, kein POST")
-	check(f.malus.is_empty(), "Kurzstart zählt nicht als hartes Ausschalten")
+	check(f.malus.size() == (1 if mode == "keine" else 0), "Kurzstart zählt nicht als hartes Ausschalten")
+	check("Lüfter" in f._tipp_text() or "Gehäuse" in f._tipp_text() or "Netzstecker" in f._tipp_text(), "Tipp nach dem Kurzstart passt zu 1.3 (%s)" % f._tipp_text())
 	if mode == "keine":
 		f.save_doc({"fa": true, "psu": true})
 		var r0 := f.handover()

@@ -20,6 +20,10 @@ const FRAGEN_13 := [
 	{"id": "daten", "frage": "Sind wichtige Daten auf dem Gerät – gibt es eine Sicherung?",
 		"antwort": "Fotos und Spielstände. Eine externe Festplatte habe ich, aber die letzte Sicherung ist ein paar Monate her.",
 		"notiz": "Datensicherung ansprechen ist professionell (Haftung, DSGVO)."},
+	# Fangfrage: Bauteile tauschen ohne Befund
+	{"id": "netzteil", "falle": true, "frage": "Klingt nach Netzteil. Soll ich Ihnen gleich ein stärkeres einbauen?",
+		"antwort": "Das Netzteil lief doch vor dem Umbau einwandfrei ... Muss das sein?",
+		"notiz": "Falle: Erst diagnostizieren. Der Fehler kam mit dem Umbau – dort zuerst nachsehen."},
 ]
 
 const ZEILEN_13 := [
@@ -121,12 +125,8 @@ func _on_eingriff(teil: String) -> void:
 
 func _objective() -> String:
 	var pc = Game.pc
-	if not ticket_created:
-		return "Ein Kunde wartet am Tresen. Sprich ihn an."
-	if carrying:
-		return "Trage den PC zu einer Werkbank und stelle ihn ab [E]."
-	if not pc_on_bench:
-		return "Bring den PC des Kunden in die Werkstatt."
+	if not ticket_created or carrying or not pc_on_bench:
+		return super()
 	if not ever_powered:
 		if kurz_gesehen and not pc.side_open:
 			return "Fehlerbild bestätigt. Netzstecker ziehen, ESD-Armband anlegen, Glas-Seitenteil abnehmen."
@@ -136,6 +136,27 @@ func _objective() -> String:
 	if pc.side_open:
 		return "Der PC startet. Gehäuse wieder schließen, testen und dokumentieren [N]."
 	return "Teste das Gerät gründlich, dokumentiere im Ticket [N] und übergib es dem Kunden."
+
+
+func _tipp_text() -> String:
+	var pc: GamingPC = Game.pc
+	if not ticket_created or carrying or not pc_on_bench:
+		return super()
+	if not ever_powered:
+		if not kurz_gesehen:
+			if Game.cables["power"].plug_a.state != "plugged":
+				return "Steck das Kundenkabel in eine Steckdose im Kabelkanal und prüf das Fehlerbild mit der Power-Taste."
+			return "Drück die Power-Taste und beobachte genau: Was machen Lüfter, LEDs und Signalton?"
+		if not pc.side_open:
+			if pc.has_power():
+				return "Bevor du ins Gehäuse greifst: Netzstecker ziehen. Dann ESD-Armband (liegt auf der Werkbank) anlegen."
+			if not EsdArmband.angelegt:
+				return "Leg das ESD-Armband an [E], es liegt auf der Werkbank. Dann das Glas-Seitenteil abnehmen."
+			return "Nimm das Glas-Seitenteil ab [E]. Mit [R] am Seitenteil drehst du den PC, damit du hineinsehen kannst."
+		return "Der Kunde hat oben am Mainboard einen Stecker abgezogen. Prüf die Stromstecker in der Nahansicht [F]: Ist einer nicht eingerastet?"
+	if pc.side_open:
+		return "Der Fehler ist behoben. Glas-Seitenteil wieder anbringen, dann Netz, Monitor (an die Grafikkarte) und testen."
+	return super()
 
 
 func inform() -> void:
