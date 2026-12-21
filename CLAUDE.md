@@ -23,13 +23,13 @@ game/                  Godot-Projekt (project.godot)
 | `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
 | `fall12.gd`, `fall13.gd`, `fall14.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`), 1.4 „Piept und startet nicht“ (erbt von `Fall13`: Gehäuse, ESD, Sicherheitsprüfung); `main.gd` wählt den Fall in `_neuer_fall()` |
 | `esd_armband.gd` | ESD-Armband auf jeder Werkbank (`EsdArmband.angelegt`); löst sich, wenn man sich entfernt |
-| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs und RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED), `[R]` am Seitenteil dreht um 90° |
+| `pc.gd`, `gaming_pc.gd`, `monitor.gd` | Geräte mit Anschlüssen und Simulation; `drehen()` (90°) und `hinlegen()` (Seitenteil oben) über `_lage_xform()`; `liefert_bild(port)` entscheidet, ob ein Ausgang Bild liefert (Gaming-PC: nur die Grafikkarte). Gaming-PC: Glasseite, Innenleben mit EPS/ATX-Steckern, Debug-LEDs und RAM-Riegeln (`set_ram_lose()`: Dauerpiepen 1× lang 2× kurz, DRAM-LED), `[R]` dreht um 90° |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `interactable.gd`, `clickable.gd` | Basis für alles Benutzbare; Clickable wird per Callables verdrahtet |
-| `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
+| `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion, Hinhocken `[C]`, PC hinlegen `[L]` |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen, Tastenleiste unten rechts: Tipp, Ticket, Zeitraffer) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
 | `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise rechts unter dem Fadenkreuz (klein, ohne Hintergrund): zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
