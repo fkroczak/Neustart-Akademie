@@ -53,8 +53,39 @@ func _boot_and_shutdown(monitor) -> void:
 	check(await wait_state(OfficePC.S.OFF), "PC fährt herunter")
 
 
+## Tasten-Hinweise: Prompt-Zerlegung und Fortschrittsring beim Halten.
+func _check_hinweise() -> void:
+	var z := TastenHinweis.zerlegen("Power-Taste – [E] drücken · [E] 4 s halten = hart ausschalten\n[F] Nahansicht")
+	check(z.size() == 2 and z[0]["titel"] == "Power-Taste", "Hinweis: Titel erkannt (%s)" % str(z))
+	var t: Array = z[0]["tasten"]
+	check(t.size() == 2 and t[0]["text"] == "drücken" and not t[0]["halten"] and t[1]["halten"], "Hinweis: zwei E-Aktionen, zweite mit Halten")
+	check(z[1]["titel"] == "" and z[1]["tasten"][0]["taste"] == "F", "Hinweis: Zeile ohne Titel mit [F]")
+	var h: Dictionary = TastenHinweis.zerlegen("In der Hand: HDMI · [Q] ablegen")[0]
+	check(h["titel"] == "In der Hand: HDMI" and h["tasten"][0]["text"] == "ablegen", "Hinweis: gehaltener Stecker")
+	# Spieler hält die Power-Taste: Ring füllt sich, kein Text-Countdown mehr
+	var p = Game.player
+	var btn: Interactable = null
+	for c in Game.pc.get_children():
+		if c is Interactable and c.supports_hold:
+			btn = c
+	check(btn != null, "Power-Taste unterstützt Halten")
+	if btn == null:
+		return
+	p._hold_target = btn
+	p._hold_t = 2.0
+	p._hold_fired = true
+	Game.hud.set_prompt(btn.get_prompt(p))
+	Game.hud.set_hold(0.5)
+	var hw: TastenHinweis = Game.hud.hinweis
+	check(hw._ring_ziel != null and is_equal_approx(hw.halten, 0.5), "Ring sitzt an der Halten-Aktion (50 %)")
+	p._hold_target = null
+	Game.hud.set_hold(-1.0)
+	check(hw.find_children("*", "HBoxContainer", true, false).size() == 2, "Power-Taste: zwei Tastenzeilen")
+
+
 func _run() -> void:
 	await wait(0.3)
+	_check_hinweise()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
@@ -230,6 +261,8 @@ func _screenshots() -> void:
 		["09_nah_hdmi", front.call(hp.global_position, 0.6), hp.global_position + Vector3(0.012, 0.004, 0), "hdmi", ""],
 		["10_dialog", Vector3(0, 0, -2.4), Vector3(0, 1.4, -3.75), "", "dialog"],
 		["11_ticket", Vector3(0, 0, -2.4), Vector3(0, 1.4, -3.75), "", "ticket"],
+		["14_tastenhinweis", null, null, "", "vorne"],
+		["15_halten", null, null, "", "halten"],
 	]
 	for v in views:
 		if p.held_plug:
@@ -244,7 +277,27 @@ func _screenshots() -> void:
 			"ticket":
 				Game.hud.close_dialog()
 				Game.fall.open_ticket()
+			"vorne", "halten":
+				# PC mit der Front zum Spieler drehen und auf die Power-Taste blicken
+				Game.hud.close_dialog()
+				Game.hud.ticket_panel.visible = false
+				if v[4] == "vorne":
+					pc.rotate_180()
+					await wait(1.0)
+				var taste: Vector3 = pc._btn_mesh.global_position
+				var vorn := -pc.global_transform.basis.z
+				v[1] = Vector3(taste.x + vorn.x * 0.55, 0, taste.z + vorn.z * 0.55)
+				v[2] = taste + Vector3(0, 0.012, 0)
 		aim(v[1], v[2])
+		if v[4] == "halten":
+			# Power-Taste gedrückt halten: Ring füllt sich (nach ~2 s etwa halb)
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			await wait(0.3)
+			var ev := InputEventAction.new()
+			ev.action = "interact"
+			ev.pressed = true
+			Input.parse_input_event(ev)
+			await wait(0.5)
 		await wait(1.5)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
