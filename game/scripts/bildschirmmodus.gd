@@ -154,7 +154,7 @@ func taste(code: int, gedrueckt: bool) -> void:
 		else:
 			if _esc_t >= 0.0 and _esc_t < HALTEN_ZEIT and hat_tastatur():
 				_menue_umschalten(false)
-				if Game.pc.get("bios_offen") or Game.pc.get("bootmenue_offen"):
+				if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen():
 					Game.pc.bios_taste(KEY_ESCAPE)
 				if Game.pc.get("smart_offen"):
 					Game.pc.smart_offen = false

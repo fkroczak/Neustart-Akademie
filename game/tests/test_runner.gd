@@ -44,6 +44,8 @@ func _ready() -> void:
 		_run19.call_deferred()
 	elif Game.auftrag == "2.1":
 		_run21.call_deferred()
+	elif Game.auftrag == "2.2":
+		_run22.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -2303,6 +2305,14 @@ func _shot19_batterie() -> void:
 	Engine.time_scale = 4.0
 
 
+## Wartet Frame für Frame, bis der Monitor den Startbildschirm zeigt (POST ist im Zeitraffer kurz).
+func _bis_firmware(m: Monitor) -> void:
+	var n := 0
+	while not m.zeigt_firmware() and n < 600:
+		await get_tree().process_frame
+		n += 1
+
+
 func _klon_tasten(bs: Bildschirmmodus, folge: Array) -> void:
 	for k in folge:
 		bs.taste(k, true)
@@ -2402,7 +2412,7 @@ func _run21() -> void:
 	f.werkzeug_nehmen("Boot-Stick")
 	check(pc.port_frei_aktion(fp) and pc.boot_stick == fp and "Boot-Stick" in fp.get_prompt(Game.player), "Boot-Stick vorn eingesteckt")
 	pc.press_power()
-	await wait(0.5)
+	await _bis_firmware(m2)
 	f.on_monitor_click(m2)
 	bs.taste(KEY_F12, true)
 	await wait(0.2)
@@ -2410,9 +2420,11 @@ func _run21() -> void:
 	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
 	check(pc.von_stick, "Start vom Stick gewählt")
 	var t0 := 0.0
-	while pc.klon == null and t0 < 30.0:
+	while not (pc.state == OfficePC.S.RUNNING and pc.von_stick) and t0 < 90.0:
 		await wait(0.2)
 		t0 += 0.2
+	check("Clonezilla" in pc.bios_text(), "Stick-Menü: Werkzeug wählen")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
 	check(pc.klon != null, "Clonezilla startet")
 	pc.klon.vorspulen(100)
 	check(pc.klon.schritt == "modus", "Clonezilla geladen")
@@ -2517,6 +2529,195 @@ func _shot21_ssd() -> void:
 	await get_tree().process_frame
 	Game.player.inspecting = true
 	await _shot("2_1_02_ssd")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+## MemTest86+ vom Boot-Stick: starten, sek Spielzeit laufen lassen, [Esc], danach OS ordnungsgemäß beenden.
+func _memtest22(pc: GamingPC, f: Fall22, m2: Monitor, bs: Bildschirmmodus, sek: float, shot := "") -> Dictionary:
+	var vorher := f.laeufe.size()
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	var t0 := 0.0
+	while not (pc.state == OfficePC.S.RUNNING and pc.von_stick) and t0 < 90.0:
+		await wait(0.2)
+		t0 += 0.2
+	bs.taste(KEY_ENTER, true)
+	check(pc.memtest != null, "MemTest86+ gestartet (%s; state %d, stick %s, bs %s)" % ["+".join(pc.ram_slots_belegt()), pc.state, pc.von_stick, bs.aktiv])
+	pc.memtest.vorspulen(sek)
+	await wait(0.2)
+	if shot != "":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot(shot)
+		Engine.time_scale = 4.0
+	bs.taste(KEY_ESCAPE, true)
+	bs.taste(KEY_ESCAPE, false)
+	bs.verlassen()
+	check(f.laeufe.size() == vorher + 1, "MemTest86+ beendet, Ergebnis erfasst")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	return f.laeufe[-1] if f.laeufe.size() > vorher else {}
+
+
+func _run22() -> void:
+	await wait(0.3)
+	var f: Fall22 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall22 and pc.ram_defekt_eingebaut() and pc.ram_zustand["B2"] == "defekt", "Auftrag 2.2: Riegel B2 defekt")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall22.FRAGEN_22:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "freigabe"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	if gm or mode == "keine":
+		# Fehlerbild nachstellen: unter Last kommt der Bluescreen
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		if mode == "shot":
+			Game.hud.show_help(false)
+			await wait(0.5)
+			f.on_monitor_click(m2)
+		pc.belastung_umschalten()
+		var t0 := 0.0
+		while not pc.bsod and t0 < 60.0:
+			await wait(0.2)
+			t0 += 0.2
+		check(pc.bsod and f.bsod_gesehen and "MEMORY_MANAGEMENT" in pc.bios_text(), "Bluescreen MEMORY_MANAGEMENT unter Last")
+		if mode == "shot":
+			await wait(0.3)
+			await _shot("2_2_01_bluescreen")
+			bs.verlassen()
+		check(await wait_state(OfficePC.S.POST, 60.0), "Automatischer Neustart nach dem Bluescreen")
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Wieder am Desktop")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "bsod": true, "neuinst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Neu installiert“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt22("keine")
+		_finish()
+		return
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("front_usb1")), "Boot-Stick eingesteckt")
+	if gm:
+		var e1: Dictionary = await _memtest22(pc, f, m2, bs, 400.0, "2_2_02_memtest_fehler" if mode == "shot" else "")
+		check(e1.get("fehler", 0) > 0 and f._mt1(), "MemTest86+ mit A2 + B2: Fehler")
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc._ram_r("B2")
+	check(pc.ram_zustand["B2"] == "ok" or pc.ram_zustand["B2"] == "defekt", "Bei geschlossenem Gehäuse kein Ausbau")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot22_ram()
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	pc._ram_r("B2")
+	check(pc.ram_slots_belegt() == ["A2"] and pc.ram_ablage == ["defekt"], "Riegel B2 ausgebaut")
+	if gm:
+		pc.toggle_side()
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+		var e2: Dictionary = await _memtest22(pc, f, m2, bs, 750.0)
+		check(e2.get("fehler", 1) == 0 and e2.get("passes", 0) >= 1 and f._ausschluss(), "A2 allein: voller Durchlauf, 0 Fehler – B2 ist defekt")
+		pw.plug_a.pull_out(null)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.1)
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+		pc.toggle_side()
+	pc._ram_e("B2")
+	check(pc.ram_zustand["B2"] == "ab", "Ohne Ersatzriegel kein Einbau")
+	f.werkzeug_nehmen("DDR5-RAM 16 GB")
+	pc._ram_e("B2")
+	check(pc.ram_zustand["B2"] == "neu" and not pc.ram_defekt_eingebaut() and pc.ram_slots_belegt().size() == 2, "Neuer Riegel in B2, 32 GB")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+		var e3: Dictionary = await _memtest22(pc, f, m2, bs, 1500.0, "2_2_03_memtest_ok" if mode == "shot" else "")
+		check(e3.get("fehler", 1) == 0 and e3.get("passes", 0) >= 1 and f._mt2(), "Nach dem Tausch: voller Durchlauf ohne Fehler")
+	pc.stick_abziehen()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "OS startet")
+	await wait(2.0)
+	check(not pc.bsod and pc._absturz_t == 0.0, "Kein Absturz mehr")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "tausch": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt22("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "bsod": gm, "mt1": gm, "aus": gm, "esd": gm, "tausch": true, "mt2": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt22(r["medal"])
+	if mode == "shot":
+		await _shot("2_2_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt22(medal: String) -> void:
+	check(Auftraege.medaille("2.2") == medal, "Fortschritt gespeichert: 2.2 = %s (%s)" % [medal, Auftraege.medaille("2.2")])
+
+
+func _shot22_ram() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc._riegel["B2"].global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	Game.player.inspecting = true
+	await _shot("2_2_04_ram")
 	Game.player.inspecting = false
 	for i in 3:
 		pc.drehen_90()

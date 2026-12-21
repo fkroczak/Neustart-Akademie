@@ -48,6 +48,10 @@ var _deckel: CollisionShape3D
 var _seite: Clickable
 ## RAM-Riegel, die nicht eingerastet sind (Steckplatz-Namen, Auftrag 1.4)
 var ram_lose: Array = []
+## Zustand der Riegel (Auftrag 2.2): "ok", "defekt", "neu", "ab" (Steckplatz leer)
+var ram_zustand := {"A2": "ok", "B2": "ok"}
+var ram_ablage: Array = []     ## ausgebaute Riegel (Zustände), liegen auf der ESD-Matte
+var _ram_neu_benutzt := false
 var _riegel: Dictionary = {}
 var _ram_piep := false
 ## Kühlung (Auftrag 1.5)
@@ -88,6 +92,16 @@ var bootmenue_offen := false
 var boot_auswahl := 0
 var von_stick := false
 var klon: Clonezilla = null
+## Werkzeugauswahl des Boot-Sticks (GRUB-Menü), MemTest86+ (Auftrag 2.2)
+var stick_menue := false
+var stick_auswahl := 0
+var memtest: MemTest = null
+signal memtest_beendet(ergebnis: Dictionary)
+## Bluescreen durch defekten Arbeitsspeicher (Auftrag 2.2)
+var bsod := false
+var _bsod_t := 0.0
+var _absturz_t := 0.0
+signal absturz
 var smart_offen := false
 var _klack := false
 var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
@@ -291,9 +305,10 @@ func _g_side() -> void:
 		_rgb.append(Build.box(riegel, Vector3(0.004, 0.128, 0.007), Vector3(0.017, 0, 0), Color(0.2, 0.2, 0.22)))
 		Build.collider(riegel, Vector3(0.036, 0.135, 0.016))
 		var slot_name: String = sn
-		riegel.prompt_cb = func(_p): return "RAM-Riegel (DIMM %s) – %s" % [slot_name, "sitzt fest" if not ram_lose.has(slot_name) else "[E] eindrücken, bis beide Halteklammern einrasten"]
-		riegel.on_interact = func(_p): ram_einrasten(slot_name)
-		riegel.inspect_cb = func(): return "Arbeitsspeicher DDR5, 16 GB, Steckplatz %s.\nDie Kerbe sitzt bei DDR5 fast mittig – DDR4 passt nicht hinein.\nZustand: %s" % [slot_name, "eingerastet, beide Halteklammern zu" if not ram_lose.has(slot_name) else "NICHT eingerastet – obere Halteklammer offen, Riegel steht schief im Slot"]
+		riegel.prompt_cb = func(_p): return _ram_prompt(slot_name)
+		riegel.on_interact = func(_p): _ram_e(slot_name)
+		riegel.on_alt = func(_p): _ram_r(slot_name)
+		riegel.inspect_cb = func(): return ("DIMM-Steckplatz %s – leer. Mit einem Riegel gehört er laut Handbuch in A2." % slot_name) if ram_zustand[slot_name] == "ab" else "Arbeitsspeicher DDR5, 16 GB, Steckplatz %s%s.\nDie Kerbe sitzt bei DDR5 fast mittig – DDR4 passt nicht hinein.\nZustand: %s\nOb ein Riegel Fehler hat, sieht man ihm nicht an: MemTest86+ und Ausschlussverfahren." % [slot_name, " (neu)" if ram_zustand[slot_name] == "neu" else "", "eingerastet, beide Halteklammern zu" if not ram_lose.has(slot_name) else "NICHT eingerastet – obere Halteklammer offen, Riegel steht schief im Slot"]
 		_riegel[sn] = riegel
 	# Grafikkarte: Platine liegt waagerecht, Kühler mit drei Lüftern zeigt nach unten
 	var gy := 0.262 - 1.5 * SLOT
@@ -645,6 +660,76 @@ func set_ram_lose(slot: String, lose: bool) -> void:
 		rg.rotation_degrees.z = 3.0 if lose else 0.0
 
 
+func _ram_prompt(slot: String) -> String:
+	if ram_lose.has(slot):
+		return "RAM-Riegel (DIMM %s) – [E] eindrücken, bis beide Halteklammern einrasten" % slot
+	if ram_zustand[slot] == "ab":
+		var t := "DIMM %s (leer) –" % slot
+		if Game.fall and Game.fall.werkzeug.has("DDR5-RAM 16 GB") and not _ram_neu_benutzt:
+			t += " [E] neuen DDR5-Riegel einsetzen"
+		if not ram_ablage.is_empty():
+			t += " [R] ausgebauten Riegel wieder einsetzen"
+		return t if "[" in t else "DIMM %s (leer)" % slot
+	return "RAM-Riegel (DIMM %s%s) – sitzt fest · [R] ausbauen" % [slot, ", neu" if ram_zustand[slot] == "neu" else ""]
+
+
+func _ram_e(slot: String) -> void:
+	if ram_lose.has(slot) or ram_zustand[slot] != "ab":
+		ram_einrasten(slot)
+		return
+	if not side_open:
+		return
+	if not (Game.fall and Game.fall.werkzeug.has("DDR5-RAM 16 GB")) or _ram_neu_benutzt:
+		Game.msg("Kein neuer Riegel zur Hand – Schublade „Ersatzteile“ (DDR5-RAM 16 GB).")
+		return
+	eingriff.emit("ram")
+	_ram_neu_benutzt = true
+	_ram_setzen(slot, "neu")
+	if Game.fall:
+		Game.fall.log_event("Neuer DDR5-Riegel 16 GB in %s eingesetzt" % slot)
+	Game.msg("Neuer Riegel in %s – Kerbe ausgerichtet, gerade eingedrückt, beide Halteklammern klicken." % slot)
+
+
+func _ram_r(slot: String) -> void:
+	if not side_open:
+		Game.msg("Erst das Glas-Seitenteil abnehmen.")
+		return
+	if ram_lose.has(slot):
+		return
+	eingriff.emit("ram")
+	if ram_zustand[slot] == "ab":
+		if ram_ablage.is_empty():
+			return
+		_ram_setzen(slot, ram_ablage.pop_back())
+		if Game.fall:
+			Game.fall.log_event("Ausgebauten Riegel wieder in %s eingesetzt" % slot)
+		Game.msg("Ausgebauten Riegel in %s eingesetzt, Halteklammern zu." % slot)
+		return
+	ram_ablage.append("defekt" if ram_zustand[slot] == "defekt" else "ok")
+	_ram_setzen(slot, "ab")
+	if Game.fall:
+		Game.fall.log_event("RAM-Riegel aus %s ausgebaut" % slot)
+	Game.msg("Halteklammern geöffnet, Riegel aus %s gezogen und auf die ESD-Matte gelegt." % slot)
+
+
+func _ram_setzen(slot: String, z: String) -> void:
+	ram_zustand[slot] = z
+	Game.add_time(20)
+	var rg: Node3D = _riegel.get(slot)
+	if rg:
+		for c in rg.get_children():
+			if c is MeshInstance3D:
+				c.visible = z != "ab"
+
+
+func ram_slots_belegt() -> Array:
+	return ["A2", "B2"].filter(func(sl): return ram_zustand[sl] != "ab")
+
+
+func ram_defekt_eingebaut() -> bool:
+	return ram_zustand.values().has("defekt")
+
+
 func ram_einrasten(slot: String) -> void:
 	if not side_open:
 		Game.msg("Erst das Glas-Seitenteil abnehmen.")
@@ -699,7 +784,7 @@ func liefert_bild(p: Port) -> bool:
 
 
 func _start_post() -> void:
-	if eps_sitzt and not ram_lose.is_empty():
+	if eps_sitzt and (not ram_lose.is_empty() or ram_slots_belegt().is_empty()):
 		# Speicher nicht erkannt: POST bleibt hängen, der Mainboard-Lautsprecher meldet den Fehler
 		state = S.POST
 		t = 0.0
@@ -733,8 +818,8 @@ func _start_post() -> void:
 func screen_state() -> String:
 	if (bios_offen or bootmenue_offen) and state == S.POST:
 		return "bios"
-	if state == S.RUNNING and von_stick:
-		return "bios"   # Clonezilla: Textoberfläche
+	if state == S.RUNNING and (von_stick or bsod):
+		return "bios"   # Werkzeug vom Stick bzw. Bluescreen: Textoberfläche
 	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
 		return "bios"   # kein Startlaufwerk
 	return "" if _kurz or _ram_piep else super()
@@ -743,8 +828,27 @@ func screen_state() -> String:
 ## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
 ## [Esc] verlässt es ohne Speichern; auf der Seite „Main“ wählen Pfeile/Enter, [F10] speichert.
 func bios_taste(code: int) -> void:
-	if state == S.RUNNING and von_stick and klon:
-		klon.taste(code)
+	if state == S.RUNNING and von_stick:
+		if klon:
+			klon.taste(code)
+		elif memtest:
+			if code == KEY_ESCAPE:
+				var erg := memtest.ergebnis()
+				if Game.fall:
+					Game.fall.log_event("MemTest86+ beendet (%s): %d Durchläufe, %d Fehler" % [erg["bestueckung"], erg["passes"], erg["fehler"]])
+				memtest_beendet.emit(erg)
+				stick_beenden(true)
+		else:
+			match code:
+				KEY_UP, KEY_DOWN:
+					stick_auswahl = 1 - stick_auswahl
+				KEY_ENTER, KEY_KP_ENTER:
+					Game.add_time(Peripherie.boot_zeit(40))
+					if stick_auswahl == 0:
+						memtest = MemTest.new(self)
+					else:
+						klon = Clonezilla.new(self)
+						klon.starten()
 		return
 	if bootmenue_offen:
 		_bootmenue_taste(code)
@@ -805,8 +909,18 @@ func _bios_verlassen() -> void:
 
 
 func bios_text() -> String:
-	if state == S.RUNNING and von_stick and klon:
-		return klon.text()
+	if state == S.RUNNING and bsod:
+		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: MEMORY_MANAGEMENT"
+	if state == S.RUNNING and von_stick:
+		if klon:
+			return klon.text()
+		if memtest:
+			return memtest.text()
+		var s := "Boot-Stick – Werkzeug wählen:\n\n"
+		var w := ["MemTest86+  (Arbeitsspeicher testen)", "Clonezilla live  (Datenträger klonen)"]
+		for i in w.size():
+			s += "%s %s\n" % [" >" if i == stick_auswahl else "  ", w[i]]
+		return s
 	if bootmenue_offen:
 		return _bootmenue_text()
 	if state == S.BOOT and speicher.boot_quelle() == "":
@@ -821,6 +935,10 @@ func tasten_fangen() -> bool:
 
 ## Tastenzeilen für den Bildschirmmodus, solange die Firmware angezeigt wird.
 func firmware_hinweis() -> String:
+	if state == S.RUNNING and bsod:
+		return ""
+	if state == S.RUNNING and von_stick and memtest:
+		return "\n[Esc] MemTest86+ beenden (Neustart)"
 	if state == S.RUNNING and von_stick:
 		return "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] auswählen"
 	if bootmenue_offen:
@@ -901,10 +1019,17 @@ func stick_abziehen() -> void:
 
 ## Clonezilla am Ende: poweroff bzw. reboot.
 func clonezilla_beenden(neustart: bool) -> void:
+	stick_beenden(neustart)
+
+
+## Werkzeug vom Stick beenden: poweroff bzw. reboot.
+func stick_beenden(neustart: bool) -> void:
 	von_stick = false
 	klon = null
+	memtest = null
+	stick_menue = false
 	_off(true)
-	Game.msg("Clonezilla beendet – %s." % ("Neustart" if neustart else "PC aus"))
+	Game.msg("Werkzeug beendet – %s." % ("Neustart" if neustart else "PC aus"))
 	if neustart and has_power():
 		_start_post()
 
@@ -1030,6 +1155,10 @@ func _boot_pruefen(delta: float) -> void:
 	if state == S.OFF:
 		von_stick = false
 		klon = null
+		memtest = null
+		stick_menue = false
+		bsod = false
+		_absturz_t = 0.0
 		bootmenue_offen = false
 		smart_offen = false
 		_klack = false
@@ -1041,10 +1170,31 @@ func _boot_pruefen(delta: float) -> void:
 	if state == S.BOOT and von_stick:
 		state = S.RUNNING
 		t = 0.0
-		klon = Clonezilla.new(self)
-		klon.starten()
-	elif state == S.RUNNING and von_stick and klon:
-		klon.zeit(delta)
+		stick_menue = true
+		stick_auswahl = 0
+	elif state == S.RUNNING and von_stick:
+		if klon:
+			klon.zeit(delta)
+		elif memtest:
+			memtest.zeit(delta)
+	elif state == S.RUNNING and bsod:
+		_bsod_t += delta
+		if _bsod_t > 12.0:
+			# Automatischer Neustart nach dem Bluescreen (kein ordnungsgemäßes Herunterfahren)
+			bsod = false
+			_absturz_t = 0.0
+			_start_post()
+	elif state == S.RUNNING and ram_defekt_eingebaut():
+		_absturz_t += delta * (4.0 if last else 1.0)
+		if _absturz_t > 150.0:
+			bsod = true
+			_bsod_t = 0.0
+			last = false
+			smart_offen = false
+			Game.msg("Bluescreen! Stoppcode: MEMORY_MANAGEMENT. Das Gerät startet gleich neu.")
+			if Game.fall:
+				Game.fall.log_event("Bluescreen: Stoppcode MEMORY_MANAGEMENT (0x0000001A)")
+			absturz.emit()
 	elif state == S.BOOT:
 		var q := speicher.boot_quelle()
 		if q == "":
