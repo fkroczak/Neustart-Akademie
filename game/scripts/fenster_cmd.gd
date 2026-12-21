@@ -1,0 +1,253 @@
+class_name FensterCmd
+extends RefCounted
+## Eingabeaufforderung von Fenster OS (cmd). Befehle und Ausgaben wie unter Windows, damit man sie
+## am echten Arbeitsplatz wiedererkennt: ipconfig, ping, chkdsk, sfc /scannow, hostname, whoami,
+## shutdown, cls, help, exit; GUI-Befehle (diskmgmt.msc …) öffnen die Konsole wie unter Windows.
+## Netzwerkdaten kommen aus der Simulation (Game.net): VLAN, Link, Uplink.
+
+const SCHWARZ := Color(0.05, 0.05, 0.06)
+const HELL := Color(0.8, 0.8, 0.8)
+const MAX_ZEILEN := 400
+
+
+## Fenster der Eingabeaufforderung bauen.
+static func oeffnen(os) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Eingabeaufforderung", "konsole")
+	f.custom_minimum_size = Vector2(760, 430)
+	var grund := PanelContainer.new()
+	grund.add_theme_stylebox_override("panel", FensterOSFenster.stil(SCHWARZ, 2))
+	grund.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	f.inhalt.add_child(grund)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	grund.add_child(v)
+	var rollen := ScrollContainer.new()
+	rollen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rollen.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(rollen)
+	var ausgabe := Label.new()
+	ausgabe.add_theme_font_override("font", schrift())
+	ausgabe.add_theme_font_size_override("font_size", 13)
+	ausgabe.add_theme_color_override("font_color", HELL)
+	ausgabe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rollen.add_child(ausgabe)
+	var zeile := HBoxContainer.new()
+	zeile.add_theme_constant_override("separation", 0)
+	v.add_child(zeile)
+	var prompt := Label.new()
+	prompt.add_theme_font_override("font", schrift())
+	prompt.add_theme_font_size_override("font_size", 13)
+	prompt.add_theme_color_override("font_color", HELL)
+	zeile.add_child(prompt)
+	var feld := LineEdit.new()
+	feld.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	feld.add_theme_font_override("font", schrift())
+	feld.add_theme_font_size_override("font_size", 13)
+	feld.add_theme_color_override("font_color", HELL)
+	feld.add_theme_color_override("caret_color", HELL)
+	var leer := StyleBoxEmpty.new()
+	feld.add_theme_stylebox_override("normal", leer)
+	feld.add_theme_stylebox_override("focus", leer)
+	zeile.add_child(feld)
+	f.set_meta("fokus", feld)
+	f.set_meta("ausgabe", ausgabe)
+	var start := "Fenster OS [Version 11.4.2610]\n(c) Kronwerk Software. Alle Rechte vorbehalten.\n\n"
+	ausgabe.text = start
+	prompt.text = _pfad(os) + ">"
+	feld.text_submitted.connect(func(t: String):
+		feld.text = ""
+		var antwort := ausfuehren(os, t, f)
+		if antwort == "\f":
+			ausgabe.text = ""
+		else:
+			ausgabe.text += prompt.text + t + "\n" + antwort + ("\n" if antwort != "" else "")
+		var zeilen := ausgabe.text.split("\n")
+		if zeilen.size() > MAX_ZEILEN:
+			ausgabe.text = "\n".join(zeilen.slice(zeilen.size() - MAX_ZEILEN))
+		rollen.set_deferred("scroll_vertical", 1000000))
+	return f
+
+
+## smartctl (smartmontools, Open Source): liest die SMART-Werte der System-HDD.
+## Der Bericht steht in der Eingabeaufforderung, nicht im Vollbild.
+static func smart(pc) -> String:
+	if pc == null or not pc.has_method("smart_verfuegbar") or not pc.smart_verfuegbar():
+		return "smartctl 7.4 (smartmontools)\n/dev/sda: Gerätetyp nicht erkannt. Mit -d den Typ angeben (z. B. -d nvme)."
+	pc.smart_anzeigen()
+	var t: String = pc.speicher.smart_text()
+	pc.smart_offen = false
+	var zeilen := t.split("\n")
+	return "smartctl 7.4 (smartmontools)\n=== START OF READ SMART DATA SECTION ===\n" + "\n".join(zeilen.slice(1))
+
+
+## Eingabeaufforderung öffnen und gleich einen Befehl ausführen (Startmenü-Eintrag einer Kommandozeilen-App).
+static func oeffnen_mit(os, befehl: String) -> FensterOSFenster:
+	var f := oeffnen(os)
+	var feld: LineEdit = f.get_meta("fokus")
+	feld.text_submitted.emit.call_deferred(befehl)
+	return f
+
+
+static func schrift() -> Font:
+	var s := SystemFont.new()
+	s.font_names = PackedStringArray(["Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
+	return s
+
+
+static func _pfad(os) -> String:
+	return "C:\\Users\\%s" % (str(os.pc.os_benutzer) if os.pc else "benutzer")
+
+
+## Einen Befehl ausführen und die Ausgabe liefern ("\f" = Bildschirm löschen).
+static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) -> String:
+	var z: Array = FensterBefehle.zerlegen(eingabe)
+	var prog: String = z[0]
+	var args: Array = z[1]
+	if prog == "":
+		return ""
+	if prog in ["shutdown"] or FensterBefehle.finden(prog) != null:
+		return os.ausfuehren(eingabe, false)   # protokolliert selbst
+	if Game.fall:
+		Game.fall.log_event("cmd: " + eingabe.strip_edges())
+	os.meldungen.append(eingabe.strip_edges())
+	os.befehl_ausgefuehrt.emit(eingabe.strip_edges())
+	Game.add_time(2)
+	match prog:
+		"cls":
+			return "\f"
+		"exit":
+			if fenster:
+				fenster.schliessen()
+			return ""
+		"help", "hilfe":
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all für Details).\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+		"smartctl":
+			return smart(os.pc)
+		"ver":
+			return "\nFenster OS [Version 11.4.2610]"
+		"hostname":
+			return hostname(os.pc)
+		"whoami":
+			return "%s\\%s" % [hostname(os.pc).to_lower(), str(os.pc.os_benutzer) if os.pc else "benutzer"]
+		"ipconfig":
+			return ipconfig(os.pc, "/all" in args)
+		"ping":
+			if args.is_empty():
+				return "Syntax: ping [-n Anzahl] Zielname"
+			return ping(os.pc, str(args[args.size() - 1]))
+		"chkdsk":
+			Game.add_time(90)    # schreibgeschützte Prüfung einer SSD: rund 1–2 Minuten
+			return chkdsk()
+		"sfc":
+			if not "/scannow" in args:
+				return "Syntax: sfc /scannow\n  /scannow  Überprüft alle geschützten Systemdateien und repariert sie, wenn möglich."
+			Game.add_time(600)   # sfc /scannow dauert real etwa 10 Minuten
+			return sfc()
+	return "Der Befehl \"%s\" ist entweder falsch geschrieben oder\nkonnte nicht gefunden werden." % eingabe.strip_edges().split(" ")[0]
+
+
+static func hostname(pc) -> String:
+	return "PC-%s" % (str(pc.os_benutzer).to_upper() if pc else "WERKSTATT")
+
+
+## IP-Daten aus dem Netzwerkstatus: {art, ip, maske, gateway, dns}. art: "getrennt", "apipa", "dhcp".
+static func ip_daten(pc) -> Dictionary:
+	if pc == null or Game.net == null:
+		return {"art": "getrennt"}
+	var st: Dictionary = Game.net.pc_status(pc)
+	if not st["link"]:
+		return {"art": "getrennt"}
+	match int(st["vlan"]):
+		20:
+			return {"art": "dhcp", "ip": "10.20.0.57", "maske": "255.255.255.0", "gateway": "10.20.0.1", "dns": "10.20.0.1", "suffix": "werkstatt.local", "vlan": 20}
+		30:
+			return {"art": "dhcp", "ip": "10.30.0.112", "maske": "255.255.255.0", "gateway": "10.30.0.1", "dns": "10.30.0.1", "suffix": "gast.local", "vlan": 30}
+	# Link, aber kein DHCP-Server im Netz: automatische private Adresse (APIPA)
+	return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": ""}
+
+
+static func ipconfig(pc, alles: bool) -> String:
+	var d := ip_daten(pc)
+	var t := "\nFenster-OS-IP-Konfiguration\n\n"
+	if alles:
+		t += "   Hostname  . . . . . . . . . . . . : %s\n   Knotentyp . . . . . . . . . . . . : Hybrid\n\n" % hostname(pc)
+	t += "Ethernet-Adapter Ethernet:\n\n"
+	if d["art"] == "getrennt":
+		t += "   Medienstatus. . . . . . . . . . . : Medium getrennt\n   Verbindungsspezifisches DNS-Suffix:\n"
+		if alles:
+			t += "   Beschreibung. . . . . . . . . . . : Kronwerk Gigabit-Netzwerkadapter\n   Physische Adresse . . . . . . . . : 02-4B-57-1A-3C-5E\n   DHCP aktiviert. . . . . . . . . . : Ja\n"
+		return t
+	t += "   Verbindungsspezifisches DNS-Suffix: %s\n" % d.get("suffix", "")
+	if alles:
+		t += "   Beschreibung. . . . . . . . . . . : Kronwerk Gigabit-Netzwerkadapter\n   Physische Adresse . . . . . . . . : 02-4B-57-1A-3C-5E\n   DHCP aktiviert. . . . . . . . . . : Ja\n   Autokonfiguration aktiviert . . . : Ja\n"
+	t += "   Verbindungslokale IPv6-Adresse  . : fe80::4b57:1aff:fe3c:5e%12\n"
+	if d["art"] == "apipa":
+		t += "   Autokonfiguration IPv4-Adresse  . : %s\n" % d["ip"]
+	else:
+		t += "   IPv4-Adresse  . . . . . . . . . . : %s\n" % d["ip"]
+	t += "   Subnetzmaske  . . . . . . . . . . : %s\n" % d["maske"]
+	t += "   Standardgateway . . . . . . . . . : %s\n" % d["gateway"]
+	if alles:
+		if d["art"] == "dhcp":
+			t += "   DHCP-Server . . . . . . . . . . . : %s\n" % d["gateway"]
+		t += "   DNS-Server  . . . . . . . . . . . : %s\n" % d["dns"]
+	return t
+
+
+## Ziel auflösen: [ip, art] mit art "gateway", "server", "internet", "lokal"; [] = Name unbekannt.
+static func _ziel(ziel: String, d: Dictionary) -> Array:
+	var z := ziel.to_lower()
+	if z in ["localhost", "127.0.0.1"]:
+		return ["127.0.0.1", "lokal"]
+	if z == str(d.get("gateway", "-")):
+		return [z, "gateway"]
+	if z in ["fs01", "fs01.werkstatt.local", "10.20.0.10"]:
+		return ["10.20.0.10", "server"]
+	if z.is_valid_ip_address():
+		return [z, "server" if z.begins_with("10.") else "internet"]
+	if "." in z and d.get("art", "") == "dhcp" and Game.net.uplink_ok():
+		return ["203.0.113.10", "internet"]   # Adressbereich für Dokumentation (RFC 5737)
+	return []
+
+
+static func ping(pc, ziel: String) -> String:
+	var d := ip_daten(pc)
+	var r := _ziel(ziel, d)
+	if r.is_empty():
+		return "Ping-Anforderung konnte Host \"%s\" nicht finden. Überprüfen Sie den Namen, und versuchen Sie es erneut." % ziel
+	var ip: String = r[0]
+	var kopf := "\nPing wird ausgeführt für %s mit 32 Bytes Daten:\n" % (ip if ip == ziel else "%s [%s]" % [ziel, ip])
+	if r[1] != "lokal" and d["art"] != "dhcp":
+		return kopf + "PING: Fehler bei der Übertragung. Allgemeiner Fehler.\n".repeat(4) + _statistik(ip, 0)
+	var erreichbar := true
+	var zeit := "<1ms"
+	var ttl := 128
+	match r[1]:
+		"gateway":
+			ttl = 64
+		"server":
+			erreichbar = int(d.get("vlan", 0)) == 20   # Gäste-VLAN darf nicht auf den Werkstatt-Server
+		"internet":
+			erreichbar = Game.net.uplink_ok()
+			zeit = "=12ms"
+			ttl = 117
+	var t := kopf
+	for i in 4:
+		t += ("Antwort von %s: Bytes=32 Zeit%s TTL=%d\n" % [ip, zeit, ttl]) if erreichbar else "Zeitüberschreitung der Anforderung.\n"
+	return t + _statistik(ip, 4 if erreichbar else 0, zeit)
+
+
+static func _statistik(ip: String, empfangen: int, zeit: String = "<1ms") -> String:
+	var t := "\nPing-Statistik für %s:\n    Pakete: Gesendet = 4, Empfangen = %d, Verloren = %d\n    (%d%% Verlust)," % [ip, empfangen, 4 - empfangen, (4 - empfangen) * 25]
+	if empfangen > 0:
+		var ms := 12 if zeit == "=12ms" else 0
+		t += "\nCa. Zeitangaben in Millisek.:\n    Minimum = %dms, Maximum = %dms, Mittelwert = %dms" % [ms, ms + (1 if ms > 0 else 0), ms]
+	return t
+
+
+static func chkdsk() -> String:
+	return "Der Typ des Dateisystems ist NTFS.\nVolumebezeichnung: System\n\nWARNUNG! Der Parameter /F wurde nicht angegeben.\nCHKDSK wird im schreibgeschützten Modus ausgeführt.\n\nPhase 1: Die Basisdateisystemstruktur wird überprüft ...\nPhase 2: Die Dateinamensverknüpfung wird überprüft ...\nPhase 3: Sicherheitsbeschreibungen werden überprüft ...\n\nDas Dateisystem wurde überprüft. Es wurden keine Probleme festgestellt.\nKeine weiteren Aktionen erforderlich.\n\n 498 935 807 KB Speicherplatz auf dem Datenträger insgesamt\n 371 204 112 KB frei"
+
+
+static func sfc() -> String:
+	return "\nDie Systemüberprüfung wird gestartet. Dieser Vorgang wird einige Zeit in Anspruch nehmen.\n\nDie Überprüfungsphase der Systemüberprüfung wird gestartet.\nÜberprüfung 100 % abgeschlossen.\n\nDer Fenster-Ressourcenschutz hat keine Integritätsverletzungen gefunden."

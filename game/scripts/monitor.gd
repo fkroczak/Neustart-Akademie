@@ -195,6 +195,14 @@ func bildschirm_pose() -> Array:
 	return [_screen_label.global_position, _screen_label.global_basis.z.normalized()]
 
 
+## Ecken der Bildfläche (Welt): oben links, oben rechts, unten links – aus Sicht des Betrachters.
+func bildschirm_ecken() -> Array:
+	var body: Node3D = _screen_label.get_parent()
+	var hx := screen_size.x / 2
+	var hy := screen_size.y / 2
+	return [body.to_global(Vector3(hx, hy, -0.0181)), body.to_global(Vector3(-hx, hy, -0.0181)), body.to_global(Vector3(hx, -hy, -0.0181))]
+
+
 func shows_desktop() -> bool:
 	return shown.begins_with("desktop")
 
@@ -249,6 +257,13 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Wird heruntergefahren ..."
 	_screen_mat.albedo_color = bg
 	_screen_label.text = txt
+	# Desktop: die Oberfläche von Fenster OS als Bild, der Text bleibt nur für status_text()
+	var os = Game.hud.bildschirm.os if Game.hud and Game.hud.bildschirm else null
+	var bild: bool = st == "desktop" and os != null
+	_screen_mat.albedo_texture = os.get_texture() if bild else null
+	if bild:
+		_screen_mat.albedo_color = Color.WHITE
+	_screen_label.visible = not bild
 	_screen_label.modulate = Color(0.75, 0.75, 0.78) if st in ["nocable", "nosignal"] else Color.WHITE
 
 

@@ -1,0 +1,102 @@
+class_name FensterBefehle
+extends RefCounted
+## Befehlsstarter von Fenster OS: Was man in „Ausführen“ (Win+R), in die Suche im Startmenü
+## oder in die Eingabeaufforderung tippt, heißt wie unter Windows (cmd, diskmgmt.msc, appwiz.cpl …),
+## damit das Gelernte am echten Arbeitsplatz funktioniert. Name, Logo und Hersteller bleiben fiktiv.
+
+## befehl -> [App-Kennung, Anzeigename, Symbol, Kapitel]
+const KATALOG := {
+	"explorer": ["explorer", "Explorer", "ordner", 1],
+	"cmd": ["cmd", "Eingabeaufforderung", "konsole", 2],
+	"control": ["control", "Systemsteuerung", "zahnrad", 2],
+	"msinfo32": ["msinfo32", "Systeminformationen", "info", 2],
+	"devmgmt.msc": ["devmgmt", "Geräte-Manager", "verwaltung", 2],
+	"diskmgmt.msc": ["diskmgmt", "Datenträgerverwaltung", "festplatte", 2],
+	"ncpa.cpl": ["ncpa", "Netzwerkverbindungen", "netz", 2],
+	"compmgmt.msc": ["compmgmt", "Computerverwaltung", "verwaltung", 2],
+	"taskmgr": ["taskmgr", "Task-Manager", "monitor", 3],
+	"powercfg.cpl": ["powercfg", "Energieoptionen", "power", 3],
+	"appwiz.cpl": ["appwiz", "Programme und Features", "zahnrad", 3],
+	"eventvwr.msc": ["eventvwr", "Ereignisanzeige", "verwaltung", 3],
+	"services.msc": ["services", "Dienste", "zahnrad", 3],
+	"sysdm.cpl": ["sysdm", "Systemeigenschaften", "monitor", 4],
+	"printmanagement.msc": ["printmanagement", "Druckverwaltung", "verwaltung", 4],
+	"fsmgmt.msc": ["fsmgmt", "Freigegebene Ordner", "ordner", 5],
+	"mstsc": ["mstsc", "Remotedesktopverbindung", "monitor", 6],
+	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
+	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],
+}
+
+## Kurzformen, die Windows ebenfalls annimmt
+const ALIASE := {
+	"explorer.exe": "explorer", "cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
+	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
+	"compmgmt": "compmgmt.msc", "services": "services.msc",
+}
+
+
+## Eingabe in Programm und Argumente zerlegen; Groß-/Kleinschreibung egal wie unter Windows.
+static func zerlegen(eingabe: String) -> Array:
+	var teile := eingabe.strip_edges().split(" ", false)
+	if teile.is_empty():
+		return ["", []]
+	var prog := teile[0].to_lower()
+	prog = ALIASE.get(prog, prog)
+	var args: Array = []
+	for i in range(1, teile.size()):
+		args.append(teile[i].to_lower())
+	return [prog, args]
+
+
+## Eintrag zum Programmnamen oder null.
+static func finden(prog: String) -> Variant:
+	return KATALOG.get(ALIASE.get(prog, prog))
+
+
+## Suche im Startmenü: Treffer im Anzeigenamen oder im Befehl. Liefert [befehl, eintrag]-Paare.
+static func suchen(text: String, gebaut: Callable) -> Array:
+	var t := text.strip_edges().to_lower()
+	var treffer: Array = []
+	if t == "":
+		return treffer
+	for b in KATALOG:
+		var e: Array = KATALOG[b]
+		if not gebaut.call(e[0]):
+			continue
+		if str(b).begins_with(t) or str(e[1]).to_lower().contains(t):
+			treffer.append([b, e])
+	if "ausführen".begins_with(t) or "run".begins_with(t):
+		treffer.append(["run", ["run", "Ausführen", "ausfuehren", 1]])
+	if "herunterfahren".begins_with(t) or "shutdown".begins_with(t):
+		treffer.append(["shutdown /s /t 0", ["shutdown", "Herunterfahren", "power", 1]])
+	return treffer
+
+
+## shutdown wie unter Windows: /s herunterfahren, /r neu starten, /t Sekunden, /a abbrechen.
+## Liefert [aktion, sekunden] oder ["fehler", meldung].
+static func shutdown_auswerten(args: Array) -> Array:
+	var aktion := ""
+	var sek := 30   # Windows-Vorgabe ohne /t
+	var i := 0
+	while i < args.size():
+		var a: String = args[i].replace("-", "/")
+		match a:
+			"/s":
+				aktion = "aus"
+			"/r":
+				aktion = "neu"
+			"/a":
+				aktion = "abbrechen"
+			"/t":
+				if i + 1 >= args.size() or not str(args[i + 1]).is_valid_int():
+					return ["fehler", "Ungültiger Wert für /t."]
+				sek = clampi(int(args[i + 1]), 0, 315360000)
+				i += 1
+			"/f":
+				pass
+			_:
+				return ["fehler", "Ungültiger Parameter: %s" % args[i]]
+		i += 1
+	if aktion == "":
+		return ["fehler", "Syntax: shutdown /s | /r | /a [/t Sekunden]\n  /s  Computer herunterfahren\n  /r  Computer neu starten\n  /a  geplantes Herunterfahren abbrechen\n  /t  Zeitlimit in Sekunden (Standard 30)"]
+	return [aktion, sek]
