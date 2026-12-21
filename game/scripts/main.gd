@@ -25,6 +25,7 @@ func _ready() -> void:
 		if a.begins_with("--test="):
 			mode = a.substr(7)
 	Game.cables = {}
+	Game.shop = null
 	Game.monitors = []
 	Game.surfaces = []
 	Game.benches = []
@@ -68,6 +69,7 @@ func _ready() -> void:
 	_lab_details()
 	_cables()
 	_player()
+	_shop()
 	hud.show_help(true)
 	_add_runner()
 
@@ -373,6 +375,15 @@ func _lab_details() -> void:
 	Build.box(self, Vector3(0.45, 0.2, 0.35), cart + Vector3(0, 0.98, 0), Color(0.12, 0.12, 0.14))
 	var cl := Build.label(self, "Eingang heute: Laptop (Fr. Sommer)", Vector3(-3.6, 1.1, 0.77), 24, Color(0.95, 0.9, 0.4), 0.0011)
 	cl.rotation_degrees.y = 180
+
+
+## Werkstatt-PC mit Shop am Stehpult rechts hinten (Vorderseite zeigt in den Raum, −X).
+func _shop() -> void:
+	var shop := WerkstattShop.new()
+	shop.position = Vector3(4.68, 0, 3.3)
+	shop.rotation.y = PI / 2
+	add_child(shop)
+	Game.shop = shop
 
 
 func _cables() -> void:

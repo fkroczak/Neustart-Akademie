@@ -127,6 +127,7 @@ func _check_hinweise() -> void:
 func _run() -> void:
 	await wait(0.3)
 	_check_hinweise()
+	_check_steckerform()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
@@ -343,6 +344,7 @@ func _run() -> void:
 	bs.taste(KEY_META, true)
 	check(not bs.menue_offen, "Ohne Tastatur keine Tastenanschläge")
 	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
+	_peripherie_test(wb)
 
 	if mode == "gold" or mode == "shot":
 		for p in [pw.plug_b, pw.plug_a, hd.plug_a, hd.plug_b]:
@@ -357,6 +359,7 @@ func _run() -> void:
 
 	if mode == "shot":
 		await _screenshots()
+		await _peripherie_shots()
 		_finish()
 		return
 
@@ -365,7 +368,11 @@ func _run() -> void:
 	# Zur Übergabe zurück auf den Tresen
 	check(f.tresen != null and f.tresen.collision_layer == 1, "Tresen-Stellplatz beim Tragen aktiv")
 	f.place_pc_tresen(f.tresen)
-	await wait(0.5)
+	# Abstell-Tween abwarten (unter Last sind Frames lang, feste Wartezeit reicht nicht)
+	var tw_t := 0.0
+	while pc.global_position.distance_to(f.tresen.global_position) >= 0.02 and tw_t < 5.0:
+		await wait(0.1)
+		tw_t += 0.1
 	check(not f.carrying and not f.pc_on_bench and pc.global_position.distance_to(f.tresen.global_position) < 0.02, "PC steht wieder auf dem Tresen")
 	check(f.tresen.collision_layer == 0 and Game.benches[0].place_zone.collision_layer == 0, "Stellplätze nach dem Abstellen aus")
 	check(f._objective().contains("Übergib"), "Ziel: PC übergeben")
@@ -674,6 +681,97 @@ func _screenshots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("19_tresen_stellplatz.png"))
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
+	await _shot_stecker(pc, wb)
+
+
+## Normformen: HDMI beidseitig, DisplayPort einseitig abgeschrägt; Stecker passen in ihre Buchse.
+func _check_steckerform() -> void:
+	var hd := Steckerform.umriss("hdmi")
+	var dp := Steckerform.umriss("dp")
+	var r_hd := _rahmen(hd)
+	var r_dp := _rahmen(dp)
+	check(absf(r_hd.size.x - 13.9) < 0.05 and absf(r_hd.size.y - 4.45) < 0.05, "HDMI-Umriss 13,9 × 4,45 mm (%s)" % r_hd.size)
+	check(absf(r_dp.size.x - 16.1) < 0.05 and absf(r_dp.size.y - 4.76) < 0.05, "DP-Umriss 16,1 × 4,76 mm (%s)" % r_dp.size)
+	# HDMI: beide unteren Ecken frei; DP: nur unten links frei, unten rechts voll
+	var ecke := func(u: PackedVector2Array, x: float, y: float) -> bool: return Geometry2D.is_point_in_polygon(Vector2(x, y), u)
+	check(not ecke.call(hd, -6.7, -2.0) and not ecke.call(hd, 6.7, -2.0) and ecke.call(hd, 6.7, 2.0), "HDMI unten beidseitig abgeschrägt")
+	check(not ecke.call(dp, -7.8, -2.1) and ecke.call(dp, 7.8, -2.1) and ecke.call(dp, -7.8, 2.1), "DisplayPort nur an einer Ecke abgeschrägt")
+	for t in ["hdmi", "dp", "usb_a", "usbc", "rj45", "c13", "vga", "dvi"]:
+		check(Steckerform.umriss(t).size() >= 4, "Umriss für %s vorhanden" % t)
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		if pl.connector == "rj45":
+			check(absf(pl.insert_depth - 0.014) < 0.0001 and pl.plen > 0.04, "RJ45-Stecker: 14 mm Einstecktiefe, Tülle dahinter")
+			break
+
+
+func _rahmen(u: PackedVector2Array) -> Rect2:
+	var r := Rect2(u[0], Vector2.ZERO)
+	for p in u:
+		r = r.expand(p)
+	return r
+
+
+## Nahaufnahmen der Buchsen und Stecker mit eigener Kamera (Normformen prüfen).
+func _shot_stecker(pc: OfficePC, wb: Workbench) -> void:
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 35
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var io: Port = pc.port("usb3_1")
+	var aus := io.global_transform.basis.z
+	await _nah(cam, "22_io_blende", io.global_position + aus * 0.2 + Vector3(0.02, 0.04, 0), io.global_position + Vector3(0, -0.02, 0))
+	var sp: Port = Game.net.rack.switch_ports[10]
+	var sa := sp.global_transform.basis.z
+	await _nah(cam, "22c_switch", sp.global_position + sa * 0.2 + Vector3(0, 0.05, 0), sp.global_position)
+	var mp: Port = wb.monitor.ports[0]
+	var maus := mp.global_transform.basis.z
+	await _nah(cam, "23_monitor_eingaenge", mp.global_position + maus * 0.12 + Vector3(0.03, 0.03, 0), mp.global_position + Vector3(0.025, 0, 0))
+	for b in Game.benches:
+		var m: Monitor = b.monitor
+		if m.ports[0].port_type == "vga":
+			var vp: Port = m.ports[0]
+			var va := vp.global_transform.basis.z
+			await _nah(cam, "23b_vga_dvi", vp.global_position + va * 0.13 + Vector3(0, 0.04, 0), vp.global_position.lerp(m.ports[1].global_position, 0.5))
+	# je Steckertyp einen Stecker frei im Raum aufreihen, Kontaktseite zur Kamera
+	var typen := ["hdmi", "dp", "usbc", "usb_a", "rj45", "vga", "dvi", "c13", "schuko"]
+	var gefunden := {}
+	for pl in get_tree().get_nodes_in_group("plugs"):
+		if pl.connector in typen and not gefunden.has(pl.connector) and pl.state != "held":
+			if pl.state == "plugged":
+				pl.pull_out(null)
+			gefunden[pl.connector] = pl
+	var mitte := Vector3(1.5, 1.3, 0.4)
+	var i := 0
+	for t in typen:
+		if gefunden.has(t):
+			var pl: Plug = gefunden[t]
+			pl.rest_node = null
+			pl.rest_xform = Transform3D(Basis(Vector3.UP, PI), mitte + Vector3((i - 4) * 0.05, 0, 0))
+			i += 1
+	await wait(0.3)
+	await _nah(cam, "24_stecker_front_a", mitte + Vector3(-0.1, 0.07, 0.2), mitte + Vector3(-0.1, 0, 0))
+	await _nah(cam, "24_stecker_front_b", mitte + Vector3(0.12, 0.07, 0.22), mitte + Vector3(0.12, 0, 0))
+	await _nah(cam, "25_stecker_schraeg", mitte + Vector3(-0.3, 0.12, 0.22), mitte + Vector3(-0.08, 0, 0))
+	var c14: Port = pc.c14
+	if c14.plug:
+		c14.plug.pull_out(null)
+	await _nah(cam, "22b_c14_frei", c14.global_position + aus * 0.15 + Vector3(0.02, 0.03, 0), c14.global_position)
+	# Stecker in der Buchse: HDMI, DP, USB, LAN an der I/O-Blende
+	for v in [["hdmi", "hdmi"], ["dp", "dp"], ["usb_a", "usb2_1"], ["usbc", "usbc"]]:
+		if gefunden.has(v[0]) and pc.port(v[1]).plug == null:
+			pc.port(v[1]).try_insert(gefunden[v[0]])
+	await _nah(cam, "26_gesteckt", io.global_position + aus * 0.25 + Vector3(-0.1, 0.06, 0), io.global_position + Vector3(0, 0.02, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	Game.player.camera.current = true
+
+
+func _nah(cam: Camera3D, name: String, pos: Vector3, ziel: Vector3) -> void:
+	cam.global_position = pos
+	cam.look_at(ziel)
+	await _shot(name)
 
 
 # ---------------------------------------------------------------- Auftrag 1.2
@@ -1259,3 +1357,83 @@ func _shot15_cpu() -> void:
 func _finish() -> void:
 	print("FERTIG: %d Fehler" % fails.size())
 	get_tree().quit(1 if fails.size() > 0 else 0)
+
+
+## Tastatur-Maus-Sets: Modell, Shop-Kauf über die Werkstattkasse, Tausch an allen Werkbänken.
+func _peripherie_test(wb: Workbench) -> void:
+	Peripherie.pfad = "user://test_werkstatt.cfg"
+	Peripherie.kasse_pfad = "user://test_kasse.cfg"
+	Peripherie.zuruecksetzen()
+	var kc := ConfigFile.new()
+	kc.save(Peripherie.kasse_pfad)
+	var shop: WerkstattShop = Game.shop
+	check(shop != null, "Werkstatt-PC mit Shop steht in der Werkstatt")
+	check(Peripherie.aktiv() == "standard" and Peripherie.gekauft("standard"), "Standardset ist von Anfang an da")
+	var kbd: Clickable = wb._eingabe["tastatur"]["dev"]
+	check(int(wb._eingabe["tastatur"]["modell"].get_meta("tasten", 0)) == 105, "ISO-Tastatur hat 105 Tasten")
+	check(kbd.display_name == "Kronwerk Office K300", "Standardtastatur: %s" % kbd.display_name)
+	check(not shop.waehlen("komfort"), "Kauf ohne Geld wird abgelehnt")
+	check(Peripherie.aktiv() == "standard", "Nach abgelehntem Kauf bleibt das Standardset")
+	kc.set_value("kasse", "euro", 500)
+	kc.save(Peripherie.kasse_pfad)
+	shop.oeffnen()
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Dialog mit drei Sets und Schließen")
+	check(shop.waehlen("komfort"), "Komfortset gekauft")
+	check(Peripherie.kasse() == 320, "Kasse nach Kauf: 500 € - 180 € = %d €" % Peripherie.kasse())
+	var alle := true
+	for b in Game.benches:
+		alle = alle and b.peripherie == "komfort" and b._eingabe["maus"]["dev"].display_name == "Feinwerk Meister M4"
+	check(alle, "Komfortset liegt an allen drei Werkbänken")
+	check(Game.pc.has_keyboard(), "Tausch des Sets: Tastaturkabel bleibt gesteckt")
+	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Profiset gekauft (Kasse %d €)" % Peripherie.kasse())
+	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Zweiter Klick auf ein gekauftes Set kostet nichts")
+	check(shop.waehlen("standard") and Peripherie.aktiv() == "standard" and Peripherie.kasse() == 60, "Zurück zum Standardset ohne Kosten")
+	check(Peripherie.gekauft("komfort") and Peripherie.gekauft("profi"), "Gekaufte Sets bleiben gespeichert")
+	Game.hud.close_dialog()
+
+
+## Nahaufnahmen der drei Sets an Werkbank 2 und der Shop-Dialog am Werkstatt-PC.
+func _peripherie_shots() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	if dir == "":
+		dir = "user://"
+	var wb: Workbench = Game.benches[1]
+	var kb: Vector3 = wb._eingabe["tastatur"]["dev"].global_position
+	var cam := Camera3D.new()
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var bilder := [
+		["22_set_standard", "standard", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["22_set_komfort", "komfort", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["22_set_profi", "profi", Vector3(-0.13, 0.42, -0.42), Vector3(-0.13, 0.0, 0.0)],
+		["23_iso_layout", "standard", Vector3(0.1, 0.2, -0.2), Vector3(0.1, 0.0, 0.0)],
+		["23b_maus_komfort", "komfort", Vector3(-0.2, 0.16, -0.2), Vector3(-0.32, 0.0, 0.0)],
+		["23c_maus_profi", "profi", Vector3(-0.2, 0.16, -0.2), Vector3(-0.32, 0.0, 0.0)],
+		["23d_maeuse_oben", "komfort", Vector3(-0.32, 0.3, -0.001), Vector3(-0.32, 0.0, 0.0)],
+	]
+	for v in bilder:
+		wb.peripherie_setzen(v[1])
+		cam.global_position = kb + v[2]
+		cam.look_at(kb + v[3], Vector3.UP)
+		await wait(0.5)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	wb.peripherie_setzen("standard")
+	cam.queue_free()
+	Game.player.camera.current = true
+	Game.hud.root.visible = true
+	var shop: WerkstattShop = Game.shop
+	aim(shop.terminal.global_position + Vector3(-0.9, 0, 0) - Vector3(0, shop.terminal.global_position.y, 0), shop.terminal.global_position + Vector3(0, -0.15, 0))
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("24_werkstatt_pc.png"))
+	print("Screenshot 24_werkstatt_pc")
+	shop.oeffnen()
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("25_shop.png"))
+	print("Screenshot 25_shop")
+	Game.hud.close_dialog()

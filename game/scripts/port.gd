@@ -39,9 +39,14 @@ func _ready() -> void:
 ## Baut die sichtbare Buchse: Metallkragen, dunkle Öffnung, Aufschrift, Hervorhebungsrahmen.
 func build_face(size: Vector2, inner: Color, round := false, label_pos := Vector3.INF) -> void:
 	face_size = size
-	if round:
+	if Steckerform.buchse(self, port_type, inner):
+		pass
+	elif round:
 		Build.cylinder(self, maxf(size.x, size.y) / 2 + 0.0015, 0.003, Vector3(0, 0, -0.0005), Color(0.7, 0.71, 0.72), true)
 		Build.cylinder(self, maxf(size.x, size.y) / 2, 0.004, Vector3(0, 0, -0.0004), inner, true)
+		if port_type == "klinke":
+			# 3,5-mm-Öffnung im farbigen Ring
+			Build.cylinder(self, 0.00175, 0.0044, Vector3(0, 0, -0.0003), Color(0.01, 0.01, 0.01), true)
 	else:
 		Build.box(self, Vector3(size.x + 0.002, size.y + 0.002, 0.003), Vector3(0, 0, -0.0005), Color(0.7, 0.71, 0.72))
 		Build.box(self, Vector3(size.x, size.y, 0.004), Vector3(0, 0, -0.0004), inner)

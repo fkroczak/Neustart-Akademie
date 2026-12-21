@@ -1,0 +1,91 @@
+class_name WerkstattShop
+extends Node3D
+## Werkstatt-PC am Stehpult (rechte Wand der Werkstatt): öffnet den Shop für Tastatur-Maus-Sets.
+## Bestellte Teile sind sofort da und liegen danach an allen drei Werkbänken.
+## Lokal wie ein Gerät: Vorderseite (Spielerseite) −Z, Wand +Z; main.gd dreht das Pult so, dass
+## −Z in den Raum zeigt. Pultfuß bei y = 0.
+
+const H := 1.05         ## Oberkante Stehpult
+const B := 0.9          ## Breite (lokal x)
+const T := 0.55         ## Tiefe (lokal z)
+
+var terminal: Clickable
+
+
+func _ready() -> void:
+	var holz := Tex.mat("wood", 0.5)
+	Build.solid(self, Vector3(B, H - 0.03, T), Vector3(0, (H - 0.03) / 2, 0), Color(0.36, 0.38, 0.41))
+	Build.box_m(self, Vector3(B + 0.04, 0.03, T + 0.04), Vector3(0, H - 0.015, 0), holz)
+	# Monitor
+	var mon := Vector3(0, H + 0.3, 0.12)
+	Build.box(self, Vector3(0.05, 0.16, 0.05), Vector3(0, H + 0.08, 0.16), Color(0.1, 0.1, 0.1))
+	Build.box(self, Vector3(0.2, 0.012, 0.16), Vector3(0, H + 0.006, 0.16), Color(0.1, 0.1, 0.1))
+	Build.box(self, Vector3(0.54, 0.32, 0.03), mon, Color(0.08, 0.08, 0.09))
+	Build.box(self, Vector3(0.5, 0.28, 0.004), mon + Vector3(0, 0, -0.016), Color(0.16, 0.36, 0.5), 0.6)
+	var t := Build.label(self, "Werkstatt-Shop\nTastatur & Maus", mon + Vector3(0, 0.02, -0.019), 40, Color(1, 1, 1), 0.0009)
+	t.rotation_degrees.y = 180
+	# Tastatur und Maus (Standardset, fest am Pult)
+	var kb := Node3D.new()
+	kb.position = Vector3(0.05, H, -0.12)
+	add_child(kb)
+	PeripherieModell.tastatur(kb, "standard")
+	var ms := Node3D.new()
+	ms.position = Vector3(-0.3, H, -0.12)
+	add_child(ms)
+	PeripherieModell.maus(ms, "standard")
+	# Bedienung: Monitor anvisieren
+	terminal = Clickable.new()
+	terminal.display_name = "Werkstatt-PC"
+	terminal.position = mon
+	add_child(terminal)
+	Build.collider(terminal, Vector3(0.56, 0.34, 0.06))
+	terminal.prompt_cb = func(_p): return "Werkstatt-PC – [E] Shop öffnen"
+	terminal.on_interact = func(_p): oeffnen()
+	terminal.inspect_text = "Werkstatt-PC mit Shop für die Arbeitsplatz-Ausstattung. Bezahlt wird aus der Werkstattkasse, Bestellungen sind sofort da."
+	# Ablagefläche fürs Kabel-Auflegen
+	var ecken: Array = [Vector3(-B / 2, 0, -T / 2), Vector3(B / 2, 0, T / 2)]
+	var a: Vector3 = global_transform * ecken[0]
+	var b: Vector3 = global_transform * ecken[1]
+	Game.surfaces.append([Rect2(minf(a.x, b.x), minf(a.z, b.z), absf(a.x - b.x), absf(a.z - b.z)), H])
+
+
+## Shop-Dialog: ein Eintrag je Set (kaufen, verwenden oder in Benutzung).
+func oeffnen() -> void:
+	var aktiv := Peripherie.aktiv()
+	var text := "Werkstattkasse: %d €\n\n" % Peripherie.kasse()
+	var opts: Array = []
+	for s in Peripherie.SETS:
+		var id: String = s["id"]
+		var stand := "in Benutzung" if id == aktiv else ("gekauft" if Peripherie.gekauft(id) else "%d €" % s["preis"])
+		text += "%s (%s)\n%s + %s. %s\n\n" % [s["name"], stand, s["tastatur"], s["maus"], s["kurz"]]
+		if id == aktiv:
+			opts.append(["%s – in Benutzung" % s["name"], oeffnen])
+		elif Peripherie.gekauft(id):
+			opts.append(["%s verwenden" % s["name"], func(): waehlen(id)])
+		else:
+			opts.append(["%s kaufen – %d €" % [s["name"], s["preis"]], func(): waehlen(id)])
+	opts.append(["Schließen", func(): Game.hud.close_dialog()])
+	Game.hud.show_dialog("Werkstatt-Shop · Arbeitsplatz", text.strip_edges(), opts, "", "Tastatur-Maus-Sets für alle Werkbänke")
+
+
+## Set kaufen (falls nötig) und an alle Werkbänke legen. Rückgabe: true bei Erfolg.
+func waehlen(id: String) -> bool:
+	var s := Peripherie.daten(id)
+	if not Peripherie.gekauft(id):
+		var fehler := Peripherie.kaufen(id)
+		if fehler != "":
+			Game.msg(fehler)
+			if Game.hud.dialog_panel.visible:
+				oeffnen()
+			return false
+		Game.msg("Bestellt und geliefert: %s (−%d €)." % [s["name"], s["preis"]])
+		if Game.fall:
+			Game.fall.log_event("Shop: %s gekauft" % s["name"])
+	else:
+		Peripherie.verwenden(id)
+		Game.msg("%s liegt jetzt an allen Werkbänken." % s["name"])
+	for b in Game.benches:
+		b.peripherie_setzen(id)
+	if Game.hud.dialog_panel.visible:
+		oeffnen()
+	return true

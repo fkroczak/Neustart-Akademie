@@ -39,46 +39,23 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 	display_name = lbl
 	var spec := _spec(conn, col)
 	type_label = spec["label"]
-	var shell: Vector3 = spec["shell"]
-	var body: Vector3 = spec["body"]
-	var bcol: Color = spec["color"]
-	if conn == "schuko":
-		# runder Stecker mit zwei Stiften und Schutzkontakt-Mulden
-		Build.cylinder(self, 0.018, 0.03, Vector3(0, 0, 0.015), bcol, true)
-		for x in [-0.0095, 0.0095]:
-			Build.cylinder(self, 0.0024, 0.019, Vector3(x, 0, -0.0095), SILVER, true)
-		Build.box(self, Vector3(0.004, 0.036, 0.004), Vector3(0, 0, 0.002), SILVER)
-		Build.box(self, Vector3(0.016, 0.03, 0.02), Vector3(0, 0, 0.038), bcol.lightened(0.05))
-		plen = 0.048
-		half_h = 0.018
+	# Normform aus Steckerform; unbekannte Typen als einfacher Kragen + Gehäuse
+	var form := Steckerform.stecker(self, conn, col)
+	var breite := 0.0
+	if not form.is_empty():
+		plen = form["laenge"]
+		half_h = form["hoehe"] / 2
+		breite = form["breite"]
+		insert_depth = form["einsteck"]
 	else:
-		# Metallkragen (steckt in der Buchse) + Gehäuse
-		if shell != Vector3.ZERO:
-			var scol := SILVER
-			if conn == "rj45":
-				scol = Color(0.82, 0.86, 0.88)
-			Build.box(self, shell, Vector3(0, 0, shell.z / 2), scol)
-		Build.box(self, body, Vector3(0, 0, shell.z + body.z / 2), bcol)
+		var shell: Vector3 = spec["shell"]
+		var body: Vector3 = spec["body"]
+		Build.box(self, shell, Vector3(0, 0, shell.z / 2), SILVER)
+		Build.box(self, body, Vector3(0, 0, shell.z + body.z / 2), spec["color"])
 		plen = shell.z + body.z
 		half_h = body.y / 2
-		insert_depth = shell.z if conn != "c13" else 0.012
-		match conn:
-			"dp":
-				# Entriegelungstaste oben
-				Build.box(self, Vector3(0.006, 0.0015, 0.008), Vector3(0, body.y / 2 + 0.0007, shell.z + 0.008), Color(0.35, 0.35, 0.38))
-			"vga", "dvi":
-				# Rändelschrauben links/rechts
-				for x in [-body.x / 2 + 0.003, body.x / 2 - 0.003]:
-					Build.cylinder(self, 0.0022, body.z + 0.012, Vector3(x, 0, shell.z + body.z / 2 - 0.006), SILVER, true)
-			"rj45":
-				# Rastnase oben (beim Ziehen drücken)
-				Build.box(self, Vector3(0.006, 0.0015, 0.01), Vector3(0, shell.y / 2 + 0.0008, 0.006), Color(0.78, 0.82, 0.85))
-			"usb_a":
-				Build.box(self, Vector3(shell.x * 0.75, 0.0012, shell.z * 0.9), Vector3(0, 0.0007, shell.z / 2), Color(0.1, 0.1, 0.1))
-			"c13":
-				# drei Kontaktöffnungen auf der Stirnseite
-				for p in [Vector3(-0.007, -0.003, -0.0002), Vector3(0.007, -0.003, -0.0002), Vector3(0, 0.004, -0.0002)]:
-					Build.box(self, Vector3(0.003, 0.006, 0.001), p, Color(0.01, 0.01, 0.01))
+		breite = body.x
+		insert_depth = shell.z
 	# Knickschutz am Kabelaustritt
 	Build.box(self, Vector3(0.007, 0.006, 0.014), Vector3(0, 0, plen + 0.007), DARK)
 	plen += 0.014
@@ -87,7 +64,7 @@ func setup(c, conn: String, lbl: String, col: Color) -> void:
 		var l := Build.label(self, type_label, Vector3(0, half_h + 0.0006, plen * 0.55), 32, Color(1, 1, 1), 0.00032)
 		l.rotation_degrees.x = -90
 		l.no_depth_test = false
-	var w := maxf(body.x, 0.036 if conn == "schuko" else 0.0) + 0.006
+	var w := breite + 0.006
 	var h := half_h * 2 + 0.006
 	Build.collider(self, Vector3(maxf(w, 0.026), maxf(h, 0.02), plen + 0.01), Vector3(0, 0, plen / 2))
 	# Hervorhebung (halbtransparente Hülle)
