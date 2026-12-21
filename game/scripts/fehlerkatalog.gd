@@ -81,7 +81,7 @@ const FEHLER := [
 		"signal": "keins",
 		"pruefweg": "Netzteiltester: +12 V außerhalb der ATX-Toleranz von ±5 %.",
 		"loesung": "Netzteil tauschen (Netzteile nie öffnen).",
-		"richtzeit": 45, "auftrag": "1.7", "status": "geplant"},
+		"richtzeit": 45, "auftrag": "1.7", "status": "spielbar", "geraet": "Gaming-PC"},
 	{"id": "hw-sata-kabel", "bereich": "hardware", "stufe": 1,
 		"titel": "„Festplatte wird nicht erkannt“",
 		"ursache": "SATA-Datenkabel defekt.",
