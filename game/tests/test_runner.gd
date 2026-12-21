@@ -264,8 +264,13 @@ func _menu_test() -> void:
 			check(Auftraege.freigeschaltet("1.1") and not Auftraege.freigeschaltet("1.2"), "Neuer Spielstand: nur 1.1 frei")
 			Auftraege.eintragen("1.1", "keine")
 			check(not Auftraege.freigeschaltet("1.2"), "Ohne Medaille bleibt 1.2 gesperrt")
+			check(Fehlerkatalog.pruefen().is_empty(), "Fehlerkatalog vollständig und eindeutig %s" % [Fehlerkatalog.pruefen()])
+			check(Fehlerkatalog.bekannte().is_empty(), "Ohne bestandenen Auftrag keine Fehler für Zufallskunden")
 			Auftraege.eintragen("1.1", "bronze")
 			check(Auftraege.freigeschaltet("1.2"), "Bronze schaltet 1.2 frei")
+			var bek: Array = Fehlerkatalog.bekannte().map(func(f): return f["id"])
+			check(bek.has("hw-kaltgeraet-lose") and bek.has("hw-netzteilschalter-aus") and bek.size() == 2,
+				"Nach 1.1: Zufallskunden kennen genau die Fehler aus 1.1 (%s)" % [bek])
 			Auftraege.eintragen("1.1", "gold")
 			Auftraege.eintragen("1.1", "silber")
 			check(Auftraege.medaille("1.1") == "gold", "Beste Medaille bleibt erhalten")
