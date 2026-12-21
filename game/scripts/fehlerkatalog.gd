@@ -89,7 +89,7 @@ const FEHLER := [
 		"signal": "keins",
 		"pruefweg": "Laufwerksliste im BIOS, Kabel tauschen und erneut prüfen.",
 		"loesung": "SATA-Datenkabel ersetzen.",
-		"richtzeit": 30, "auftrag": "1.8", "status": "geplant"},
+		"richtzeit": 30, "auftrag": "1.8", "status": "spielbar", "geraet": "Gaming-PC"},
 	{"id": "hw-gpu-zusatzstrom", "bereich": "hardware", "stufe": 1,
 		"titel": "„Neue Grafikkarte, kein Bild“",
 		"ursache": "PCIe-Zusatzstromstecker der Grafikkarte nicht angeschlossen.",

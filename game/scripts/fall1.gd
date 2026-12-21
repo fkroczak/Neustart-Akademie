@@ -497,7 +497,7 @@ func os_eingabe() -> String:
 
 ## [E] am Monitor: Mit Desktop setzt man sich an den PC (Bildschirmmodus), sonst Statusmeldung.
 func on_monitor_click(m) -> void:
-	if m.shows_desktop():
+	if m.shows_desktop() or (m.zeigt_firmware() and Game.pc.has_method("bios_taste")):
 		Game.hud.bildschirm.betreten(m)
 		if os_eingabe() == "":
 			Game.msg("Weder Maus noch Tastatur angeschlossen – kein Mauszeiger, keine Tastenanschläge. Das OS lässt sich nicht bedienen.")
