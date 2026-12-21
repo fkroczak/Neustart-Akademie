@@ -21,6 +21,8 @@ signal ram_fehler
 signal eingriff(teil: String)
 ## Temperatur unter Last hat die Warnschwelle (90 °C) bzw. TJ_MAX erreicht (Auftrag 1.5)
 signal temperatur_alarm(grad: float)
+## POST meldet „CPU Fan Error!“ (Auftrag 1.6)
+signal luefter_fehler
 
 const GW := 0.21    ## Breite
 const GH := 0.46    ## Höhe
@@ -63,6 +65,8 @@ var _kuehler: Clickable
 var _cpu: Clickable
 var _cpu_form: CollisionShape3D
 var _wlp_mesh: MeshInstance3D
+var cpu_luefter: CpuLuefter
+var _fan_piep := false
 
 
 func _init() -> void:
@@ -352,12 +356,13 @@ func _g_kuehlung(ix: float) -> void:
 	k.position = KUEHLER_AN
 	interior.add_child(k)
 	Build.box(k, Vector3(0.12, 0.12, 0.05), Vector3(0.0, 0, 0), Color(0.62, 0.64, 0.66))
-	Build.box(k, Vector3(0.12, 0.12, 0.025), Vector3(0.0, 0, -0.038), Color(0.09, 0.09, 0.1))
-	fans.append(_luefter(k, Vector3(0.0, 0, -0.051), 0.055, Basis.IDENTITY))
-	_rgb.append(Build.box(k, Vector3(0.122, 0.006, 0.026), Vector3(0.0, 0.063, -0.038), Color(0.2, 0.2, 0.22)))
-	_staub.append(Build.box(k, Vector3(0.11, 0.11, 0.002), Vector3(0.0, 0, -0.053), STAUB))
+	# 120-mm-Lüfter vorn am Kühler (eigene Klasse, Auftrag 1.6), Luft strömt nach +Z in die Lamellen
+	cpu_luefter = CpuLuefter.new()
+	cpu_luefter.position = Vector3(0.0, 0, -0.038)
+	k.add_child(cpu_luefter)
+	cpu_luefter.baue(self, _rgb, _staub)
 	_staub.append(Build.box(k, Vector3(0.115, 0.004, 0.048), Vector3(0.0, 0.061, 0), STAUB))
-	Build.collider(k, Vector3(0.12, 0.12, 0.076), Vector3(0, 0, -0.013))
+	Build.collider(k, Vector3(0.12, 0.12, 0.05))
 	k.prompt_cb = func(_p): return _kuehler_prompt()
 	k.on_interact = func(_p):
 		if kuehler_montiert:
@@ -506,6 +511,8 @@ func _ziel_temp() -> float:
 		z += 70.0
 	elif wlp == "alt":
 		z += 20.0
+	if cpu_luefter and not cpu_luefter.kuehlt():
+		z += 25.0
 	return z
 
 
@@ -532,8 +539,8 @@ func _temperatur(delta: float) -> void:
 
 ## Anzeige für den Hardware-Monitor im OS.
 func temp_text() -> String:
-	var u := 900 + roundi(clampf((cpu_temp - 35.0) / 50.0, 0.0, 1.0) * 1500.0)
-	return "CPU %d °C · Lüfter %d U/min · Last %s" % [roundi(cpu_temp), u, ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
+	var u := cpu_luefter.drehzahl_cpu_fan(cpu_temp)
+	return "CPU %d °C · CPU_FAN %d U/min · Last %s" % [roundi(cpu_temp), u, ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
 
 
 ## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
@@ -642,7 +649,13 @@ func _start_post() -> void:
 		ram_fehler.emit()
 		return
 	if eps_sitzt:
+		post_logo = "VALTOR" + ("\n\nCPU Fan Error!" if cpu_luefter.fan_error() else "")
 		super()
+		# Lüfterfehler: eigener Signalton statt 1× kurz (siehe _process)
+		_fan_piep = cpu_luefter.fan_error()
+		beeped = beeped or _fan_piep
+		if cpu_luefter.zustand == "defekt":
+			Game.msg("Aus dem Gehäuse kommt ein lautes Rattern und Schleifen.")
 		return
 	# Ohne CPU-Strom bricht das Netzteil den Start ab, bevor der POST beginnt
 	state = S.POST
@@ -708,10 +721,18 @@ func _process(real_delta: float) -> void:
 	elif _kurz and state == S.OFF:
 		_kurz = false
 		debug_led("CPU", false)
+	elif _fan_piep and state == S.POST and t > 1.0:
+		# CPU_FAN unter dem Low Limit: Signalton 1× lang, 4× kurz statt 1× kurz, Start läuft weiter
+		_fan_piep = false
+		var c := BeepCodes.get_code(BIOS, "hw_fail")
+		Game.msg("BIOS-Signalton: %s. Bildschirm: „CPU Fan Error!“" % c["text"])
+		beep(c["muster"])
+		luefter_fehler.emit()
 	super(real_delta)
 	_temperatur(real_delta * Game.speed)
 	var on := state != S.OFF
 	# Lüfter drehen mit der Temperatur hoch (zusätzlich zur Grunddrehzahl aus OfficePC)
+	cpu_luefter.drehen(real_delta, on, cpu_temp)
 	if on:
 		var mehr := clampf((cpu_temp - 45.0) / 30.0, 0.0, 1.0) * 50.0
 		for f in fans:
