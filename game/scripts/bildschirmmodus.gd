@@ -42,13 +42,17 @@ func _ready() -> void:
 	add_child(_status)
 
 	_hinweis = TastenHinweis.new()
-	_hinweis.anchor_left = 0
+	# Unten rechts, damit die Tastenliste nicht über den Meldungen unten links liegt
+	_hinweis.anchor_left = 1
 	_hinweis.anchor_right = 1
 	_hinweis.anchor_top = 1
 	_hinweis.anchor_bottom = 1
-	_hinweis.offset_top = -170
+	_hinweis.offset_left = -380
+	_hinweis.offset_right = -20
+	_hinweis.offset_top = -340
 	_hinweis.offset_bottom = -10
 	add_child(_hinweis)
+	_hinweis.alignment = BoxContainer.ALIGNMENT_END
 
 	_start_btn = Button.new()
 	_start_btn.text = "Start"
@@ -248,7 +252,7 @@ func _aktualisieren() -> void:
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
 		if Game.pc.get("bios_offen"):
 			if Game.pc.get("bios_seite") == "main":
-				t += "\n[Pfeile] Zeile wählen\n[Enter] ändern\n[F10] speichern und beenden"
+				t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
 			t += "\n[Esc] UEFI-Setup verlassen"
 		else:
 			t += "\n[F1] UEFI-Setup öffnen" if Game.pc.get("cmos_halt") else "\n[F2] UEFI-Setup öffnen"
