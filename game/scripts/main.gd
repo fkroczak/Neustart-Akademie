@@ -38,6 +38,7 @@ func _ready() -> void:
 	Game.player = null
 	Game.net = null
 	EsdArmband.zuruecksetzen()
+	add_child(Grafik.new())
 	# Testmodi außer "menu" starten direkt einen Auftrag (Standard 1.1, sonst --auftrag=1.2),
 	# "tages" einen festen Tagesauftrag
 	if mode == "tages":

@@ -343,6 +343,8 @@ func _run() -> void:
 	check(not bs.menue_offen, "Ohne Tastatur keine Tastenanschläge")
 	pc.port("usb2_1").try_insert(kab["kbd"].plug_a)
 	_peripherie_test(wb)
+	if mode == "gold" or mode == "shot":
+		await _grafik_test()
 
 	if mode == "gold" or mode == "shot":
 		for p in [pw.plug_b, pw.plug_a, hd.plug_a, hd.plug_b]:
@@ -429,8 +431,12 @@ func _menu_test() -> void:
 			m.maus_regler.value = 1.7
 			m.laut_regler.value = 40
 			m.leiste_box.button_pressed = false
+			m.grafik_wahl.select(2)
+			m.grafik_wahl.item_selected.emit(2)
 			Einstellungen.maus = 1.0
+			Einstellungen.detailstufe = 0
 			Einstellungen.laden()
+			check(Einstellungen.detailstufe == 2 and m.grafik_wahl.item_count == 3, "Grafik-Detailstufe wählbar und gespeichert")
 			check(is_equal_approx(Einstellungen.maus, 1.7) and Einstellungen.lautstaerke == 40 and not Einstellungen.tastenleiste, "Einstellungen gespeichert und geladen (auch Tastenleiste)")
 			check(AudioServer.get_bus_volume_db(0) < -7.0, "Lautstärke angewendet (%.1f dB)" % AudioServer.get_bus_volume_db(0))
 			await _shot("12c_einstellungen")
@@ -1264,3 +1270,49 @@ func _peripherie_shots() -> void:
 	get_viewport().get_texture().get_image().save_png(dir.path_join("25_shop.png"))
 	print("Screenshot 25_shop")
 	Game.hud.close_dialog()
+
+
+## Detailstufen: Schatten, Glow, Reflexionsprobe, Materialien; im shot-Modus Vergleichsbilder und Bildzeiten.
+func _grafik_test() -> void:
+	var g := Grafik.aktiv
+	check(g != null, "Grafik-Detailstufen aktiv")
+	if g == null:
+		return
+	var boden: StandardMaterial3D = Tex.mat("tiles", 0.6)
+	var vorher := Einstellungen.detailstufe
+	var bilder := OS.get_environment("SHOT_DIR") != "" and DisplayServer.get_name() != "headless"
+	for st in [0, 1, 2]:
+		Einstellungen.detailstufe = st
+		Einstellungen.anwenden()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var vp := get_viewport()
+		match st:
+			0:
+				check(not g.raumlichter[0].visible and vp.msaa_3d == Viewport.MSAA_DISABLED and g.probe == null and not boden.normal_enabled,
+					"Detailstufe Niedrig: keine Schatten, kein MSAA, keine Reflexionsprobe")
+			1:
+				check(g.raumlichter[0].visible and not g.raumlichter[0].shadow_enabled and not g.raumlichter[2].visible and g.raumlichter.size() == 6 and g.raumlichter[5].visible and vp.msaa_3d == Viewport.MSAA_2X and g.probe != null and boden.normal_enabled,
+					"Detailstufe Mittel: Lichtleisten und Tresenlicht ohne Schatten, Reflexionsprobe, Normal-Map am Boden")
+			2:
+				check(g.raumlichter[2].visible and g.raumlichter[5].shadow_enabled and vp.msaa_3d == Viewport.MSAA_4X and Build.mat(Color(0.3, 0.42, 0.58)).normal_enabled,
+					"Detailstufe Hoch: Schatten, weitere Lichter, 4× MSAA, Oberflächenstruktur")
+		if bilder:
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			for v in [["27_grafik_werkstatt", Vector3(0.3, 0, -0.4), Vector3(0, 1.0, 3.5)],
+					["27_grafik_werkbank", Vector3(0.1, 0, 2.45), Vector3(0.1, 1.05, 3.65)],
+					["27_grafik_tresen", Vector3(-1.3, 0, -1.5), Vector3(0.2, 0.9, -3.2)]]:
+				aim(v[1], v[2])
+				await wait(0.8)
+				# Bildzeit im Software-Renderer (nur als Vergleich zwischen den Stufen)
+				var t0 := Time.get_ticks_usec()
+				for i in 20:
+					await RenderingServer.frame_post_draw
+				print("Bildzeit %s %s: %.1f ms, %d Draw-Calls" % [Grafik.NAMEN[st], v[0], (Time.get_ticks_usec() - t0) / 20000.0,
+					get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)])
+				get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("%s_%d_%s.png" % [v[0], st, Grafik.NAMEN[st].to_lower()]))
+			Engine.time_scale = 4.0
+	Einstellungen.detailstufe = vorher
+	Einstellungen.anwenden()
+

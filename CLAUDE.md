@@ -17,7 +17,7 @@ game/                  Godot-Projekt (project.godot)
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
 | `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf; ohne gewählten Auftrag nur Kulisse + Hauptmenü |
 | `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen) und Auftragsbuch |
-| `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
+| `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild, Detailstufe); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |
 | `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
@@ -27,6 +27,7 @@ game/                  Godot-Projekt (project.godot)
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt, Brüstungskanal (Stromquelle `is_on()`) |
 | `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Tastatur-Maus-Sets (Standard, Komfort, Profi): Katalog, Kauf aus der Werkstattkasse, aktives Set (`user://werkstatt.cfg`); detaillierte Modelle mit deutschem ISO-Layout; Werkstatt-PC mit Shop am Stehpult |
 | `rack.gd`, `network.gd` | Serverschrank (Patchpanel, Switch, Firewall); Netzwerkverfolgung über Patchkabel, VLAN-Status (`Game.net`) |
+| `grafik.gd` | Detailstufen Niedrig/Mittel/Hoch (`Einstellungen.detailstufe`): veredelt die fertige Szene nachträglich (Spotlichter, Schatten nur auf Hoch, Reflexionsprobe, Glow, Normal-Maps aus Tex-Texturen); Niedrig = ursprüngliche Darstellung |
 | `tex.gd` | prozedurale Texturen (`Tex.mat("pegboard"/"tiles"/"ceiling"/"wood", kachelgröße)`) |
 | `port.gd`, `plug.gd`, `cable.gd` | Buchsen, Stecker (Modelle je Typ), Kabelkurven |
 | `steckerform.gd` | Normformen von Steckern und Buchsen (Stirnumriss in mm, Kontakte, Rastnasen, Schraubbolzen); `prisma()` extrudiert einen Umriss |

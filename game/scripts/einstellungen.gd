@@ -1,6 +1,6 @@
 class_name Einstellungen
 extends RefCounted
-## Spieleinstellungen (Mausempfindlichkeit, Lautstärke, Vollbild, Tastenleiste), gespeichert in
+## Spieleinstellungen (Mausempfindlichkeit, Lautstärke, Vollbild, Tastenleiste, Detailstufe), gespeichert in
 ## user://einstellungen.cfg. Werte sind statisch, damit sie Szenenwechsel überstehen.
 ## Keine Koordinaten; reine Daten und Anwenden auf Engine-Server.
 
@@ -13,6 +13,8 @@ static var lautstaerke := 80
 static var vollbild := false
 ## Tastenleiste unten rechts (Tipp, Ticket, Zeitraffer) im Spiel einblenden
 static var tastenleiste := true
+## Grafik-Detailstufe (Grafik.Stufe: 0 Niedrig, 1 Mittel, 2 Hoch)
+static var detailstufe := 1
 static var _geladen := false
 
 
@@ -25,6 +27,7 @@ static func laden() -> void:
 	lautstaerke = clampi(int(cf.get_value("ton", "lautstaerke", 80)), 0, 100)
 	vollbild = bool(cf.get_value("anzeige", "vollbild", false))
 	tastenleiste = bool(cf.get_value("anzeige", "tastenleiste", true))
+	detailstufe = clampi(int(cf.get_value("anzeige", "detailstufe", 1)), 0, 2)
 
 
 static func speichern() -> void:
@@ -33,6 +36,7 @@ static func speichern() -> void:
 	cf.set_value("ton", "lautstaerke", lautstaerke)
 	cf.set_value("anzeige", "vollbild", vollbild)
 	cf.set_value("anzeige", "tastenleiste", tastenleiste)
+	cf.set_value("anzeige", "detailstufe", detailstufe)
 	cf.save(pfad)
 
 
@@ -43,6 +47,8 @@ static func anwenden() -> void:
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_mute(bus, lautstaerke == 0)
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(lautstaerke, 1) / 100.0))
+	if Grafik.aktiv:
+		Grafik.aktiv.anwenden()
 	if DisplayServer.get_name() == "headless":
 		return
 	var soll := DisplayServer.WINDOW_MODE_FULLSCREEN if vollbild else DisplayServer.WINDOW_MODE_WINDOWED
@@ -55,5 +61,6 @@ static func zuruecksetzen() -> void:
 	lautstaerke = 80
 	vollbild = false
 	tastenleiste = true
+	detailstufe = 1
 	speichern()
 	anwenden()
