@@ -158,7 +158,7 @@ func taste(code: int, gedrueckt: bool) -> void:
 		KEY_META:
 			_menue_umschalten(not menue_offen)
 			if menue_offen:
-				Game.add_time(3)   # ohne Maus dauert die Navigation länger
+				Game.add_time(Peripherie.eingabe_zeit(3))   # ohne Maus dauert die Navigation länger
 		KEY_UP:
 			if menue_offen:
 				auswahl = (auswahl + _sichtbar().size() - 1) % _sichtbar().size()

@@ -1830,7 +1830,9 @@ func _peripherie_test(wb: Workbench) -> void:
 	kc.set_value("kasse", "euro", 500)
 	kc.save(Peripherie.kasse_pfad)
 	shop.oeffnen()
-	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Dialog mit drei Sets und Schließen")
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 3, "Shop-Startseite: zwei Kategorien und Schließen")
+	shop.kategorie_zeigen("eingabe")
+	check(Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Seite Tastatur & Maus: drei Sets und Zurück")
 	check(shop.waehlen("komfort"), "Komfortset gekauft")
 	check(Peripherie.kasse() == 320, "Kasse nach Kauf: 500 € - 180 € = %d €" % Peripherie.kasse())
 	var alle := true
@@ -1842,6 +1844,27 @@ func _peripherie_test(wb: Workbench) -> void:
 	check(shop.waehlen("profi") and Peripherie.kasse() == 60, "Zweiter Klick auf ein gekauftes Set kostet nichts")
 	check(shop.waehlen("standard") and Peripherie.aktiv() == "standard" and Peripherie.kasse() == 60, "Zurück zum Standardset ohne Kosten")
 	check(Peripherie.gekauft("komfort") and Peripherie.gekauft("profi"), "Gekaufte Sets bleiben gespeichert")
+	# Eingabezeiten: Standard 100 %, Profi 75 %
+	check(is_equal_approx(Peripherie.eingabe_zeit(60), 60.0), "Standardset: Ticket tippen dauert 60 s")
+	shop.waehlen("profi")
+	check(is_equal_approx(Peripherie.eingabe_zeit(60), 45.0), "Profiset: Ticket tippen dauert 45 s")
+	var t0: float = Game.fall.game_time
+	var alt_doc: Dictionary = Game.fall.doc.duplicate()
+	Game.fall.save_doc({"fa": true, "test_peripherie": true})
+	var dauer: float = Game.fall.game_time - t0
+	check(absf(dauer - 45.0) < 0.5, "Ticket speichern mit Profiset kostet 45 s (%.1f s)" % dauer)
+	Game.fall.doc = alt_doc   # Testeingriff zurücknehmen, ohne Spielzeit zu verbuchen
+	Game.fall.game_time = t0
+	shop.waehlen("standard")
+	# Boot-Sticks
+	check(Peripherie.aktiv("boot") == "rettungsstick" and wb.bootstick.get_meta("boot") == "rettungsstick", "Rettungsstick liegt von Anfang an in der Schublade")
+	check(not shop.waehlen("isolaufwerk"), "ISO-Laufwerk zu teuer (Kasse %d €)" % Peripherie.kasse())
+	check(shop.waehlen("multiboot") and Peripherie.kasse() == 20, "Multiboot-Stick gekauft (Kasse %d €)" % Peripherie.kasse())
+	var alle_sticks := true
+	for b in Game.benches:
+		alle_sticks = alle_sticks and b.bootstick.get_meta("boot") == "multiboot"
+	check(alle_sticks, "Multiboot-Stick liegt an allen Werkbänken")
+	check(is_equal_approx(Peripherie.boot_zeit(60), 30.0) and Peripherie.aktiv() == "standard", "Multiboot-Stick halbiert die Ladezeit, Tastatur-Set bleibt")
 	Game.hud.close_dialog()
 
 
@@ -1884,9 +1907,39 @@ func _peripherie_shots() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join("24_werkstatt_pc.png"))
 	print("Screenshot 24_werkstatt_pc")
-	shop.oeffnen()
+	var kc := ConfigFile.new()
+	kc.load(Peripherie.kasse_pfad)
+	kc.set_value("kasse", "euro", 400)
+	kc.save(Peripherie.kasse_pfad)
+	for seite in [["25_shop", ""], ["25b_shop_eingabe", "eingabe"], ["25c_shop_boot", "boot"]]:
+		if seite[1] == "":
+			shop.oeffnen()
+		else:
+			shop.kategorie_zeigen(seite[1])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(seite[0] + ".png"))
+		print("Screenshot ", seite[0])
+	shop.waehlen("isolaufwerk")
+	Game.hud.close_dialog()
+	# ISO-Laufwerk in der offenen Schublade „Peripherie“ von Werkbank 2
+	for d in Game.benches[1].drawers:
+		if d.title == "Peripherie" and not d.is_open:
+			d.toggle()
 	await wait(1.0)
+	var stick: Vector3 = Game.benches[1].bootstick.global_position
+	var cam2 := Camera3D.new()
+	cam2.fov = 40
+	get_tree().current_scene.add_child(cam2)
+	cam2.current = true
+	Game.hud.root.visible = false
+	cam2.global_position = stick + Vector3(0.03, 0.12, -0.14)
+	cam2.look_at(stick + Vector3(-0.02, 0, 0.03), Vector3.UP)
+	await wait(0.8)
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(dir.path_join("25_shop.png"))
-	print("Screenshot 25_shop")
+	get_viewport().get_texture().get_image().save_png(dir.path_join("26_bootstick.png"))
+	print("Screenshot 26_bootstick")
+	cam2.queue_free()
+	Game.player.camera.current = true
+	Game.hud.root.visible = true
 	Game.hud.close_dialog()
