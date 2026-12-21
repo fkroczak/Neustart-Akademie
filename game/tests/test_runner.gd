@@ -30,6 +30,8 @@ func _ready() -> void:
 		_run12.call_deferred()
 	elif Game.auftrag == "1.3":
 		_run13.call_deferred()
+	elif Game.auftrag == "1.4":
+		_run14.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -957,6 +959,131 @@ func _shot13_innen() -> void:
 		await wait(0.6)
 	check(pc.global_transform.basis.z.dot(Vector3(0, 0, 1)) > 0.99, "Nach vier Vierteldrehungen wieder in Ausgangslage")
 	check(EsdArmband.angelegt == (mode == "shot"), "Armband bleibt beim Arbeiten an der Werkbank angelegt")
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 1.4
+
+func _run14() -> void:
+	await wait(0.3)
+	var f: Fall14 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall14 and pc.eps_sitzt and pc.ram_lose == ["B2"], "Auftrag 1.4: Riegel in B2 nicht eingerastet")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall14.FRAGEN_14:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.3)
+	check(pc.state == OfficePC.S.POST and f.piep_gehoert and not f.ever_powered, "Speicherfehler: POST bleibt hängen")
+	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Kein Bild beim Speicherfehler")
+	check(BeepCodes.get_code(OfficePC.BIOS, "no_ram")["muster"].size() == 3, "Signalton 1× lang, 2× kurz")
+	await wait(1.5)
+	check(pc.state == OfficePC.S.POST, "Gerät bleibt an und piept weiter (kein Boot)")
+	check("Power-Taste 4 s" in f._tipp_text() or "4 s" in f._tipp_text(), "Tipp: 4 s halten zum Ausschalten (%s)" % f._tipp_text())
+	pc.press_power()
+	check(pc.state == OfficePC.S.POST, "Kurzer Druck schaltet nicht aus")
+	pc.force_off()
+	check(pc.state == OfficePC.S.OFF and f.malus.is_empty(), "4 s halten: aus, ohne Abzug (kein OS lief)")
+	if mode == "keine":
+		f.ask_question("tausch")
+		f.save_doc({"fa": true, "ram_defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Riegel defekt“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt14("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.ram_einrasten("B2")
+	check(not pc.ram_lose.is_empty(), "Bei geschlossenem Gehäuse kommt man nicht an den Riegel")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot14_ram()
+	pc.ram_einrasten("A2")
+	check(pc.ram_lose == ["B2"], "A2 sitzt bereits fest")
+	pc.ram_einrasten("B2")
+	check(pc.ram_lose.is_empty(), "Riegel in B2 eingerastet")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt14("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.3)
+	check(m2.shows_desktop() and "krueger" in m2.status_text(), "Monitor zeigt Desktop (krueger)")
+	if mode == "shot":
+		await _shot("1_4_03_bild")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": gm, "sicht": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 1.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt14(r["medal"])
+	if mode == "shot":
+		await _shot("1_4_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt14(medal: String) -> void:
+	check(Auftraege.medaille("1.4") == medal, "Fortschritt gespeichert: 1.4 = %s (%s)" % [medal, Auftraege.medaille("1.4")])
+	check(Auftraege.freigeschaltet("1.5") == (medal != "keine"), "Auftrag 1.5 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+func _shot14_ram() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var ram := pc.global_transform * Vector3(-0.08, 0.35, 0.004)
+	aim(Vector3(ram.x, 0, 2.8), ram)
+	await _shot("1_4_01_innen")
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("RAM-Riegel"), "RAM-Riegel lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	var b2 := pc.global_transform * Vector3(-0.08, 0.37, -0.014)
+	aim(Vector3(b2.x - 0.05, 0, 2.85), b2)
+	await _shot("1_4_02_ram_nah")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
 	Engine.time_scale = 4.0
 
 
