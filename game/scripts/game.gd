@@ -1,0 +1,68 @@
+extends Node
+## Globaler Zugriffspunkt (Autoload "Game"): Referenzen auf Spielobjekte,
+## Eingabebelegung und kleine Hilfsfunktionen.
+
+var hud = null
+var player = null
+var pc = null
+var fall = null
+var strip = null
+var monitors: Array = []
+var cables: Dictionary = {}
+## Flächen, auf denen Kabel aufliegen: [Rect2 (x/z), Höhe]
+var surfaces: Array = []
+var bench_pc_pos := Vector3.ZERO
+var bench_schuko_rest := Transform3D.IDENTITY
+
+
+func _ready() -> void:
+	_key("move_forward", [KEY_W, KEY_UP])
+	_key("move_back", [KEY_S, KEY_DOWN])
+	_key("move_left", [KEY_A, KEY_LEFT])
+	_key("move_right", [KEY_D, KEY_RIGHT])
+	_key("interact", [KEY_E], MOUSE_BUTTON_LEFT)
+	_key("alt", [KEY_R], MOUSE_BUTTON_RIGHT)
+	_key("drop", [KEY_Q])
+	_key("inspect", [KEY_F])
+	_key("ticket", [KEY_N])
+	_key("help", [KEY_H, KEY_F1])
+
+
+func _key(action: String, keys: Array, mouse := 0) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+	if mouse != 0:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = mouse
+		InputMap.action_add_event(action, mb)
+
+
+func msg(t: String) -> void:
+	print("[Info] ", t)
+	if hud:
+		hud.msg(t)
+
+
+func add_time(sec: float, _reason := "") -> void:
+	if fall:
+		fall.add_time(sec)
+
+
+func on_plug_changed(plug, inserted: bool) -> void:
+	if fall:
+		fall.on_plug_changed(plug, inserted)
+
+
+## Höhe der Auflagefläche unter einem Punkt (Boden = 0).
+func surface_height(p: Vector3) -> float:
+	var h := 0.0
+	for s in surfaces:
+		var r: Rect2 = s[0]
+		if r.has_point(Vector2(p.x, p.z)) and p.y > s[1] - 0.15:
+			h = maxf(h, s[1])
+	return h
