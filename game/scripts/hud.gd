@@ -27,37 +27,22 @@ var result_panel: PanelContainer
 var result_text: RichTextLabel
 var _on_restart: Callable
 
-const HELP_TITEL := "NEUSTART-AKADEMIE – Auftrag 1.1: „Der PC geht nicht an“"
-
-const HELP_LINKS := """STEUERUNG
-WASD – bewegen
-Maus – umsehen
-E / Linksklick – benutzen, aufnehmen, einstecken
-R / Rechtsklick – andrücken, PC drehen, Monitor schwenken
-Q – gehaltenen Stecker hier ablegen
-F – Nahansicht (Inspektion) an/aus
-T – Zeitraffer an/aus (Arbeitszeit läuft mit)
-N – Ticket öffnen
-H – Hilfe
-Esc – Maus freigeben
-1–9 – Antwort im Dialog wählen
-
-AM PC SITZEN
-Monitor mit [E] benutzen: alle Tasten gehen an Fenster OS.
-[Esc] 1 s halten – aufstehen"""
-
-const HELP_RECHTS := """WERKSTATT
-Du bist Level-1-Support im Systemhaus. Ein Kunde wartet am Tresen.
-Drei Werkbänke mit unterschiedlichen Monitoren. Strom und Netzwerk kommen aus dem Kabelkanal; Monitore brauchen ihr eigenes Netzkabel. Netzwerkdosen müssen im Serverschrank auf den Switch gepatcht sein. Ersatzkabel liegen in den Schubladen.
-
-Blau umrandet = anvisiert.
-Grün = passende freie Buchse für den Stecker in deiner Hand.
-
-BEWERTUNG
-Bronze: Fehler behoben
-Silber: + Funktionstest mit Bild und sauberem Herunterfahren, dokumentiert
-Gold: + Sonderleistung und innerhalb der Richtzeit"""
-
+const HELP_TITEL := "Steuerung"
+## Kompakte Tastenübersicht: [Tasten, Beschreibung]; links Bewegen/Werkstatt, rechts Hilfen
+const HELP_LINKS := [
+	[["W", "A", "S", "D"], "bewegen"],
+	[["E", "Maus links"], "benutzen, aufnehmen, einstecken"],
+	[["R", "Maus rechts"], "andrücken, drehen, schwenken"],
+	[["Q"], "Stecker hier ablegen"],
+	[["F"], "Nahansicht"],
+]
+const HELP_RECHTS := [
+	[["T"], "Tipp zur aktuellen Lage"],
+	[["N"], "Ticket"],
+	[["Z"], "Zeitraffer an/aus"],
+	[["H"], "diese Übersicht"],
+	[["Esc"], "Maus freigeben · am PC 1 s halten: aufstehen"],
+]
 
 
 const C_BG := Color(0.06, 0.08, 0.11, 0.94)
@@ -123,20 +108,31 @@ func _ready() -> void:
 	inspect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspect_panel.visible = false
 
-	# Hilfe: zwei Spalten, damit sie auch bei kleinen Fenstern ganz aufs Bild passt
-	help_panel = _center_panel(1180)
+	# Hilfe: kompakte Tastenübersicht mit Tastenkappen, zwei Spalten
+	help_panel = _center_panel(980)
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 14)
 	help_panel.add_child(hv)
 	_label(HELP_TITEL, 22, hv).add_theme_color_override("font_color", Color(0.65, 0.85, 1.0))
 	var hc := HBoxContainer.new()
-	hc.add_theme_constant_override("separation", 36)
+	hc.add_theme_constant_override("separation", 40)
 	hv.add_child(hc)
-	for t in [HELP_LINKS, HELP_RECHTS]:
-		var hl := _label(t, 17, hc)
-		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hl.custom_minimum_size.x = 540
+	for spalte in [HELP_LINKS, HELP_RECHTS]:
+		var sv := VBoxContainer.new()
+		sv.add_theme_constant_override("separation", 10)
+		sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hc.add_child(sv)
+		for z in spalte:
+			var reihe := HBoxContainer.new()
+			reihe.add_theme_constant_override("separation", 6)
+			sv.add_child(reihe)
+			for t in z[0]:
+				reihe.add_child(Tastenkappe.erstellen(t))
+			var bl := _label(z[1], 17, reihe)
+			bl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			bl.custom_minimum_size.x = 8
+	var ziel := _label("Bronze: behoben · Silber: + Funktionstest dokumentiert · Gold: + Sonderleistung in der Richtzeit", 15, hv)
+	ziel.add_theme_color_override("font_color", C_MUTED)
 	_label("Klicke ins Fenster, um zu starten.", 17, hv).add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
 
 	# Dialog: unten mittig, Porträt links, Sprechblase, nummerierte Antworten
@@ -284,7 +280,7 @@ static func _theme() -> Theme:
 
 func _label(text: String, size: int, parent: Node = null) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = text.replace("\r", "")   # Windows-Checkout mit CRLF: sonst doppelte Zeilen
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_constant_override("outline_size", 6)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))

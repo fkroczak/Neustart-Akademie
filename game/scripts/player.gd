@@ -117,6 +117,10 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("fast"):
 		Game.toggle_fast()
 		Game.msg("Zeitraffer x%d – Spielzeit läuft schneller (z. B. beim Warten auf den Start)." % int(Game.FAST) if Game.speed > 1.0 else "Zeitraffer aus – Echtzeit.")
+	if Input.is_action_just_pressed("tipp") and Game.fall:
+		var tp: String = Game.fall.tipp()
+		if tp != "":
+			Game.msg("Tipp: " + tp)
 	if Input.is_action_just_pressed("drop") and held_plug:
 		held_plug.ablegen_an(_ablagepunkt(), rotation.y)
 		Game.msg("%s abgelegt." % held_plug.label_text)

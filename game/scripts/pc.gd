@@ -13,7 +13,7 @@ enum S { OFF, POST, BOOT, RUNNING, SHUTDOWN }
 const W := 0.18
 const H := 0.38
 const D := 0.40
-const POST_TIME := 8.0       ## Sekunden (Echtzeit) – mit [T] Zeitraffer überspringbar
+const POST_TIME := 8.0       ## Sekunden (Echtzeit) – mit [Z] Zeitraffer überspringbar
 const BOOT_TIME := 25.0
 const SHUTDOWN_TIME := 10.0
 const BIOS := "uefi_ami"
@@ -337,7 +337,7 @@ func cut_power() -> void:
 func _start_post() -> void:
 	if not _ff_tip:
 		_ff_tip = true
-		Game.msg("Tipp: Beim Warten auf Start/Updates [T] drücken = Zeitraffer x10 (die Arbeitszeit läuft dabei mit).")
+		Game.msg("Tipp: Beim Warten auf Start/Updates [Z] drücken = Zeitraffer x10 (die Arbeitszeit läuft dabei mit).")
 	state = S.POST
 	t = 0.0
 	beeped = false

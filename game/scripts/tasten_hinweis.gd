@@ -95,7 +95,7 @@ func anzeigen(text: String) -> void:
 			var kappe := Control.new()
 			kappe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var d := 2.0 * (RADIUS + RING_ABSTAND + RING_BREITE)
-			kappe.custom_minimum_size = Vector2(d, d)
+			kappe.custom_minimum_size = Vector2(maxf(d, Tastenkappe.breite(t["taste"]) + 4.0), d)
 			kappe.draw.connect(_zeichne.bind(kappe, t["taste"], t["halten"]))
 			reihe.add_child(kappe)
 			var l := _label(t["text"], 19, Color(0.95, 0.96, 0.98))
@@ -131,13 +131,7 @@ func _zeichne(c: Control, taste: String, ist_halten: bool) -> void:
 		c.draw_arc(m, r_ring, 0, TAU, 48, C_RING_LEER, RING_BREITE, true)
 	if aktiv:
 		c.draw_arc(m, r_ring, -PI / 2, -PI / 2 + TAU * clampf(halten, 0, 1), 48, C_RING, RING_BREITE, true)
-	c.draw_circle(m + Vector2(0, 1.5), RADIUS, Color(0, 0, 0, 0.45))
-	c.draw_circle(m, RADIUS, C_KAPPE)
-	var font := c.get_theme_default_font()
-	var fs := 18 if taste.length() == 1 else 12
-	var w := font.get_string_size(taste, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	var basis := m + Vector2(-w.x / 2.0, (font.get_ascent(fs) - font.get_descent(fs)) / 2.0)
-	c.draw_string(font, basis, taste, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, C_TASTE)
+	Tastenkappe.zeichnen(c, m, taste)
 
 
 ## Halbtransparentes Feld, das sich um seinen Inhalt schmiegt.

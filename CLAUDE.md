@@ -30,7 +30,7 @@ game/                  Godot-Projekt (project.godot)
 | `player.gd` | Egoperspektive, Zielhilfe, Hervorhebung, Halten-Interaktion |
 | `hud.gd` | gesamte Oberfläche (Dialoge, Ticket, Ergebnis, Meldungen) |
 | `bildschirmmodus.gd` | Am PC sitzen: Kamera vor dem Monitor, alle Tasten gehen an Fenster OS (Spieltasten gesperrt), Klicken nur mit Maus, Tasten nur mit Tastatur am PC; `[Esc]` 1 s halten verlässt |
-| `tasten_hinweis.gd` | Tasten-Hinweise unter dem Fadenkreuz: zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten |
+| `tasten_hinweis.gd`, `tastenkappe.gd` | Tasten-Hinweise unter dem Fadenkreuz: zerlegt Prompts in Tastenkappe + Beschreibung, Fortschrittsring beim Halten; Tastenkappe im Look einer echten Taste (auch in der Hilfe [H]) |
 | `build.gd`, `beep_codes.gd` | Geometrie-Helfer; BIOS-Signaltontabellen und Tonerzeugung |
 
 ## Ausführen und testen
@@ -82,12 +82,12 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 - **Netzwerk:** Ports tragen Meta `net` (`nic`, `jack`, `panel`, `switch`, `fw`) und ggf. `idx`/`panel`. `Netzwerk.trace()` folgt Patchkabeln und den fest verlegten Strecken Dose ↔ Patchpanel. Neue Netzwerkgeräte bekommen eine passende `net`-Rolle.
 - **Ablagen in bewegten Objekten:** `Plug.set_rest_local(node, xform)` bzw. `set_rest(xform, node)` – der Stecker wandert mit (Schublade, getragener PC).
 - **Interaktion:** `Clickable` mit `prompt_cb`, `on_interact` (E), `on_alt` (R), `on_hold` (4 s halten), `inspect_text`/`inspect_cb` (Nahansicht F). Prompts nennen die Taste: `"Objekt – [E] Aktion · [R] Aktion"`. `TastenHinweis` zeigt den Text vor der ersten Taste als Titel und jede `[Taste]` als eigene Zeile; enthält die Beschreibung „halten“, füllt sich beim Gedrückthalten ein Ring um die Taste.
-- **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[T]` schaltet Zeitraffer ×10.
+- **Zeit:** Handgriffe kosten Spielzeit über `Game.add_time(sekunden)` (realistische Dauer des Handgriffs). Die Uhr läuft in Echtzeit, `[Z]` schaltet Zeitraffer ×10 (logischer Keycode, passt auf QWERTZ und QWERTY). `[T]` gibt einen Tipp zur Lage (`Fall1.tipp()`, kostet 30 s).
 - **Meldungen:** `Game.msg(text)` für kurze Rückmeldungen; Fall-Ereignisse mit `fall.log_event()` für die Nachbesprechung protokollieren.
 
 ## Neuen Fall anlegen
 
-Vorlage ist `fall1.gd`. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
+Vorlage ist `fall1.gd`. Ein Fall trägt seine `AUFTRAG_ID` aus `Auftraege.KATALOG` (dort `spielbar: true` setzen) und meldet das Ergebnis mit `Auftraege.eintragen()`. Ein Fall definiert: Kundenfragen (`QUESTIONS` mit Antwort und Notiz; `"falle": true` = Fangfrage mit Abzug), Ticketzeilen (`DOC_LINES`, inklusive falscher Antworten als Ablenkung), `_doc_truth()` (was wirklich getan wurde), `evaluate()` (Kriterien je Medaille) und `_result_bbcode()` (Nachbesprechung mit idealem Weg). Fehler werden in `main.gd` bzw. künftig im Fall selbst am Gerät eingebaut. Neue Fälle immer mit Testmodus in `test_runner.gd`. Die Reihenfolge der Fälle folgt dem Fallkatalog im Konzept.
 
 ## Oberfläche und Texte
 

@@ -6,7 +6,7 @@ extends Node
 const AUFTRAG_ID := "1.1"        ## Eintrag in Auftraege.KATALOG
 const TITEL := "Auftrag 1.1: „Der PC geht nicht an“"
 const RICHTZEIT := 900.0          ## 15 min Spielzeit
-const TIME_SCALE := 1.0           ## Echtzeit; Zeitraffer über Game.speed ([T])
+const TIME_SCALE := 1.0           ## Echtzeit; Zeitraffer über Game.speed ([Z])
 const START_CLOCK := 9.0 * 3600.0
 const AW_MINUTEN := 15
 const AW_PREIS := 22.5            ## € netto je angefangene 15 min
@@ -24,6 +24,13 @@ const QUESTIONS := [
 	{"id": "daten", "frage": "Sind wichtige Daten auf dem Gerät – gibt es eine Sicherung?",
 		"antwort": "Ja, meine ganze Buchhaltung! Gesichert hab ich ehrlich gesagt noch nie ...",
 		"notiz": "Datensicherung ansprechen ist professionell (Haftung, DSGVO) – Folgeauftrag möglich."},
+	# Fangfragen: unprofessionell oder voreilig, kosten Punkte
+	{"id": "kennwort", "falle": true, "frage": "Können Sie mir Ihr Kennwort für den PC aufschreiben?",
+		"antwort": "Äh ... muss das wirklich sein? Da sind meine ganzen Bankdaten drauf.",
+		"notiz": "Falle: Kennwörter nie erfragen oder notieren (Datenschutz). Für Tests meldet sich der Kunde selbst an oder es gibt ein Testkonto."},
+	{"id": "netzteil", "falle": true, "frage": "Soll ich Ihnen gleich ein neues Netzteil einbauen?",
+		"antwort": "Was kostet das denn? Ist es denn kaputt?",
+		"notiz": "Falle: Erst diagnostizieren, dann Teile tauschen. Methode vor Glück – ein Tausch ohne Befund kostet den Kunden Geld."},
 ]
 
 const DOC_LINES := [
@@ -113,7 +120,7 @@ func _clock_text() -> String:
 	var now := int(START_CLOCK + game_time)
 	var t := "%02d:%02d Uhr   ·   Arbeitszeit %s / Richtzeit %s" % [now / 3600, (now / 60) % 60, mmss(game_time), mmss(richtzeit)]
 	if Game.speed > 1.0:
-		t += "      >> ZEITRAFFER x%d  [T] beendet" % int(Game.speed)
+		t += "      >> ZEITRAFFER x%d  [Z] beendet" % int(Game.speed)
 	return t
 
 
@@ -131,6 +138,50 @@ func _objective() -> String:
 	if not ever_powered:
 		return "Finde heraus, warum der PC nicht startet."
 	return "Teste das Gerät gründlich, dokumentiere im Ticket [N] und übergib es dem Kunden."
+
+
+# ---------------------------------------------------------------- Tipp
+
+## Tipp zur aktuellen Lage ([T]): nennt den nächsten sinnvollen Prüfschritt, nicht die Lösung
+## auf einmal. Kostet 30 s Spielzeit und wird in der Nachbesprechung protokolliert.
+func tipp() -> String:
+	if finished:
+		return ""
+	add_time(30)
+	var t := _tipp_text()
+	log_event("Tipp genutzt")
+	return t
+
+
+func _tipp_text() -> String:
+	var pc: OfficePC = Game.pc
+	if not ticket_created:
+		return "Sprich %s am Tresen an [E]. Frag nach, was genau passiert, und nimm dann das Gerät an." % kunde
+	if carrying:
+		return "Stell den PC an einer Werkbank ab. Schau vorher, welche Bildausgänge er hat: Der Monitor muss dazu passen."
+	if not pc_on_bench and not ever_powered:
+		return "Nimm den PC vom Tresen [E] und trag ihn zu einer Werkbank in der Werkstatt."
+	if not ever_powered:
+		var schuko = Game.cables["power"].plug_a if Game.cables.has("power") else null
+		if schuko != null and schuko.state != "plugged":
+			return "Der PC braucht Strom: Steck das Kundenkabel in eine Steckdose im Kabelkanal der Werkbank."
+		if pc.c14.plug == null or not pc.c14.plug.seated:
+			return "Kein Lebenszeichen: Schau dir die Rückseite in der Nahansicht [F] an. Sitzt das Kaltgerätekabel ganz im Netzteil?"
+		if not pc.psu_on:
+			return "Kabel steckt fest, aber nichts passiert? Prüf den Schalter am Netzteil auf der Rückseite: I = ein, O = aus."
+		return "Drück die Power-Taste vorne am Gehäuse [E]."
+	var mit_bild := false
+	for c in cycles:
+		mit_bild = mit_bild or c["with_image"]
+	if not mit_bild:
+		return "Ohne Bild kein Funktionstest: Monitor ans Netz (Kabelkanal) und per HDMI oder DisplayPort ans Mainboard anschließen, dann neu starten."
+	if pc.state != OfficePC.S.OFF:
+		return "Fahr den PC ordnungsgemäß herunter: kurz auf die Power-Taste drücken, nicht 4 s halten."
+	if not doc.get("test1", false):
+		return "Dokumentiere im Ticket [N] nur, was du wirklich festgestellt und getan hast. Falsche Haken kosten Silber und Gold."
+	if not informed:
+		return "Erkläre %s die Ursache, bevor du das Gerät übergibst." % kunde
+	return "Alles erledigt? Bring den PC zum Tresen und übergib ihn."
 
 
 # ---------------------------------------------------------------- Kunde
@@ -159,6 +210,8 @@ func ask_question(id: String) -> void:
 	for q in QUESTIONS:
 		if q["id"] == id:
 			asked[id] = true
+			if q.get("falle", false):
+				malus.append([-5, "Fangfrage gestellt: " + q["frage"]])
 			add_time(30)
 			last_line = "„%s“\n\nNotiz: %s" % [q["antwort"], q["notiz"]]
 			log_event("Kundenfrage: " + q["frage"])
@@ -508,7 +561,9 @@ func evaluate() -> Dictionary:
 		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit)]],
 	]
 	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
-	points += asked.size() * 2
+	for q in QUESTIONS:
+		if asked.has(q["id"]) and not q.get("falle", false):
+			points += 2
 	for m in malus:
 		points += m[0]
 	var aw := int(ceil(game_time / (AW_MINUTEN * 60.0)))
