@@ -36,8 +36,12 @@ func _ready() -> void:
 	Game.pc = null
 	Game.player = null
 	Game.net = null
-	# Testmodi außer "menu" starten direkt Auftrag 1.1
-	if mode != "" and mode != "menu":
+	# Testmodi außer "menu" starten direkt Auftrag 1.1, "tages" einen Tagesauftrag
+	if mode == "tages":
+		Game.auftrag = "tag"
+		Game.tagesauftrag = {"datum": "2026-12-21", "nr": 2, "kunde": "Frau Okafor", "art": "Steuerbüro",
+			"geraet": "Büro-PC", "titel": "„Geht nicht an“", "fehler": ["hw-netzteilschalter-aus"], "richtzeit": 10, "lohn": 15}
+	elif mode != "" and mode != "menu":
 		Game.auftrag = "1.1"
 	_environment()
 	_room()
@@ -49,7 +53,7 @@ func _ready() -> void:
 	var hud := HUD.new()
 	add_child(hud)
 	Game.hud = hud
-	var fall := Fall1.new()
+	var fall: Fall1 = FallTages.new() if Game.auftrag == "tag" else Fall1.new()
 	add_child(fall)
 	Game.fall = fall
 	_customer()
@@ -58,6 +62,7 @@ func _ready() -> void:
 	_network()
 	_lab_details()
 	_cables()
+	fall.fehler_einbauen()
 	_player()
 	hud.show_help(true)
 	_add_runner()
@@ -195,7 +200,8 @@ func _counter() -> void:
 
 func _customer() -> void:
 	var c := Clickable.new()
-	c.display_name = "Herr Albers"
+	var k: String = Game.fall.kunde
+	c.display_name = k
 	c.position = Vector3(0.0, 0, -3.75)
 	add_child(c)
 	var mi := MeshInstance3D.new()
@@ -217,12 +223,12 @@ func _customer() -> void:
 	Build.box(c, Vector3(0.12, 0.4, 0.14), Vector3(-0.09, 0.2, 0), Color(0.2, 0.2, 0.25))
 	Build.box(c, Vector3(0.12, 0.4, 0.14), Vector3(0.09, 0.2, 0), Color(0.2, 0.2, 0.25))
 	Build.collider(c, Vector3(0.6, 1.8, 0.4), Vector3(0, 0.9, 0))
-	var name_l := Build.label(c, "Herr Albers (Kunde)", Vector3(0, 1.95, 0), 48, Color(1, 1, 1), 0.002)
+	var name_l := Build.label(c, "%s (%s)" % [k, Game.fall.kunde_bez], Vector3(0, 1.95, 0), 48, Color(1, 1, 1), 0.002)
 	name_l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_l.outline_size = 8
-	c.prompt_cb = func(_p): return "Herr Albers (Kunde) – [E] ansprechen"
+	c.prompt_cb = func(_p): return "%s (%s) – [E] ansprechen" % [k, Game.fall.kunde_bez]
 	c.on_interact = func(_p): Game.fall.talk_customer()
-	c.inspect_text = "Herr Albers, Privatkunde. Hat seinen Office-PC mitgebracht."
+	c.inspect_text = "%s, %s. Hat den PC mitgebracht." % [k, Game.fall.rolle]
 
 
 func _pc(fall: Fall1) -> void:

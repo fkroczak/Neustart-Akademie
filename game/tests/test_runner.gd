@@ -15,6 +15,11 @@ func _ready() -> void:
 	Game.speed = Game.FAST
 	Auftraege.pfad = "user://test_fortschritt.cfg"
 	Einstellungen.pfad = "user://test_einstellungen.cfg"
+	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
+	if mode == "tages":
+		Tagesauftraege.zuruecksetzen()
+		_tages_test.call_deferred()
+		return
 	if mode == "menu":
 		fails = menu_fails
 		_menu_test.call_deferred()
@@ -434,6 +439,8 @@ func _menu_test() -> void:
 			m.zeige("tages")
 			await get_tree().process_frame
 			check(m.tages_buttons.size() == 3, "Tagesaufträge im Menü gelistet")
+			check(not m.tages_buttons[0].disabled and m.tages_buttons[0].text == "Annehmen", "Tagesauftrag annehmbar")
+			check(m.kasse_label != null and m.kasse_label.text.contains("Werkstattkasse"), "Werkstattkasse angezeigt")
 			await _shot("12b_tagesauftraege")
 			m.zeige("auftraege")
 			await _shot("12_hauptmenue")
@@ -460,6 +467,60 @@ func _menu_test() -> void:
 			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
 			Auftraege.zuruecksetzen()
 			_finish()
+
+
+## Tagesauftrag (main.gd setzt ihn im Modus "tages"): Laufkundin mit nur dem Netzteilschalter-Fehler.
+func _tages_test() -> void:
+	await wait(0.3)
+	var f = Game.fall
+	var pc: OfficePC = Game.pc
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var buch_vorher := Auftraege.medaille("1.1")
+	check(f is FallTages and f.kunde == "Frau Okafor" and f.kuerzel == "FO", "Tagesauftrag: Laufkundin Frau Okafor")
+	check(is_equal_approx(f.richtzeit, 600.0), "Richtzeit aus dem Tagesauftrag (10 min)")
+	check(pc.c14.plug.seated and not pc.psu_on, "Nur der Fehler der Kundin ist eingebaut (Kabel fest, Schalter auf O)")
+	var kunde_obj: Clickable = null
+	for c in get_parent().get_children():
+		if c is Clickable and c.display_name == "Frau Okafor":
+			kunde_obj = c
+	check(kunde_obj != null, "Kundin steht am Tresen")
+	Game.hud.show_help(false)
+	aim(Vector3(0, 0, -1.9), Vector3(0, 1.4, -3.75))
+	await _shot("20_tagesauftrag")
+	f.ask_question("was")
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(0.5)
+	wb.duct.sockets[0].try_insert(pw.plug_a)
+	check(not pc.has_power(), "Schalter auf O: kein Strom")
+	pc.toggle_psu()
+	pc.port("hdmi").try_insert(kab["hdmi"].plug_a)
+	wb.duct.sockets[1].try_insert(kab["mpower"].plug_a)
+	wb.monitor.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet")
+	await wait(0.5)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.OFF, 60.0), "Heruntergefahren")
+	# Kabel-Zeile wäre hier falsch: bei Frau Okafor steckte es fest
+	f.save_doc({"fa": true, "sicht": true, "schalter": true, "test1": true})
+	var r1: Dictionary = f.evaluate()
+	check(r1["false_claims"].size() == 1, "Nicht vorhandener Fehler im Ticket gilt als falsche Angabe")
+	f.save_doc({"fa": true, "schalter": true, "test1": true, "kunde": true})
+	f.inform()
+	check(f.last_line.contains("Schalter") and not f.last_line.contains("Kabel"), "Kundin bekommt die richtige Ursache erklärt")
+	var r: Dictionary = f.handover()
+	check(r["medal"] == "silber", "Tagesauftrag mit Silber (%s)" % r["medal"])
+	await _shot("21_tages_ergebnis")
+	check(r.get("lohn", 0) == 15 and Tagesauftraege.kasse() == 15, "Voller Lohn beim ersten Mal (%d €)" % r.get("lohn", 0))
+	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
+	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
+	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	Tagesauftraege.zuruecksetzen()
+	_finish()
 
 
 func _screenshots() -> void:

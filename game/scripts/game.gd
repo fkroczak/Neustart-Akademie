@@ -4,6 +4,8 @@ extends Node
 
 ## Gewählter Auftrag (Auftraege.KATALOG-id); leer = Hauptmenü zeigen
 var auftrag := ""
+## Gewählter Tagesauftrag (Tagesauftraege.fuer_tag()); gilt, wenn auftrag == "tag"
+var tagesauftrag: Dictionary = {}
 var hud = null
 var player = null
 var pc = null
