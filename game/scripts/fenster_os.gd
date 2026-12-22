@@ -53,7 +53,7 @@ var ereignisse: Array = []
 var _abgesichert_ebene: ColorRect = null
 ## Hexadezimale Stoppcodes zu den Namen (Microsoft Bug Check Code Reference)
 const STOPPCODES := {"MEMORY_MANAGEMENT": "0x0000001A", "INACCESSIBLE_BOOT_DEVICE": "0x0000007B", "VIDEO_TDR_FAILURE": "0x00000116",
-	"IRQL_NOT_LESS_OR_EQUAL": "0x0000000A", "DRIVER_IRQL_NOT_LESS_OR_EQUAL": "0x000000D1", "PAGE_FAULT_IN_NONPAGED_AREA": "0x00000050"}
+	"IRQL_NOT_LESS_OR_EQUAL": "0x0000000A", "DRIVER_IRQL_NOT_LESS_OR_EQUAL": "0x000000D1", "WHEA_UNCORRECTABLE_ERROR": "0x00000124", "PAGE_FAULT_IN_NONPAGED_AREA": "0x00000050"}
 var neuer_computername := ""
 var energieplan := "Ausbalanciert (empfohlen)"
 var schnellstart := true

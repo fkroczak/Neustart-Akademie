@@ -22,6 +22,11 @@ var zeit_gesetzt := true       ## Echtzeituhr gestellt
 var xmp := true                ## Speicherprofil XMP I (DDR5-6000) statt Auto (DDR5-4800)
 ## Speicher manuell übertaktet (DDR5-6800, 1,45 V, Auftrag 3.3); hat Vorrang vor xmp
 var ram_oc := false
+## CPU manuell übertaktet (5,6 GHz bei 1,40 V, Auftrag 3.5)
+var cpu_oc := false
+## Zeilen der UEFI-Seite „Main“: Uhr, Speicherprofil, Onboard-LAN, SATA-Modus, CPU-Takt
+const ZEILEN := 5
+var _standard_geladen := false
 var onboard_lan := true        ## Onboard-LAN-Controller aktiviert
 var sata_modus := "AHCI"       ## Controller-Modus SATA/NVMe: "AHCI" (Werkseinstellung) oder "RAID" (Auftrag 3.1)
 var fehler := false            ## CMOS-Prüfsumme falsch: POST hält mit „Press F1 to Run SETUP“
@@ -77,6 +82,7 @@ func loeschen() -> void:
 	zeit_gesetzt = false
 	xmp = false
 	ram_oc = false
+	cpu_oc = false
 	onboard_lan = true
 	sata_modus = "AHCI"
 	fehler = true
@@ -115,16 +121,17 @@ func post_meldung() -> String:
 
 func setup_oeffnen() -> void:
 	auswahl = 0
-	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp, "oc": ram_oc, "lan": onboard_lan, "sata": sata_modus}
+	_standard_geladen = false
+	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp, "oc": ram_oc, "cpu": cpu_oc, "lan": onboard_lan, "sata": sata_modus}
 
 
 func setup_taste(code: int) -> bool:
 	match code:
 		KEY_UP:
-			auswahl = (auswahl + 3) % 4
+			auswahl = (auswahl + ZEILEN - 1) % ZEILEN
 			Game.add_time(1)
 		KEY_DOWN:
-			auswahl = (auswahl + 1) % 4
+			auswahl = (auswahl + 1) % ZEILEN
 			Game.add_time(1)
 		KEY_ENTER, KEY_KP_ENTER:
 			Game.add_time(Peripherie.eingabe_zeit(10) if auswahl == 0 else 3)
@@ -142,6 +149,18 @@ func setup_taste(code: int) -> bool:
 					_entwurf["lan"] = not _entwurf["lan"]
 				3:
 					_entwurf["sata"] = "RAID" if _entwurf.get("sata", sata_modus) == "AHCI" else "AHCI"
+				4:
+					# Manuelle CPU-Werte verwerfen (Takt und Spannung wieder automatisch)
+					_entwurf["cpu"] = false
+		KEY_F9:
+			# Optimierte Standardwerte (AMI Aptio: F9); die Uhr bleibt, sie gehört nicht zu den Einstellungen
+			Game.add_time(5)
+			_entwurf["xmp"] = false
+			_entwurf["oc"] = false
+			_entwurf["cpu"] = false
+			_entwurf["lan"] = true
+			_entwurf["sata"] = "AHCI"
+			_standard_geladen = true
 		KEY_F10:
 			speichern()
 			return true
@@ -153,6 +172,8 @@ func speichern() -> void:
 		zeit_gesetzt = true
 	xmp = _entwurf["xmp"]
 	ram_oc = _entwurf.get("oc", ram_oc)
+	var cpu_vorher := cpu_oc
+	cpu_oc = _entwurf.get("cpu", cpu_oc)
 	var lan_vorher := onboard_lan
 	var sata_vorher := sata_modus
 	onboard_lan = _entwurf.get("lan", onboard_lan)
@@ -165,8 +186,13 @@ func speichern() -> void:
 			"gestellt" if zeit_gesetzt else "NICHT gestellt", "manuell DDR5-6800" if ram_oc else ("XMP I" if xmp else "Auto")])
 		if lan_vorher != onboard_lan:
 			Game.fall.log_event("UEFI: Onboard-LAN-Controller %s" % ("aktiviert" if onboard_lan else "deaktiviert"))
+		if _standard_geladen:
+			Game.fall.log_event("UEFI: Standardwerte geladen (F9)")
+		if cpu_vorher != cpu_oc:
+			Game.fall.log_event("UEFI: CPU-Übertaktung zurückgenommen (Takt und Spannung automatisch)")
 		if sata_vorher != sata_modus:
 			Game.fall.log_event("UEFI: SATA-Modus %s statt %s" % [sata_modus, sata_vorher])
+	_standard_geladen = false
 	gespeichert.emit()
 
 
@@ -180,10 +206,11 @@ func bios_text() -> String:
 	s += "%s Speicherprofil:  %s\n" % ["  >" if auswahl == 1 else "   ", profil]
 	s += "%s Onboard-LAN-Controller:  %s\n" % ["  >" if auswahl == 2 else "   ", "Aktiviert" if _entwurf.get("lan", onboard_lan) else "Deaktiviert"]
 	s += "%s SATA-Modus:  %s\n" % ["  >" if auswahl == 3 else "   ", _entwurf.get("sata", sata_modus)]
+	s += "%s CPU-Takt:  %s\n" % ["  >" if auswahl == 4 else "   ", "Manuell (5,6 GHz, 1,40 V)" if _entwurf.get("cpu", cpu_oc) else "Auto"]
 	if pc.get("flashback") != null:
 		s += "    BIOS-Version:  %s\n" % pc.flashback.version
 	s += "    CMOS-Batterie:  %s\n\n" % ("OK" if spannung() >= MIN_SPANNUNG else "Schwach")
-	s += "Enter ändern · F10 Speichern · Esc Verwerfen"
+	s += "Enter ändern · F9 Standard · F10 Speichern · Esc Verwerfen"
 	return s
 
 
