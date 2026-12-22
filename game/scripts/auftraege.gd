@@ -36,7 +36,7 @@ const KATALOG := [
 	{"id": "4.4", "kapitel": 4, "titel": "„Kein Zugriff auf den Ordner“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.5", "kapitel": 4, "titel": "„Intranet nicht erreichbar“", "richtzeit": 30, "spielbar": true},
 	{"id": "4.6", "kapitel": 4, "titel": "„Postfach für die neue Kollegin“", "richtzeit": 20, "spielbar": true},
-	{"id": "4.7", "kapitel": 4, "titel": "„Neues Notebook ins Firmennetz“", "richtzeit": 30, "spielbar": false},
+	{"id": "4.7", "kapitel": 4, "titel": "„Neues Notebook ins Firmennetz“", "richtzeit": 45, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",

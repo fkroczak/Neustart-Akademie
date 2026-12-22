@@ -1,0 +1,192 @@
+class_name FensterGeraete
+extends RefCounted
+## Geräteverwaltung des fiktiven Cloud-Dienstes „Wolke 365“ im Weitblick Browser (Win+R „geraete.wolke365.de“),
+## aufgebaut wie gängige MDM-Portale: Geräte (Konformität, Details mit Gründen, Synchronisieren,
+## Wiederherstellungsschlüssel), Gruppen (Mitglieder) und Richtlinien (Zuweisung, aktivieren/deaktivieren).
+## Daten: Kundendomaene.aktiv.geraete. Keine Koordinaten; Fenster im SubViewport von Fenster OS.
+
+const AKZENT := Color(0.0, 0.37, 0.72)
+const SEITEN := ["Geräte", "Gruppen", "Richtlinien"]
+
+
+static func oeffnen(os) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Weitblick Browser – geraete.wolke365.de", "netz")
+	f.custom_minimum_size = Vector2(980, 500)
+	if not FensterAD.erreichbar(os):
+		f.inhalt.add_child(FensterKonsolen._label("Hmm … diese Seite ist nicht erreichbar.\n\nÜberprüfen Sie die Netzwerkverbindung.", 14, FensterAD.TEXT, 900))
+		return f
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	f.inhalt.add_child(FensterKonsolen._label("Wolke 365 Geräteverwaltung · %s · angemeldet als admin@%s" % [KundenWolke.MANDANT, KundenWolke.MANDANT], 13, AKZENT))
+	var h := HBoxContainer.new()
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	h.add_theme_constant_override("separation", 12)
+	f.inhalt.add_child(h)
+	var nav := VBoxContainer.new()
+	nav.custom_minimum_size = Vector2(200, 0)
+	h.add_child(nav)
+	var seite := VBoxContainer.new()
+	seite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(seite)
+	var zustand := {"seite": SEITEN[0]}
+	# Lambdas fangen lokale Variablen als Kopie ein: Selbstbezug über das Dictionary
+	var zeigen := func():
+		var z: Callable = zustand["zeigen"]
+		for c in seite.get_children():
+			seite.remove_child(c)
+			c.queue_free()
+		match zustand["seite"]:
+			"Geräte":
+				_geraete(os, f, seite, k, z)
+			"Gruppen":
+				_gruppen(os, f, seite, k, z)
+			"Richtlinien":
+				_richtlinien(os, f, seite, k, z)
+	zustand["zeigen"] = zeigen
+	for s in SEITEN:
+		var b := FensterOSFenster.knopf(s)
+		b.custom_minimum_size = Vector2(190, 32)
+		b.pressed.connect(func():
+			zustand["seite"] = s
+			zeigen.call())
+		nav.add_child(b)
+	f.set_meta("seite", zustand)
+	f.set_meta("zeigen", zeigen)
+	zeigen.call()
+	Game.add_time(20)
+	return f
+
+
+static func _tabelle(spalten: Array, zeilen: Array, breiten: Array, hoehe := 300.0) -> Tree:
+	var alt := FensterKonsolen.tabellen_breite
+	FensterKonsolen.tabellen_breite = 710.0
+	var t := FensterKonsolen._tabelle(spalten, zeilen, breiten)
+	FensterKonsolen.tabellen_breite = alt
+	t.custom_minimum_size = Vector2(0, hoehe)
+	return t
+
+
+static func _gewaehlt(t: Tree) -> String:
+	var it := t.get_selected()
+	return it.get_text(0) if it != null else ""
+
+
+static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGeraete, zeigen: Callable) -> void:
+	seite.add_child(FensterKonsolen._label("Alle Geräte", 16))
+	var zeilen: Array = []
+	for g in k.geraete:
+		zeilen.append([g["name"], g["benutzer"], "Fenster OS " + g["os"], "Konform" if k.konform(g) else "Nicht konform", g["sync"]])
+	var t := _tabelle(["Gerätename", "Benutzer", "Betriebssystem", "Konformität", "Letzte Synchronisierung"], zeilen, [150, 110, 160, 120, 170])
+	for it in t.get_root().get_children():
+		if it.get_text(3) == "Nicht konform":
+			it.set_custom_color(3, Color(0.75, 0.15, 0.1))
+	seite.add_child(t)
+	f.set_meta("liste", t)
+	var k_d := FensterOSFenster.knopf("Details")
+	k_d.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			details(os, n))
+	var k_s := FensterOSFenster.knopf("Synchronisieren")
+	k_s.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			k.synchronisieren(n)
+			os.meldung("Synchronisieren", "%s hat die Richtlinien abgerufen.\n\nKonformität: %s" % [n, "Konform" if k.konform(k.finde(n)) else "Nicht konform"], "info")
+			zeigen.call())
+	var k_w := FensterOSFenster.knopf("Wiederherstellungsschlüssel")
+	k_w.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			var g: Dictionary = k.finde(n)
+			Game.add_time(10)
+			if Game.fall and Game.fall.has_method("schluessel_angesehen"):
+				Game.fall.schluessel_angesehen(n, g["schluessel"] != "")
+			os.meldung("Wiederherstellungsschlüssel – %s" % n, ("Wiederherstellungsschlüssel für das Systemlaufwerk C:\n\n%s\n%s\n\nNur nach Identitätsprüfung herausgeben." % [g["schluessel"].substr(0, 27), g["schluessel"].substr(28)]) if g["schluessel"] != "" else "Für dieses Gerät ist kein Wiederherstellungsschlüssel gespeichert.", "info"))
+	seite.add_child(FensterKonsolen._knopfleiste([k_d, k_s, k_w]))
+
+
+static func details(os, name: String) -> FensterOSFenster:
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	var g: Dictionary = k.finde(name)
+	var gr := k.gruende(g)
+	var t := "Gerätename: %s\nPrimärer Benutzer: %s@%s\nBetriebssystem: Fenster OS %s\nLaufwerkverschlüsselung: %s\nGruppen: %s\nLetzte Synchronisierung: %s\n\nKonformität: %s" % [
+		name, g["benutzer"], KundenWolke.MANDANT, g["os"], "an" if g["verschluesselt"] else "aus",
+		", ".join(g["gruppen"]) if not g["gruppen"].is_empty() else "(keine)", g["sync"], "Konform" if gr.is_empty() else "Nicht konform"]
+	for r in gr:
+		t += "\n  – " + r
+	Game.add_time(15)
+	if Game.fall and Game.fall.has_method("geraet_details"):
+		Game.fall.geraet_details(name, gr)
+	return os.meldung("Gerät %s" % name, t, "info" if gr.is_empty() else "warnung")
+
+
+static func _gruppen(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGeraete, zeigen: Callable) -> void:
+	seite.add_child(FensterKonsolen._label("Gerätegruppen", 16))
+	var z: Array = []
+	for gr in KundenGeraete.GRUPPEN:
+		var m: Array = k.geraete.filter(func(g): return gr in g["gruppen"]).map(func(g): return g["name"])
+		z.append([gr, ", ".join(m), KundenGeraete.GRUPPEN[gr]])
+	var t := _tabelle(["Gruppe", "Mitglieder", "Zugewiesen"], z, [150, 300, 260])
+	seite.add_child(t)
+	f.set_meta("liste", t)
+	var b := FensterOSFenster.knopf("Mitglieder verwalten")
+	b.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			mitglieder_dialog(os, n, zeigen))
+	seite.add_child(FensterKonsolen._knopfleiste([b]))
+
+
+static func mitglieder_dialog(os, gruppe: String, fertig: Callable) -> FensterOSFenster:
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	var f := FensterAD._dialog(os, "Mitglieder – %s" % gruppe, 460.0)
+	f.id = "geraete_mitglieder"
+	var v := f.inhalt
+	var info := FensterKonsolen._label("", 12, FensterAD.TEXT, 420)
+	var laden := func():
+		var m: Array = k.geraete.filter(func(g): return gruppe in g["gruppen"]).map(func(g): return g["name"])
+		info.text = "Mitglieder: %s" % (", ".join(m) if not m.is_empty() else "–")
+	laden.call()
+	v.add_child(info)
+	var wahl := OptionButton.new()
+	for g in k.geraete:
+		wahl.add_item(g["name"])
+	v.add_child(wahl)
+	var hinzu := FensterOSFenster.knopf("Hinzufügen")
+	hinzu.pressed.connect(func():
+		k.gruppe_setzen(wahl.get_item_text(wahl.selected), gruppe, true)
+		laden.call())
+	var weg := FensterOSFenster.knopf("Entfernen")
+	weg.pressed.connect(func():
+		k.gruppe_setzen(wahl.get_item_text(wahl.selected), gruppe, false)
+		laden.call())
+	var ok := FensterOSFenster.knopf("Schließen")
+	ok.pressed.connect(func():
+		f.schliessen()
+		fertig.call())
+	v.add_child(FensterKonsolen._knopfleiste([hinzu, weg, ok]))
+	f.set_meta("felder", {"wahl": wahl, "hinzu": hinzu, "weg": weg})
+	FensterAD._zeigen(os, f)
+	return f
+
+
+static func _richtlinien(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGeraete, zeigen: Callable) -> void:
+	seite.add_child(FensterKonsolen._label("Richtlinien", 16))
+	var z: Array = []
+	for r in k.richtlinien:
+		z.append([r["name"], r["typ"], r["zuweisung"], "Aktiv" if r["aktiv"] else "Deaktiviert"])
+	var t := _tabelle(["Name", "Typ", "Zugewiesen an", "Status"], z, [220, 180, 200, 110], 200.0)
+	seite.add_child(t)
+	f.set_meta("liste", t)
+	var regeln := FensterKonsolen._label("Richtlinie wählen, um die Regeln zu sehen.", 12, FensterAD.TEXT, 700)
+	t.item_selected.connect(func():
+		var r := k.richtlinie(_gewaehlt(t))
+		regeln.text = "%s (%s): %s" % [r["name"], r["typ"], r["regeln"]])
+	seite.add_child(regeln)
+	var b := FensterOSFenster.knopf("Aktivieren/Deaktivieren")
+	b.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			k.richtlinie_aktiv(n, not k.richtlinie(n)["aktiv"])
+			zeigen.call())
+	seite.add_child(FensterKonsolen._knopfleiste([b]))

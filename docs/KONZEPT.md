@@ -385,13 +385,15 @@ Wunsch von Filip (Dez. 2026): Routineaufgaben eines Systemadministrators mit ste
 | 4.6 | „Postfach für die neue Kollegin“ | Cloud-Verwaltung (fiktives „Wolke 365“): Lizenz, Postfach, Gruppen | Lizenzen, Aliasse, freigegebene Postfächer |
 | 4.7 | „Neues Notebook ins Firmennetz“ | Geräteverwaltung (Intune-artig): Registrierung, Richtlinien | Compliance, BitLocker-artige Verschlüsselung |
 
-### Kapitel 5 (vorher 4) – Peripherie & Arbeitsplatz
+### Kapitel 5 (vorher 5) – Netzwerk & Kleinunternehmen (Vor-Ort-Einsätze)
 
-Drucker (Papierstau, Treiber, Netzwerkdrucker per IP einrichten, Toner/Trommel), Scanner (Scan-to-Folder/SMB), Dockingstations, Mehrmonitor-Setups, USB-C-Ladeprobleme, Notebook-Akku, WLAN-Einrichtung.
-
-### Kapitel 6 (vorher 5) – Netzwerk & Kleinunternehmen (Vor-Ort-Einsätze)
+Reihenfolge Dez. 2026: Netzwerk-Fehlersuche vor Peripherie (Filips Wunsch nach Netzwerk-Troubleshooting; Serverschrank, Switch und VLANs gibt es schon). Fälle nutzen Patchfeld, Switch-Ports, VLAN, DHCP und den Kabeltester.
 
 Router/Firewall-Grundkonfiguration, Switch, Patchfeld, Netzwerkdose auflegen (LSA), DHCP-/DNS-Fehler, NAS-Einrichtung, Backup-Konzept.
+
+### Kapitel 6 (vorher 4) – Peripherie & Arbeitsplatz
+
+Drucker (Papierstau, Treiber, Netzwerkdrucker per IP einrichten, Toner/Trommel), Scanner (Scan-to-Folder/SMB), Dockingstations, Mehrmonitor-Setups, USB-C-Ladeprobleme, Notebook-Akku, WLAN-Einrichtung.
 
 ### Kapitel 7 (vorher 6) – Server
 
