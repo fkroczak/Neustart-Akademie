@@ -197,7 +197,7 @@ func _tipp_text() -> String:
 			"Wärmeleitpaste":
 				return "Vor dem Kühler: Wärmeleitpaste (Schublade „Kleinteile“) erbsengroß auf die CPU."
 			"Kühler montieren":
-				return "Der Kühler steht neben dem PC. [E] montiert ihn, Schrauben über Kreuz."
+				return "Der Kühler steht neben dem PC. Neue Kühler haben eine Schutzfolie auf der Bodenplatte: erst abziehen [R], dann [E] montieren, Schrauben über Kreuz."
 			"Lüfterkabel an CPU_FAN":
 				return "Das Lüfterkabel am Kühler gehört an CPU_FAN – nur dort überwacht das UEFI die Drehzahl."
 			"RAM in A2/B2":

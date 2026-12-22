@@ -63,6 +63,7 @@ var gpu_strom: GpuStrom
 var front_usb: FrontUsb
 ## Barebone-Montage (Auftrag 2.6), sonst null
 var montage: Montage = null
+var mainboard: MainboardTausch = null   ## Mainboard-Tausch (Auftrag 2.12), sonst null
 ## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
 var cpu_da := true
 var gpu_da := true
@@ -84,6 +85,8 @@ const KUEHLER_AB := Vector3(GW / 2 + 0.12, 0.06, -0.05)   ## abgenommen: steht n
 var staub := false
 var wlp := "ok"         ## "ok", "alt" (eingetrocknet), "entfernt", "neu"
 var kuehler_montiert := true
+var kuehler_folie := false   ## Schutzfolie noch auf dem Kühlerboden (neuer Kühler, Auftrag 2.6): isoliert wie Pappe
+var _folie: Node3D
 var paste: Waermeleitpaste = null   ## Minispiel-Stand der Paste, solange der Kühler ab ist
 var wlp_qualitaet := 92.0           ## Wärmeableitung der frischen Paste in % (Minispiel), ohne Minispiel ein Punkt nach Lehrbuch
 var cpu_temp := 24.0
@@ -511,6 +514,17 @@ func _g_kuehlung(ix: float) -> void:
 	k.add_child(cpu_luefter)
 	cpu_luefter.baue(self, _rgb, _staub)
 	_staub.append(Build.box(k, Vector3(0.115, 0.004, 0.048), Vector3(0.0, 0.061, 0), STAUB))
+	# Schutzfolie auf der Bodenplatte (zeigt zur CPU, −X) mit Warnaufdruck
+	_folie = Node3D.new()
+	k.add_child(_folie)
+	var fm := Build.box(_folie, Vector3(0.0008, 0.042, 0.042), Vector3(-0.0605, 0, 0), Color(0.55, 0.75, 0.95))
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.55, 0.75, 0.95, 0.75)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.material_override = fmat
+	var fl := Build.label(_folie, "VOR MONTAGE\nENTFERNEN", Vector3(-0.0612, 0, 0), 20, Color(0.8, 0.1, 0.1), 0.0003)
+	fl.rotation_degrees.y = -90
+	_folie.visible = false
 	Build.collider(k, Vector3(0.12, 0.12, 0.05))
 	k.prompt_cb = func(_p): return _kuehler_prompt()
 	k.on_interact = func(_p):
@@ -523,15 +537,19 @@ func _g_kuehlung(ix: float) -> void:
 	k.on_alt = func(_p):
 		if kuehler_montiert:
 			kuehler_abnehmen()
+		elif kuehler_folie:
+			folie_abziehen()
 		else:
 			ausblasen()
-	k.inspect_cb = func(): return "Tower-Kühler mit 120-mm-Lüfter (4-Pin-PWM an CPU_FAN).\nLamellen und Lüfter: %s" % (
-		"dicht mit Staub und Tierhaaren zugesetzt – die Luft kommt kaum durch" if staub else "sauber")
+	k.inspect_cb = func(): return "Tower-Kühler mit 120-mm-Lüfter (4-Pin-PWM an CPU_FAN).\nLamellen und Lüfter: %s%s" % [
+		"dicht mit Staub und Tierhaaren zugesetzt – die Luft kommt kaum durch" if staub else "sauber",
+		"\nAuf der Bodenplatte klebt noch die Schutzfolie („Vor Montage entfernen“) – sie isoliert, die CPU würde glühen." if kuehler_folie and not kuehler_montiert else ""]
 
 
 func _kuehler_prompt() -> String:
 	if not kuehler_montiert:
-		return "CPU-Kühler (abgenommen) – [E] %s%s" % ["aufsetzen und über Kreuz verschrauben (Minispiel)" if paste != null and wlp == "neu" else "wieder montieren (Schrauben über Kreuz)", " · [R] mit Druckluft ausblasen" if staub else ""]
+		return "CPU-Kühler (abgenommen) – [E] %s%s" % ["aufsetzen und über Kreuz verschrauben (Minispiel)" if paste != null and wlp == "neu" else "wieder montieren (Schrauben über Kreuz)",
+			" · [R] Schutzfolie vom Kühlerboden abziehen" if kuehler_folie else (" · [R] mit Druckluft ausblasen" if staub else "")]
 	return "CPU-Kühler – %s[R] abschrauben" % ("[E] mit Druckluft ausblasen · " if staub else "sauber · ")
 
 
@@ -557,10 +575,28 @@ func cpu_eingesetzt(da: bool) -> void:
 		_wlp_mesh.visible = da and wlp != "entfernt"   # Paste klebt auf der CPU, nicht im Sockel
 
 
+## Schutzfolie auf dem Kühlerboden (neuer Kühler) setzen bzw. abziehen.
+func set_folie(an: bool) -> void:
+	kuehler_folie = an
+	if _folie:
+		_folie.visible = an
+
+
+func folie_abziehen() -> void:
+	if not kuehler_folie or kuehler_montiert:
+		return
+	set_folie(false)
+	Game.add_time(5)
+	if Game.fall:
+		Game.fall.log_event("Schutzfolie vom Kühlerboden abgezogen")
+	Game.msg("Schutzfolie von der Bodenplatte abgezogen – blankes Kupfer, keine Fingerabdrücke draufbringen.")
+
+
 ## Kühler liegt abgenommen neben dem PC (Barebone-Montage, ohne Zeit/Meldung).
 func kuehler_bereitlegen() -> void:
 	kuehler_montiert = false
 	_kuehler.position = KUEHLER_AB
+	_kuehler.rotation_degrees.z = -90.0   # auf die Seite gelegt, Bodenplatte zeigt nach oben
 	_cpu_form.disabled = false
 
 
@@ -625,6 +661,7 @@ func kuehler_abnehmen() -> void:
 		return
 	kuehler_montiert = false
 	_kuehler.position = KUEHLER_AB
+	_kuehler.rotation_degrees.z = -90.0   # auf die Seite gelegt, Bodenplatte zeigt nach oben
 	_cpu_form.disabled = false
 	Game.add_time(90)
 	Game.fall.log_event("CPU-Kühler abgeschraubt")
@@ -640,10 +677,11 @@ func kuehler_montieren() -> void:
 		return
 	kuehler_montiert = true
 	_kuehler.position = KUEHLER_AN
+	_kuehler.rotation_degrees.z = 0.0
 	_cpu_form.disabled = true
 	paste = null
 	Game.add_time(120)
-	Game.fall.log_event("CPU-Kühler montiert (%s)" % ("frische Paste" if wlp == "neu" else "OHNE frische Paste"))
+	Game.fall.log_event("CPU-Kühler montiert (%s)%s" % ["frische Paste" if wlp == "neu" else "OHNE frische Paste", ", Schutzfolie NOCH AUF dem Kühlerboden" if kuehler_folie else ""])
 	if wlp == "entfernt":
 		Game.msg("Kühler montiert – aber ohne Wärmeleitpaste! Die CPU wird so in Sekunden heiß.")
 	else:
@@ -700,9 +738,10 @@ func paste_montiert(r: Dictionary) -> void:
 	set_kuehlung(staub, "neu")
 	kuehler_montiert = true
 	_kuehler.position = KUEHLER_AN
+	_kuehler.rotation_degrees.z = 0.0
 	_cpu_form.disabled = true
 	Game.add_time(120)
-	Game.fall.log_event("CPU-Kühler über Kreuz montiert, Wärmeableitung %d %% (%s)" % [roundi(r.qualitaet), Waermeleitpaste.stufe(r.qualitaet)])
+	Game.fall.log_event("CPU-Kühler über Kreuz montiert, Wärmeableitung %d %% (%s)%s" % [roundi(r.qualitaet), Waermeleitpaste.stufe(r.qualitaet), ", Schutzfolie NOCH AUF dem Kühlerboden" if kuehler_folie else ""])
 	Game.msg("Kühler montiert – Wärmeableitung %d %%. Lüfterkabel wieder an CPU_FAN." % roundi(r.qualitaet))
 	paste = null
 
@@ -761,6 +800,8 @@ func _ziel_temp() -> float:
 		z += 12.0
 	if not kuehler_montiert or wlp == "entfernt":
 		z += 70.0
+	elif kuehler_folie:
+		z += 40.0 + (25.0 if last else 0.0)   # Folie zwischen Paste und Kühlerboden: kaum Wärmeübergang
 	elif wlp == "alt":
 		z += 20.0
 	elif wlp == "neu":
@@ -1407,6 +1448,10 @@ func press_power() -> void:
 		_press_anim()
 		Game.add_time(2)
 		Game.msg("Power-Taste gedrückt – keine Reaktion. Es riecht verbrannt: Das Netzteil ist hin.")
+		return
+	if state == S.OFF and mainboard and mainboard.power_taste():
+		_press_anim()
+		Game.add_time(2)
 		return
 	if montage and not montage.frontpanel and state == S.OFF:
 		_press_anim()
