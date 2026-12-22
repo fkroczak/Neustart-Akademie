@@ -7,11 +7,16 @@ extends RefCounted
 ## nach 30 Tagen endgültig gelöscht. Zugriff auf freigegebene Postfächer: Vollzugriff, „Senden als“.
 ## Mehrstufige Anmeldung (MFA) je Benutzer: Authenticator-App auf einem Gerät; „Erneute Registrierung verlangen“
 ## löscht die Methode, „Sitzungen widerrufen“ meldet alle Geräte ab (4.8). Anmeldeprotokoll in `anmeldungen`.
+## Postfachgröße (4.11): Kontingent 50 GB (Warnung ab 49 GB, Senden gesperrt ab 49,5 GB, ab 50 GB auch Empfangen),
+## Archivpostfach (Onlinearchiv) und Standard-Aufbewahrungsrichtlinie „älter als 2 Jahre ins Archiv“.
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
 const PRODUKT := "Wolke 365 Business Standard"
 const LIZENZEN_GEKAUFT := 5
+const KONTINGENT := 50.0       ## GB je Benutzerpostfach (auch beim größeren Tarif)
+const WARNUNG_GB := 49.0
+const SENDEN_STOP_GB := 49.5
 
 ## Benutzer: {anzeige, upn, lizenz (bool), postfach ("Benutzer", "Freigegeben", ""), aktiv (Anmeldung erlaubt), loeschung (Postfach wird gelöscht)}
 var benutzer: Array = []
@@ -39,7 +44,8 @@ static func neu() -> KundenWolke:
 
 static func _b(anzeige: String, sam: String, lizenz: bool) -> Dictionary:
 	return {"anzeige": anzeige, "upn": "%s@%s" % [sam, MANDANT], "lizenz": lizenz, "postfach": "Benutzer" if lizenz else "",
-		"aktiv": true, "loeschung": false, "mfa": "App", "mfa_geraet": "Handy", "sitzungen": 2}
+		"aktiv": true, "loeschung": false, "mfa": "App", "mfa_geraet": "Handy", "sitzungen": 2,
+		"gb": 6.5, "alt_gb": 1.2, "archiv": false, "archiv_gb": 0.0}
 
 
 func finde(upn: String) -> Variant:
@@ -124,6 +130,69 @@ func mfa_ausnehmen(upn: String) -> void:
 	b["mfa"] = "aus"
 	Game.add_time(Peripherie.eingabe_zeit(20))
 	_log("Von der mehrstufigen Anmeldung ausgenommen", b["upn"])
+
+
+## GB mit deutschem Dezimalkomma.
+static func gb_text(x: float) -> String:
+	return ("%.1f" % x).replace(".", ",")
+
+
+## Kontingentstatus wie im Admin Center.
+static func postfach_status(b: Dictionary) -> String:
+	var gb: float = b["gb"]
+	if gb >= KONTINGENT:
+		return "Senden und Empfangen gesperrt"
+	if gb >= SENDEN_STOP_GB:
+		return "Senden gesperrt"
+	if gb >= WARNUNG_GB:
+		return "Warnung"
+	return "In Ordnung"
+
+
+func archiv_aktivieren(upn: String) -> void:
+	var b = finde(upn)
+	if b == null or b["archiv"]:
+		return
+	b["archiv"] = true
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_log("Archivpostfach aktiviert", b["upn"])
+
+
+## Aufbewahrungsrichtlinie sofort verarbeiten: mit Archiv wandern alte Elemente dorthin, ohne Archiv passiert nichts.
+func richtlinie_anwenden(upn: String) -> String:
+	var b = finde(upn)
+	if b == null:
+		return ""
+	Game.add_time(120)
+	if not b["archiv"]:
+		_log("Aufbewahrungsrichtlinie verarbeitet", b["upn"], "kein Archivpostfach – nichts verschoben")
+		return "Kein Archivpostfach vorhanden: Die Richtlinie „älter als 2 Jahre ins Archiv“ kann nichts verschieben."
+	var alt: float = b["alt_gb"]
+	b["gb"] = snappedf(b["gb"] - alt, 0.1)
+	b["archiv_gb"] = snappedf(b["archiv_gb"] + alt, 0.1)
+	b["alt_gb"] = 0.0
+	_log("Aufbewahrungsrichtlinie verarbeitet", b["upn"], "%s GB ins Archiv verschoben" % gb_text(alt))
+	return ""
+
+
+func alte_loeschen(upn: String) -> void:
+	var b = finde(upn)
+	if b == null:
+		return
+	b["gb"] = snappedf(b["gb"] - b["alt_gb"], 0.1)
+	b["alt_gb"] = 0.0
+	Game.add_time(60)
+	_log("Elemente älter als 2 Jahre gelöscht", b["upn"])
+
+
+## Testmail von außen: zugestellt oder Unzustellbarkeitsbericht.
+func testmail(upn: String) -> String:
+	var b = finde(upn)
+	Game.add_time(60)
+	var ok: bool = b["gb"] < KONTINGENT
+	var t := "Zugestellt an %s (%s GB von %d GB)." % [b["upn"], gb_text(b["gb"]), int(KONTINGENT)] if ok else "Unzustellbar: 554 5.2.2 Postfach voll (%s)." % b["upn"]
+	_log("Testmail", b["upn"], "zugestellt" if ok else "554 5.2.2 Postfach voll")
+	return t
 
 
 func sitzungen_widerrufen(upn: String) -> void:

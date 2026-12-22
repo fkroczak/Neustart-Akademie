@@ -98,6 +98,8 @@ func _ready() -> void:
 		_run49.call_deferred()
 	elif Game.auftrag == "4.10":
 		_run410.call_deferred()
+	elif Game.auftrag == "4.11":
+		_run411.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -7821,3 +7823,93 @@ func _run74() -> void:
 
 func _check_fortschritt74(medal: String) -> void:
 	check(Auftraege.medaille("7.4") == medal, "Fortschritt gespeichert: 7.4 = %s (%s)" % [medal, Auftraege.medaille("7.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.11 „Postfach voll, Mails kommen zurück“
+
+func _postfach411(fos: FensterOS, wf: FensterOSFenster) -> Dictionary:
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "s.lorenz"), "Sabine Lorenz markiert")
+	_finde(wf, Button, "Postfach").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_postfach", "Postfach-Dialog geöffnet")
+	return d.get_meta("felder")
+
+
+func _run411() -> void:
+	await wait(0.3)
+	var f: Fall411 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("s.lorenz")
+	check(f is Fall411 and b["gb"] == 49.7 and KundenWolke.postfach_status(b) == "Senden gesperrt" and not b["archiv"], "Auftrag 4.11: Postfach 49,7 GB, Senden gesperrt, kein Archiv")
+	for q in Fall411.FRAGEN_411:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "alt"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var fe := _postfach411(fos, wf)
+	check(f.befund and "49.7 GB von 50 GB" in fe["info"].text.replace(",", "."), "Postfachnutzung gelesen: 49,7 von 50 GB")
+	fe["testmail"].pressed.emit()
+	check("554 5.2.2" in fe["ergebnis"].text or "Zugestellt" in fe["ergebnis"].text, "Testmail vorher: %s" % fe["ergebnis"].text)
+	check(not f.test_ok, "Testmail vor der Lösung zählt nicht")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_11_01_postfach_voll")
+	if mode == "keine":
+		f.ask_question("lizenz")
+		fe["loeschen"].pressed.emit()
+		check(f.geloescht and b["gb"] < 20.0 and f.malus.size() >= 2, "Alte Mails gelöscht: Platz da, aber Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "loeschen": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gelöscht statt archiviert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt411("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		fe["richtlinie"].pressed.emit()
+		check(b["gb"] == 49.7 and "Kein Archivpostfach" in fe["ergebnis"].text, "Ohne Archiv verschiebt die Richtlinie nichts")
+	fe["archiv"].pressed.emit()
+	fe["richtlinie"].pressed.emit()
+	check(b["archiv"] and is_equal_approx(b["gb"], 18.1) and is_equal_approx(b["archiv_gb"], 31.6) and f._behoben(), "Archiv aktiv, 31,6 GB verschoben, Postfach 18,1 GB")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testmail: Bronze (%s)" % rb["medal"])
+		_check_fortschritt411("bronze")
+		_finish()
+		return
+	fe["testmail"].pressed.emit()
+	check(f.test_ok and "Zugestellt" in fe["ergebnis"].text, "Testmail zugestellt")
+	if mode == "shot":
+		await _os_bild(fos, "4_11_02_archiv")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt411(r["medal"])
+	if mode == "shot":
+		await _shot("4_11_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt411(medal: String) -> void:
+	check(Auftraege.medaille("4.11") == medal, "Fortschritt gespeichert: 4.11 = %s (%s)" % [medal, Auftraege.medaille("4.11")])

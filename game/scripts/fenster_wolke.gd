@@ -102,7 +102,12 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			mfa_dialog(os, u, zeigen))
-	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m]))
+	var k_p := FensterOSFenster.knopf("Postfach")
+	k_p.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			postfach_dialog(os, u))
+	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m, k_p]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -199,6 +204,60 @@ Aktive Sitzungen: %d Gerät(e)" % [m, b["sitzungen"]]
 	FensterAD._zeigen(os, f)
 	if Game.fall and Game.fall.has_method("mfa_angesehen"):
 		Game.fall.mfa_angesehen(b["upn"])
+	return f
+
+
+## Postfacheigenschaften: Nutzung, Kontingent, Archivpostfach, Aufbewahrungsrichtlinie, Testmail (4.11).
+static func postfach_dialog(os, upn: String) -> FensterOSFenster:
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde(upn)
+	var f := FensterAD._dialog(os, "Postfach – %s" % b["anzeige"], 560.0)
+	f.id = "wolke_postfach"
+	var v := f.inhalt
+	var info := FensterKonsolen._label("", 12, FensterAD.TEXT, 520)
+	var balken := ProgressBar.new()
+	balken.custom_minimum_size = Vector2(520, 14)
+	balken.show_percentage = false
+	balken.max_value = KundenWolke.KONTINGENT
+	var erg := FensterKonsolen._label("", 12, AKZENT, 520)
+	var laden := func():
+		var anteil: float = b["gb"] / KundenWolke.KONTINGENT * 100.0
+		balken.value = b["gb"]
+		info.text = "Postfachnutzung: %s GB von %d GB (%d %%) · Status: %s\nKontingent: Warnung ab 49 GB, Senden gesperrt ab 49,5 GB, Senden und Empfangen gesperrt ab %d GB\nArchivpostfach (Onlinearchiv): %s\nAufbewahrungsrichtlinie: Standard – Elemente älter als 2 Jahre ins Archiv verschieben" % [
+			KundenWolke.gb_text(b["gb"]), int(KundenWolke.KONTINGENT), int(anteil), KundenWolke.postfach_status(b), int(KundenWolke.KONTINGENT),
+			("aktiv, %s GB" % KundenWolke.gb_text(b["archiv_gb"])) if b["archiv"] else "nicht aktiviert"]
+	laden.call()
+	v.add_child(info)
+	v.add_child(balken)
+	var k_a := FensterOSFenster.knopf("Archivpostfach aktivieren")
+	k_a.pressed.connect(func():
+		w.archiv_aktivieren(upn)
+		laden.call())
+	var k_r := FensterOSFenster.knopf("Richtlinie jetzt anwenden")
+	k_r.pressed.connect(func():
+		var t := w.richtlinie_anwenden(upn)
+		erg.text = t if t != "" else "Verarbeitung abgeschlossen."
+		laden.call())
+	var k_d := FensterOSFenster.knopf("Elemente älter als 2 Jahre löschen")
+	k_d.pressed.connect(func():
+		w.alte_loeschen(upn)
+		erg.text = "Elemente gelöscht."
+		laden.call())
+	var k_t := FensterOSFenster.knopf("Testmail senden")
+	k_t.pressed.connect(func():
+		erg.text = w.testmail(upn)
+		if Game.fall and Game.fall.has_method("testmail"):
+			Game.fall.testmail(b["upn"], b["gb"] < KundenWolke.KONTINGENT))
+	var ok := FensterOSFenster.knopf("Schließen")
+	ok.pressed.connect(f.schliessen)
+	v.add_child(FensterKonsolen._knopfleiste([k_a, k_r, k_d]))
+	v.add_child(FensterKonsolen._knopfleiste([k_t, ok]))
+	v.add_child(erg)
+	f.set_meta("felder", {"archiv": k_a, "richtlinie": k_r, "loeschen": k_d, "testmail": k_t, "ergebnis": erg, "info": info})
+	Game.add_time(15)
+	if Game.fall and Game.fall.has_method("postfach_angesehen"):
+		Game.fall.postfach_angesehen(b["upn"], b["gb"])
+	FensterAD._zeigen(os, f)
 	return f
 
 
