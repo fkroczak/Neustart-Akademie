@@ -11,6 +11,9 @@ var stp := true   ## Spanning Tree (RSTP) auf dem Switch; aus = Schleifen führe
 var dhcp: WerkstattDHCP = null
 var drucker: Drucker = null   ## Netzwerk-Laserdrucker der Werkstatt (main.gd)   ## DHCP-Server der Firewall für VLAN 20, nur in Fällen, die ihn simulieren (5.3)
 var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
+## Port Security (5.7): Switch-Port -> {aktiv, sticky (gelernte MAC, "" = lernt die nächste), errdisabled, verstoesse, gespeichert}.
+## Wie bei verwalteten Switches: höchstens eine MAC je Port, Verstoß = Port wird abgeschaltet (err-disabled).
+var port_security: Dictionary = {}
 var _t := 0.0
 
 
@@ -25,6 +28,7 @@ func _process(delta: float) -> void:
 		return
 	_t = 0.0
 	var im_sturm := sturm()
+	_port_security_pruefen()
 	for sp in rack.switch_ports:
 		# Im Broadcast-Sturm flackern alle Ports mit Link im Gleichtakt
 		sp.set_led(_switch_link(sp) and (not im_sturm or randf() < 0.5))
@@ -75,6 +79,8 @@ func trace(start: Port) -> Port:
 
 
 func _switch_link(sp: Port) -> bool:
+	if gesperrt(int(sp.get_meta("idx"))):
+		return false
 	var e := trace(sp)
 	match _net(e):
 		"fw":
@@ -172,6 +178,8 @@ func port_status(pc, nic: Port) -> Dictionary:
 			return {"link": false, "vlan": 0, "text": "Dose %s nicht rangiert – kein Link (Patchpanel-Port %d im Schrank auf den Switch patchen)" % [far.short_label, int(far.get_meta("panel"))]}
 		return {"link": false, "vlan": 0, "text": "kein Link"}
 	var n := int(e.get_meta("idx"))
+	if gesperrt(n):
+		return {"link": false, "vlan": 0, "text": "kein Link (Switch-Port %d abgeschaltet)" % n}
 	var v := ServerRack.vlan_of(n)
 	var net_ok := uplink_ok()
 	var m := mbit(nic)
@@ -191,3 +199,43 @@ func port_status(pc, nic: Port) -> Dictionary:
 
 func status_short(pc) -> String:
 	return str(pc_status(pc)["text"])
+
+
+# ---------------------------------------------------------------- Port Security (5.7)
+
+## Ist der Switch-Port wegen eines Port-Security-Verstoßes abgeschaltet?
+func gesperrt(n: int) -> bool:
+	return port_security.has(n) and port_security[n]["aktiv"] and port_security[n]["errdisabled"]
+
+
+## MAC des Geräts, das gerade am Ende der Strecke eines Switch-Ports hängt ("" = keins oder ohne Strom).
+func mac_an(n: int) -> String:
+	if rack == null:
+		return ""
+	var e := trace(rack.switch_ports[n - 1])
+	if _net(e) != "nic" or not e.device.has_power():
+		return ""
+	if e.device.has_method("nic_fehler") and e.device.nic_fehler(e) != "":
+		return ""
+	return FensterCmd._mac(e.device)
+
+
+## Lernt die erste MAC (sticky) und schaltet den Port bei einer fremden MAC ab.
+func _port_security_pruefen() -> void:
+	for n in port_security:
+		var ps: Dictionary = port_security[n]
+		if not ps["aktiv"] or ps["errdisabled"]:
+			continue
+		var mac := mac_an(n)
+		if mac == "":
+			continue
+		if ps["sticky"] == "":
+			ps["sticky"] = mac
+			if Game.fall and Game.fall.has_method("port_security_gelernt"):
+				Game.fall.port_security_gelernt(n, mac)
+		elif ps["sticky"] != mac:
+			ps["errdisabled"] = true
+			ps["verstoesse"] += 1
+			ps["letzte"] = mac
+			if Game.fall and Game.fall.has_method("port_security_verstoss"):
+				Game.fall.port_security_verstoss(n, mac)

@@ -62,6 +62,8 @@ func _ready() -> void:
 		_run26.call_deferred()
 	elif Game.auftrag == "2.7":
 		_run27.call_deferred()
+	elif Game.auftrag == "2.8":
+		_run28.call_deferred()
 	elif Game.auftrag == "3.1":
 		_run31.call_deferred()
 	elif Game.auftrag == "3.2":
@@ -106,6 +108,8 @@ func _ready() -> void:
 		_run412.call_deferred()
 	elif Game.auftrag == "4.13":
 		_run413.call_deferred()
+	elif Game.auftrag == "4.14":
+		_run414.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -118,6 +122,8 @@ func _ready() -> void:
 		_run55.call_deferred()
 	elif Game.auftrag == "5.6":
 		_run56.call_deferred()
+	elif Game.auftrag == "5.7":
+		_run57.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -7591,6 +7597,174 @@ func _shot27_karte() -> void:
 	Engine.time_scale = 4.0
 
 
+# ---------------------------------------------------------------- Auftrag 2.8 „Kein Startlaufwerk gefunden“
+
+func _run28() -> void:
+	await wait(0.3)
+	var f: Fall28 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var nt: NvmeTausch = f.tausch
+	check(f is Fall28 and nt != null and not pc.speicher.nvme_da and pc.speicher.boot_quelle() == "", "Auftrag 2.8: NVMe-SSD nicht erkannt, kein Startlaufwerk")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall28.FRAGEN_28:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "sicherung"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(nt.karton != null and nt.karton.get_parent() == wb and f.werkzeug.has(Fall28.PLATTE), "Ersatzteilkarton auf der Werkbank, externe Platte des Kunden dabei")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	if mode != "keine":
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		bs.taste(KEY_F2, true)
+		await wait(0.3)
+		check(pc.bios_offen and f.bios_vorher and "M.2_1 (PCIe 4.0 x4):   Nicht vorhanden" in pc.bios_text(), "UEFI: M.2_1 nicht vorhanden")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await _shot("2_8_02_uefi")
+			Engine.time_scale = 4.0
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		bs.verlassen()
+	check(await _warte34(func(): return "Reboot and Select proper Boot device" in pc.bios_text(), 60.0), "„Reboot and Select proper Boot device“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		var ziel: Vector3 = m2.bildschirm_pose()[0]
+		var n: Vector3 = m2.bildschirm_pose()[1]
+		aim(Vector3(ziel.x, 0, ziel.z) + Vector3(n.x, 0, n.z).normalized() * 0.75, ziel)
+		await get_tree().physics_frame
+		aim(Game.player.global_position, ziel)
+		Game.hud.show_help(false)
+		await _shot("2_8_01_boot_device")
+		Engine.time_scale = 4.0
+	pc.force_off()
+	await wait(0.2)
+	if mode == "keine":
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "SATA-Kabel behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt28("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	nt.benutzen()
+	check(nt.zustand == "defekt", "Ohne Schraubendreher kein Ausbau")
+	f.werkzeug["Schraubendreher"] = true
+	if gm:
+		nt.benutzen()
+		check(nt.zustand == "ab", "Alte SSD ausgebaut")
+		nt.benutzen()
+		check(nt.zustand == "defekt" and nt.neu_gesteckt and not pc.speicher.nvme_da, "Gegenprobe: neu gesteckt, weiterhin nicht erkannt")
+	nt.benutzen()
+	nt.entnehmen()
+	check(f.werkzeug.has(NvmeTausch.ERSATZ), "Ersatz-SSD aus dem Karton")
+	nt.benutzen()
+	check(nt.zustand == "neu" and pc.speicher.nvme_da and not pc.speicher.nvme_os, "Ersatz-SSD eingesetzt: erkannt, aber leer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		var k: Vector3 = nt._ssd.global_position
+		var cam := Camera3D.new()
+		cam.fov = 45
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		Game.hud.root.visible = false
+		cam.global_position = k + pc.global_transform.basis.x.normalized() * 0.2 + Vector3(0, 0.012, 0)
+		cam.look_at(k, Vector3.UP)
+		await wait(0.4)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("2_8_03_ssd.png"))
+		cam.queue_free()
+		Game.player.camera.current = true
+		Game.hud.root.visible = true
+		Engine.time_scale = 4.0
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	check(pc.port_frei_aktion(pc.port("usb3_2")) and f.platte.angeschlossen(), "Externe Platte an USB")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Setup-Stick eingesteckt")
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(await _warte34(func(): return pc.state == OfficePC.S.RUNNING and pc.von_stick, 60.0), "Vom Stick gestartet")
+	_klon_tasten(bs, [KEY_DOWN, KEY_DOWN, KEY_ENTER])
+	check(pc.os_setup != null, "Fenster OS Setup")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	await wait(0.2)
+	check(pc.winre != null and pc.winre.seite == "optionen", "Computerreparaturoptionen")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER])
+	check(pc.winre.seite == "erweitert" and "Systemimage-Wiederherstellung" in pc.bios_text(), "Erweiterte Optionen mit Systemimage-Wiederherstellung")
+	_klon_tasten(bs, [KEY_UP, KEY_ENTER])
+	check(pc.winre.seite == "image", "Systemimage-Wiederherstellung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("2_8_04_image")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_ENTER, true)
+	check(f.wiederhergestellt and pc.speicher.nvme_os, "Systemabbild vom 18.12. zurückgespielt")
+	bs.verlassen()
+	pc.stick_abziehen()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.von_stick, "Startet von der Ersatz-SSD")
+	await wait(1.0)
+	check(m2.shows_desktop() and "vogt" in m2.status_text() and f._behoben(), "Desktop von Herrn Vogt (Stand Freitag)")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt28("bronze")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+	await wait(1.0)
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"], " ", r["criteria"].filter(func(c): return not c[0]), " ", f.malus)
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt28(r["medal"])
+	if mode == "shot":
+		await _shot("2_8_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt28(medal: String) -> void:
+	check(Auftraege.medaille("2.8") == medal, "Fortschritt gespeichert: 2.8 = %s (%s)" % [medal, Auftraege.medaille("2.8")])
+
+
 # ---------------------------------------------------------------- Auftrag 4.10 „Ordner für das neue Projektteam“
 
 func _ob_waehlen410(ob: OptionButton, text: String) -> bool:
@@ -8467,3 +8641,232 @@ func _run56() -> void:
 
 func _check_fortschritt56(medal: String) -> void:
 	check(Auftraege.medaille("5.6") == medal, "Fortschritt gespeichert: 5.6 = %s (%s)" % [medal, Auftraege.medaille("5.6")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.14 „Neue Adresse für Mandantenanfragen“
+
+func _gruppe414(fos: FensterOS, wf: FensterOSFenster, typ: String, mitglieder: Array, extern: bool) -> String:
+	_wolke_seite46(wf, "Teams und Gruppen")
+	_finde(wf, Button, "Gruppe hinzufügen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	if d == null or d.id != "wolke_gruppe":
+		return "kein Dialog"
+	var fe: Dictionary = d.get_meta("felder")
+	var ob: OptionButton = fe["typ"]
+	var i := KundenWolke.GRUPPENTYPEN.find(typ)
+	ob.select(i)
+	ob.item_selected.emit(i)
+	(fe["name"] as LineEdit).text = "Mandate"
+	(fe["alias"] as LineEdit).text = "mandate"
+	for u in fe["mitglieder"]:
+		(fe["mitglieder"][u] as CheckBox).button_pressed = str(u).get_slice("@", 0) in mitglieder
+	(fe["extern"] as CheckBox).button_pressed = extern
+	(fe["ok"] as Button).pressed.emit()
+	var o: FensterOSFenster = fos.oberstes()
+	return "ok" if o == null or o.id == "wolke" else "fehler"
+
+
+func _testmail414(wf: FensterOSFenster, an: String) -> String:
+	_wolke_seite46(wf, "Teams und Gruppen")
+	var tm: Dictionary = wf.get_meta("testmail")
+	(tm["an"] as LineEdit).text = an
+	(tm["senden"] as Button).pressed.emit()
+	return (tm["ergebnis"] as Label).text
+
+
+func _run414() -> void:
+	await wait(0.3)
+	var f: Fall414 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall414 and w.gruppe_zu_adresse(Fall414.ADRESSE) == "" and w.gruppen.size() == 2, "Auftrag 4.14: noch keine Gruppe mandate@")
+	for q in Fall414.FRAGEN_414:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "extern"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var t0 := _testmail414(wf, "mandate")
+	check("5.1.10" in t0, "Testmail vorher: Empfänger nicht gefunden (%s)" % t0)
+	check("5.7.133" in _testmail414(wf, "alle@kanzlei-berg.de"), "Bestehende Verteilerliste weist externe Absender ab")
+	if mode == "keine":
+		f.ask_question("alle")
+		check(_gruppe414(fos, wf, "Wolke-365-Gruppe", ["k.berg", "t.kaiser", "s.lorenz", "o.aydin"], true) == "ok", "Wolke-365-Gruppe angelegt")
+		var tk := _testmail414(wf, Fall414.ADRESSE)
+		check("Gruppenpostfach" in tk and not f.test_ok and not f._behoben(), "Wolke-365-Gruppe: Mail nur im Gruppenpostfach")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "liste": true, "alle": true, "lizenz": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Falscher Gruppentyp: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt414("keine")
+		_finish()
+		return
+	if mode == "silber":
+		check(_gruppe414(fos, wf, "Sicherheitsgruppe", ["k.berg", "t.kaiser"], true) == "ok", "Sicherheitsgruppe angelegt")
+		check("5.1.10" in _testmail414(wf, Fall414.ADRESSE) and not f._behoben(), "Sicherheitsgruppe hat keine Adresse")
+		_wolke_seite46(wf, "Teams und Gruppen")
+		check(_wolke_waehlen46(wf, "Mandate"), "Sicherheitsgruppe markiert")
+		_finde(wf, Button, "Gruppe löschen").pressed.emit()
+	var mitgl := ["k.berg", "t.kaiser", "s.lorenz"] if mode == "bronze" else ["k.berg", "t.kaiser"]
+	check(_gruppe414(fos, wf, "Verteilerliste", mitgl, false) == "ok", "Verteilerliste mandate@ angelegt")
+	var t1 := _testmail414(wf, Fall414.ADRESSE)
+	check("5.7.133" in t1 and not f.test_ok and f.test_abgewiesen, "Ohne externe Absender: 550 5.7.133")
+	_wolke_seite46(wf, "Teams und Gruppen")
+	check(_wolke_waehlen46(wf, "Mandate"), "Gruppe Mandate markiert")
+	_finde(wf, Button, "Gruppe bearbeiten").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_gruppe", "Gruppe bearbeiten")
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["extern"] as CheckBox).button_pressed = true
+	(fe["ok"] as Button).pressed.emit()
+	check(f._behoben(), "Externe Absender zugelassen")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "extern": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Dritte Person in der Liste, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt414("bronze")
+		_finish()
+		return
+	var t2 := _testmail414(wf, Fall414.ADRESSE)
+	check(f.test_ok and "eigenen Posteingang" in t2 and "k.berg" in t2 and "t.kaiser" in t2, "Testmail von extern bei beiden im Posteingang")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_14_01_gruppen")
+		_finde(wf, Button, "Gruppe hinzufügen").pressed.emit()
+		await _os_bild(fos, "4_14_02_dialog")
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "liste": true, "extern": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt414(r["medal"])
+	if mode == "shot":
+		await _shot("4_14_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt414(medal: String) -> void:
+	check(Auftraege.medaille("4.14") == medal, "Fortschritt gespeichert: 4.14 = %s (%s)" % [medal, Auftraege.medaille("4.14")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.7 „Neuer PC, Dose tot“
+
+func _run57() -> void:
+	await wait(0.3)
+	var f: Fall57 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var net: Netzwerk = Game.net
+	check(f is Fall57 and f.port == 5 and net.gesperrt(5) and not net.gesperrt(9), "Auftrag 5.7: Switch-Port 5 err-disabled")
+	for q in Fall57.FRAGEN_57:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "geaendert"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.0)
+	check(not net.port_link(net.rack.switch_ports[4]) and not net.pc_status(pc)["link"], "Port-LED 5 aus, PC ohne Link")
+	if mode == "shot":
+		var rk: ServerRack = net.rack
+		var ziel: Vector3 = rk.switch_ports[3].global_position + Vector3(0, -0.04, 0)
+		var stand := Vector3(-3.8, 0, ziel.z)
+		Game.hud.show_help(false)
+		aim(stand, ziel)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		aim(stand, ziel)
+		await _shot("5_7_01_switch")
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var t0 := _cmd23(bs, fos, "ping fs01")
+	check(f.nachgestellt and not "Antwort von" in t0, "ping ohne Link: keine Antwort")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.switch_konsole()
+	check(f.konsole_gelesen and "err-disabled (psecure-violation)" in Game.hud.dialog_text.text and Fall57.ALTE_MAC in Game.hud.dialog_text.text, "Switch-Konsole: Port 5 err-disabled, alte MAC gelernt")
+	if mode == "shot":
+		await _shot("5_7_02_konsole")
+	if mode == "keine":
+		f.ask_question("abschalten")
+		f.abschalten()
+		await wait(0.4)
+		check(not net.gesperrt(5) and f._behoben() and not f._sicher() and f.malus.size() == 2, "Port Security abgeschaltet: Link, aber Abzug")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "kabel": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "bronze" and r0["false_claims"].size() == 1, "Abgeschaltet und Kabel-Behauptung: nur Bronze (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt57("bronze")
+		_finish()
+		return
+	# Reaktivieren ohne Löschen: sofort wieder zu
+	f.reaktivieren()
+	await wait(0.4)
+	check(net.gesperrt(5) and net.port_security[5]["verstoesse"] == 2, "Reaktivieren mit alter MAC: sofort wieder err-disabled")
+	f.mac_loeschen()
+	f.reaktivieren()
+	await wait(0.4)
+	check(not net.gesperrt(5) and f._behoben() and f._sicher() and f.gelernt == FensterCmd._mac(pc), "Adresse gelöscht, Port reaktiviert: neuer PC gelernt")
+	if mode == "silber":
+		f.switch_neustart()
+		await wait(0.4)
+		check(net.gesperrt(5) and not f._behoben(), "Neustart ohne Speichern: alte MAC zurück, Port wieder zu")
+		f.mac_loeschen()
+		f.reaktivieren()
+		await wait(0.4)
+		check(f._behoben(), "Erneut gelernt")
+	if gm:
+		f.speichern()
+		check(f.gespeichert and net.port_security[5]["gespeichert"] == FensterCmd._mac(pc), "Konfiguration gespeichert")
+		if mode == "shot":
+			await _shot("5_7_03_konsole_ok")
+	Game.hud.close_dialog()
+	await wait(0.4)
+	if mode != "bronze":
+		f.on_monitor_click(wb.monitor)
+		var t1 := _cmd23(bs, fos, "ping fs01")
+		check(f.nachher and "Antwort von 10.20.0.10" in t1, "ping fs01: Antwort")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt57("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "speichern": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt57(r["medal"])
+	if mode == "shot":
+		await _shot("5_7_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt57(medal: String) -> void:
+	check(Auftraege.medaille("5.7") == medal, "Fortschritt gespeichert: 5.7 = %s (%s)" % [medal, Auftraege.medaille("5.7")])

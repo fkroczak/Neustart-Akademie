@@ -18,7 +18,10 @@ const SEITEN := {
 		[["Diesen PC zurücksetzen", "reset"], ["Erweiterte Optionen", "erweitert"]], "optionen"],
 	"erweitert": ["Erweiterte Optionen", "",
 		[["Starthilfe", "starthilfe"], ["Eingabeaufforderung", "cmd"], ["Updates deinstallieren", "updates"],
-		["UEFI-Firmwareeinstellungen", "uefi"], ["Systemwiederherstellung", "restore"], ["Starteinstellungen", "starteinstellungen"]], "problem"],
+		["UEFI-Firmwareeinstellungen", "uefi"], ["Systemwiederherstellung", "restore"], ["Starteinstellungen", "starteinstellungen"],
+		["Systemimage-Wiederherstellung", "image"]], "problem"],
+	"image": ["Systemimage-Wiederherstellung", "Stellt den Computer aus einem Systemabbild wieder her (z. B. auf einer externen Festplatte).\nAlle Daten auf den Ziellaufwerken werden durch den Stand des Abbilds ersetzt.",
+		[["Neuestes verfügbares Systemabbild verwenden", "image_start"], ["Abbrechen", "erweitert"]], "erweitert"],
 	"starteinstellungen": ["Starteinstellungen", "Neu starten, um Fenster-Optionen zu ändern, z. B. den abgesicherten Modus,\ndie Startprotokollierung oder den automatischen Neustart bei Systemfehlern.",
 		[["Neu starten", "start_neustart"]], "erweitert"],
 }
@@ -166,6 +169,12 @@ func _aktion(a: String) -> void:
 			meldung = "Das neueste Qualitätsupdate wurde deinstalliert.\nTreiber, die Fenster Update installiert hat, bleiben davon unberührt."
 			if Game.fall:
 				Game.fall.log_event("Wiederherstellung: neuestes Qualitätsupdate deinstalliert")
+		"image_start":
+			if Game.fall and Game.fall.has_method("systemimage"):
+				meldung = Game.fall.systemimage(pc)
+			else:
+				Game.add_time(30)
+				meldung = "Fenster kann auf diesem Computer kein Systemabbild finden.\nSchließen Sie die Sicherungsfestplatte an und wiederholen Sie den Vorgang."
 		"restore":
 			Game.add_time(20)
 			meldung = "Auf dem Systemlaufwerk dieses Computers sind keine Wiederherstellungspunkte vorhanden."
