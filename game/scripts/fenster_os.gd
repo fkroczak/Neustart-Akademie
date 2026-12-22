@@ -412,6 +412,8 @@ func menues_schliessen() -> void:
 
 
 func ist_gebaut(app: String) -> bool:
+	if app in ["dsa", "srvfs"]:
+		return FensterAD.verfuegbar()
 	if app == "hwmon":
 		return pc != null and pc.has_method("belastung_umschalten")
 	if app == "smart":
@@ -478,6 +480,19 @@ func ausfuehren(eingabe: String, als_dialog: bool = true) -> String:
 		if als_dialog:
 			meldung("Fenster OS", t2, "info")
 		return t2
+	# Konsole für einen anderen Computer (wie fsmgmt.msc /computer=SRV-DC01)
+	var ziel := ""
+	for a in z[1]:
+		if str(a).to_lower().begins_with("/computer="):
+			ziel = str(a).substr(10).to_lower().trim_prefix("\\\\")
+	if ziel != "" and e[0] == "fsmgmt":
+		if FensterAD.verfuegbar() and ziel.get_slice(".", 0) == Kundendomaene.DC.to_lower():
+			starten("srvfs")
+			return ""
+		var t3 := "Der Computer \\\\%s kann nicht gefunden werden. Netzwerkpfad und Namen prüfen." % ziel
+		if als_dialog:
+			meldung(e[1], t3, "fehler")
+		return t3
 	starten(e[0])
 	return ""
 
@@ -707,6 +722,11 @@ func _in_feld(feld: LineEdit, e: InputEventKey, code: int) -> void:
 	match code:
 		KEY_ENTER, KEY_KP_ENTER:
 			feld.text_submitted.emit(feld.text)
+		KEY_TAB:
+			# Formulare: Tab springt ins nächste Feld wie unter Windows
+			var naechstes := feld.find_next_valid_focus()
+			if naechstes:
+				naechstes.grab_focus()
 		KEY_BACKSPACE:
 			if feld.has_selection():
 				_auswahl_loeschen(feld)

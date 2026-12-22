@@ -371,15 +371,29 @@ Der Monitor zeigt ein **stilisiertes Betriebssystem** („Fenster“-ähnlich, f
 | 3.7 | „Gerät unbekannt“ | Fehlender Chipsatztreiber | Hardware-IDs lesen |
 | 3.8 | „Vermutlich Virus“ | Adware / unerwünschte Software | Datensicherung, Bereinigung, Kundenaufklärung |
 
-### Kapitel 4 – Peripherie & Arbeitsplatz
+### Kapitel 4 – Benutzer & Domäne (Administration)
+
+Wunsch von Filip (Dez. 2026): Routineaufgaben eines Systemadministrators mit steigendem Schwierigkeitsgrad. Die Kundin bestellt am Tresen, gearbeitet wird am **Admin-PC** auf Werkbank 2 (VPN über das Systemhaus-Netz) mit den Verwaltungstools wie unter Windows (RSAT): `dsa.msc`, `fsmgmt.msc /computer=SRV-DC01`. Kundendomäne: fiktive Kanzlei Berg, `kanzlei-berg.local`, Domänencontroller SRV-DC01. Bewertung wie bei Reparaturen: Bronze = erledigt, Silber = sauber und dokumentiert (geringste Rechte, Namensschema, keine falschen Angaben), Gold = plus Kontrolle, Kundenhinweis und Richtzeit.
+
+| # | Auftrag | Inhalt | Lerninhalt |
+|---|---|---|---|
+| 4.1 | „Neue Mitarbeiterin“ | Benutzer anlegen (OU, Namensschema, Startkennwort, Gruppen wie Kollegen) | Kennwortrichtlinie, geringste Rechte, Zugangsdaten getrennt übergeben |
+| 4.2 | „Passwort vergessen, Konto gesperrt“ | Kennwort zurücksetzen, Kontosperre aufheben | Identität prüfen (Social Engineering), Änderungspflicht |
+| 4.3 | „Mitarbeiterin verlässt die Firma“ | Offboarding: deaktivieren, Gruppen entfernen, OU Ausgeschieden | Nicht löschen (SID, Daten, Postfach), Übergabe klären |
+| 4.4 | „Kein Zugriff auf den Ordner“ | Freigabe- und NTFS-Rechte lesen, Gruppe statt Einzelrecht | Effektiver Zugriff, neues Anmeldeticket, Befristung |
+| 4.5 | „Intranet nicht erreichbar“ | DNS-Eintrag (A-Record) falsch | DNS-Manager, nslookup, ipconfig /flushdns |
+| 4.6 | „Postfach für die neue Kollegin“ | Cloud-Verwaltung (fiktives „Wolke 365“): Lizenz, Postfach, Gruppen | Lizenzen, Aliasse, freigegebene Postfächer |
+| 4.7 | „Neues Notebook ins Firmennetz“ | Geräteverwaltung (Intune-artig): Registrierung, Richtlinien | Compliance, BitLocker-artige Verschlüsselung |
+
+### Kapitel 5 (vorher 4) – Peripherie & Arbeitsplatz
 
 Drucker (Papierstau, Treiber, Netzwerkdrucker per IP einrichten, Toner/Trommel), Scanner (Scan-to-Folder/SMB), Dockingstations, Mehrmonitor-Setups, USB-C-Ladeprobleme, Notebook-Akku, WLAN-Einrichtung.
 
-### Kapitel 5 – Netzwerk & Kleinunternehmen (Vor-Ort-Einsätze)
+### Kapitel 6 (vorher 5) – Netzwerk & Kleinunternehmen (Vor-Ort-Einsätze)
 
 Router/Firewall-Grundkonfiguration, Switch, Patchfeld, Netzwerkdose auflegen (LSA), DHCP-/DNS-Fehler, NAS-Einrichtung, Backup-Konzept.
 
-### Kapitel 6 – Server
+### Kapitel 7 (vorher 6) – Server
 
 | Thema | Inhalt |
 |---|---|

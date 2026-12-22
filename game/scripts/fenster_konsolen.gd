@@ -19,6 +19,8 @@ static func registrieren(os) -> void:
 		os.app_fabriken[kennung] = func(o): return oeffnen(o, kennung)
 	os.app_fabriken["cmd"] = func(o): return FensterCmd.oeffnen(o)
 	os.app_fabriken["sicherheit"] = func(o): return FensterSicherheit.oeffnen(o)
+	os.app_fabriken["dsa"] = func(o): return FensterAD.oeffnen(o)
+	os.app_fabriken["srvfs"] = func(o): return FensterAD.freigaben(o)
 	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
 
 
