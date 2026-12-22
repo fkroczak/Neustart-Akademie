@@ -59,6 +59,8 @@ var _ram_piep := false
 var _vga_piep := false
 ## Zusatzstrom der Grafikkarte (12V-2x6, Auftrag 2.5)
 var gpu_strom: GpuStrom
+## Interner USB-3.2-Header der Frontbuchsen (Auftrag 2.9)
+var front_usb: FrontUsb
 ## Barebone-Montage (Auftrag 2.6), sonst null
 var montage: Montage = null
 ## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
@@ -437,6 +439,10 @@ func _g_stecker(ix: float) -> void:
 	nic = Netzwerkkarte.new()
 	interior.add_child(nic)
 	nic.baue(self, ix)
+	# USB-3.2-Header für die Frontbuchsen (Auftrag 2.9)
+	front_usb = FrontUsb.new()
+	interior.add_child(front_usb)
+	front_usb.baue(self, ix)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -1131,7 +1137,7 @@ func _boot_optionen() -> Array:
 	var q := speicher.boot_quelle()
 	if q != "":
 		o.append(["Fenster Boot Manager (%s)" % {"nvme": "NVMe-SSD", "hdd": "SATA1: HDD 500 GB", "ssd": "SATA2: SSD 500 GB"}[q], "platte"])
-	if boot_stick:
+	if boot_stick and (front_usb.front_aktiv() or not front_usb.ist_front(boot_stick)):
 		o.append(["UEFI: USB-Stick (%s)" % boot_stick.label_text, "stick"])
 	return o
 

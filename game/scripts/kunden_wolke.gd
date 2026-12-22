@@ -11,6 +11,8 @@ extends RefCounted
 ## Archivpostfach (Onlinearchiv) und Standard-Aufbewahrungsrichtlinie „älter als 2 Jahre ins Archiv“.
 ## Gruppen (4.14): Verteilerliste, Wolke-365-Gruppe, E-Mail-aktivierte Sicherheitsgruppe, Sicherheitsgruppe; wie in der
 ## Praxis dürfen neue Gruppen standardmäßig nur intern angeschrieben werden (externe Absender: 550 5.7.133).
+## Räume (4.16): Raumpostfächer ohne Lizenz mit Kapazität, Ort und Buchungsoptionen (automatisch annehmen, Konflikte
+## zulassen); ab Werk nimmt ein Raum Anfragen automatisch an und lehnt Überschneidungen ab, wie in der Praxis.
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -44,6 +46,8 @@ var protokoll: Array = []
 var anmeldungen: Array = []
 ## Gruppen: Name -> {typ, adresse ("" bei Sicherheitsgruppe), mitglieder: [upn], extern (externe Absender erlaubt)}
 var gruppen := {}
+## Räume: Name -> {adresse, kapazitaet, ort, auto (Anfragen automatisch annehmen), konflikte (Überschneidungen zulassen), buchungen: [[von, bis, wer]]}
+var raeume := {}
 
 
 static func neu() -> KundenWolke:
@@ -299,6 +303,9 @@ func adresse_belegt(adresse: String) -> bool:
 	for n in gruppen:
 		if gruppen[n]["adresse"] == a:
 			return true
+	for n in raeume:
+		if raeume[n]["adresse"] == a:
+			return true
 	return false
 
 
@@ -376,3 +383,54 @@ func testmail_extern(adresse: String) -> String:
 		t = "Unzustellbar: 550 5.1.10 Empfänger nicht gefunden (%s)." % a
 	_log("Testmail von extern", a, t.get_slice(":", 0) if t.begins_with("Unzustellbar") else "zugestellt")
 	return t
+
+
+# ---------------------------------------------------------------- Räume (4.16)
+
+## Legt ein Raumpostfach an (keine Lizenz nötig); Rückgabe = Fehlermeldung oder "".
+func raum_anlegen(name: String, alias: String, kapazitaet: int, ort: String) -> String:
+	name = name.strip_edges()
+	alias = alias.strip_edges().to_lower().get_slice("@", 0)
+	if name == "":
+		return "Bitte einen Namen für den Raum eingeben."
+	if raeume.has(name):
+		return "Einen Raum „%s“ gibt es bereits." % name
+	if alias == "" or not alias.is_valid_filename() or " " in alias:
+		return "Bitte eine gültige E-Mail-Adresse (Alias) eingeben."
+	var adresse := "%s@%s" % [alias, MANDANT]
+	if adresse_belegt(adresse):
+		return "Die Adresse %s ist bereits vergeben." % adresse
+	raeume[name] = {"adresse": adresse, "kapazitaet": maxi(kapazitaet, 0), "ort": ort.strip_edges(), "auto": true, "konflikte": false, "buchungen": []}
+	Game.add_time(Peripherie.eingabe_zeit(60))
+	_log("Raum erstellt", adresse, "„%s“, Kapazität %d, Ort „%s“" % [name, kapazitaet, ort.strip_edges()])
+	return ""
+
+
+func raum_aendern(name: String, kapazitaet: int, ort: String, auto: bool, konflikte: bool) -> void:
+	var r: Dictionary = raeume[name]
+	r["kapazitaet"] = maxi(kapazitaet, 0)
+	r["ort"] = ort.strip_edges()
+	r["auto"] = auto
+	r["konflikte"] = konflikte
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("Raum geändert", r["adresse"], "Kapazität %d, Ort „%s“, automatisch annehmen: %s, Konflikte zulassen: %s" % [r["kapazitaet"], r["ort"], "ja" if auto else "nein", "ja" if konflikte else "nein"])
+
+
+## Testbuchung im Kalender: zwei Anfragen, die zweite überschneidet sich mit der ersten. Ergebnis je Anfrage.
+func testbuchung(name: String) -> Array:
+	var r: Dictionary = raeume[name]
+	Game.add_time(60)
+	r["buchungen"].clear()
+	var ergebnisse: Array = []
+	for anfrage in [["Do 10:00", "11:00", "t.kaiser"], ["Do 10:30", "11:30", "k.berg"]]:
+		var text := ""
+		if not r["auto"]:
+			text = "vorläufig – die Anfrage wartet, bis jemand das Raumpostfach öffnet"
+		elif not r["buchungen"].is_empty() and not r["konflikte"]:
+			text = "abgelehnt – der Raum ist zu dieser Zeit schon gebucht"
+		else:
+			r["buchungen"].append(anfrage)
+			text = "angenommen" + (" – DOPPELT GEBUCHT" if r["buchungen"].size() > 1 else "")
+		ergebnisse.append("%s–%s (%s): %s" % [anfrage[0], anfrage[1], anfrage[2], text])
+	_log("Testbuchung", r["adresse"], " / ".join(ergebnisse.map(func(e): return str(e).get_slice(": ", 1).get_slice(" –", 0))))
+	return ergebnisse
