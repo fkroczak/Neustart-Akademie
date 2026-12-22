@@ -80,6 +80,8 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var post := "kein Postfach" if b["postfach"] == "" else ("Freigegebenes Postfach" if b["postfach"] == "Freigegeben" else "Benutzerpostfach")
 		if b["loeschung"]:
 			post += " (wird gelöscht)"
+		if not b["aktiv"] and b["postfach"] != "Freigegeben":
+			post += " · Anmeldung blockiert"
 		zeilen.append([b["anzeige"], b["upn"], KundenWolke.PRODUKT if b["lizenz"] else "Nicht lizenziert", post])
 	var t := _tabelle(["Anzeigename", "Benutzername", "Lizenzen", "Postfach"], zeilen, [140, 205, 195, 170])
 	for it in t.get_root().get_children():
@@ -132,7 +134,14 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			FensterKalender.oeffnen(os, u))
-	seite.add_child(FensterKonsolen._knopfleiste([k_n, k_k, k_c]))
+	var k_b := FensterOSFenster.knopf("Anmeldung blockieren")
+	k_b.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			var b0 = w.finde(u)
+			w.anmeldung_blockieren(u, b0["aktiv"])
+			zeigen.call())
+	seite.add_child(FensterKonsolen._knopfleiste([k_n, k_k, k_c, k_b]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -398,7 +407,8 @@ static func mitglieder_dialog(os, postfach: String, fertig: Callable) -> Fenster
 	v.add_child(FensterKonsolen._label("Benutzer:", 12, AKZENT))
 	var wahl := OptionButton.new()
 	for b in w.benutzer:
-		if b["aktiv"]:
+		# auch gesperrte Konten, solange sie noch Rechte haben (zum Entziehen beim Austritt)
+		if b["aktiv"] or b["upn"] in p["vollzugriff"] or b["upn"] in p["senden_als"]:
 			wahl.add_item(b["upn"])
 	v.add_child(wahl)
 	var voll := FensterAD._haken(v, "Vollzugriff", true)

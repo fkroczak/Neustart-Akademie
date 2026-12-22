@@ -290,6 +290,14 @@ func sitzungen_widerrufen(upn: String) -> void:
 	_log("Alle Sitzungen widerrufen", b["upn"], "alle Geräte müssen sich neu anmelden")
 
 
+## Anmeldung blockieren (4.29, Austritt): Neue Anmeldungen werden abgewiesen; laufende Sitzungen bleiben bis zum Widerrufen.
+func anmeldung_blockieren(upn: String, gesperrt: bool) -> void:
+	var b = finde(upn)
+	b["aktiv"] = not gesperrt
+	Game.add_time(Peripherie.eingabe_zeit(15))
+	_log("Anmeldung blockiert" if gesperrt else "Anmeldung zugelassen", b["upn"])
+
+
 ## Kennwort zurücksetzen (4.27): vorläufiges Kennwort, Änderung bei der nächsten Anmeldung erzwungen. Bestehende
 ## Sitzungen bleiben gültig, bis sie widerrufen werden – wie bei echten Cloud-Diensten (Aktualisierungstoken).
 func kennwort_zuruecksetzen(upn: String) -> String:

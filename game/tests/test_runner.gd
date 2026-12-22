@@ -211,6 +211,8 @@ func _ready() -> void:
 		_run427.call_deferred()
 	elif Game.auftrag == "4.28":
 		_run428.call_deferred()
+	elif Game.auftrag == "4.29":
+		_run429.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -13165,3 +13167,120 @@ func _shot_monitor612(name_: String) -> void:
 
 func _check_fortschritt612(medal: String) -> void:
 	check(Auftraege.medaille("6.12") == medal, "Fortschritt gespeichert: 6.12 = %s (%s)" % [medal, Auftraege.medaille("6.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.29 „Mitarbeiter fristlos raus“
+
+func _run429() -> void:
+	await wait(0.3)
+	var f: Fall429 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("o.aydin")
+	var h: Dictionary = Kundendomaene.aktiv.geraete.finde(Fall429.HANDY)
+	check(f is Fall429 and b["aktiv"] and b["sitzungen"] == 2 and h["besitz"] == "Privat", "Auftrag 4.29: o.aydin aktiv, 2 Sitzungen, privates Handy verwaltet")
+	for q in Fall429.FRAGEN_429:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("wipe")
+		bs.verlassen()
+		f.save_doc({"fa": true, "sperre": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gesperrt, Sperre behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt429("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "o.aydin"), "o.aydin in Aktive Benutzer")
+	_finde(wf, Button, "Anmeldung blockieren").pressed.emit()
+	check(not b["aktiv"] and b["sitzungen"] == 2, "Anmeldung blockiert – Sitzungen laufen noch")
+	check(not f._gesperrt(), "Nur blockiert: Handy bleibt angemeldet")
+	_wolke_waehlen46(wf, "o.aydin")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d0: FensterOSFenster = fos.oberstes()
+	d0.get_meta("felder")["sitzungen"].pressed.emit()
+	d0.schliessen()
+	check(b["sitzungen"] == 0 and f._gesperrt() and f.abgewiesen, "Sitzungen widerrufen: o.aydin ausgesperrt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_wolke_seite46(wf, "Aktive Benutzer")
+		await _os_bild(fos, "4_29_01_blockiert")
+	# Privates Handy
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung offen")
+	_wolke_seite46(gf, "Geräte")
+	check(_wolke_waehlen46(gf, Fall429.HANDY), "HANDY-AYDIN in der Geräteliste")
+	_finde(gf, Button, "Zurücksetzen" if mode == "bronze" else "Firmendaten entfernen").pressed.emit()
+	fos.oberstes().schliessen()   # Meldung
+	if mode == "bronze":
+		check(f.gewiped and f.malus.size() >= 1, "Privathandy zurückgesetzt (Falle): Abzug")
+	else:
+		check(f._handy_ok() and h["apps"].is_empty() and not f.gewiped, "Firmendaten entfernt, private Daten bleiben")
+		if mode == "shot":
+			await _os_bild(fos, "4_29_02_handy")
+	gf.schliessen()
+	wf = fos.oberstes()
+	if mode == "bronze":
+		_wolke_lizenz46(fos, wf, "o.aydin", false)   # ohne Umwandeln: Postfach wird gelöscht
+		check(b["loeschung"] and f.malus.size() >= 2, "Lizenz ohne Umwandeln: Postfach wird gelöscht, Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "sperre": true, "wipe": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gesperrt, aber Handy gelöscht und Postfach verloren: Bronze (%s)" % rb["medal"])
+		_check_fortschritt429("bronze")
+		_finish()
+		return
+	_wolke_seite46(wf, "Aktive Benutzer")
+	_wolke_waehlen46(wf, "o.aydin")
+	_finde(wf, Button, "In freigegebenes Postfach umwandeln").pressed.emit()
+	var ud: FensterOSFenster = fos.oberstes()
+	_finde(ud, Button, "Umwandeln").pressed.emit()
+	_wolke_lizenz46(fos, wf, "o.aydin", false)
+	_wolke_mitglied46(fos, wf, Fall429.ANZEIGE, "k.berg@kanzlei-berg.de", true, false)
+	_wolke_mitglied46(fos, wf, "Buchhaltung", "o.aydin@kanzlei-berg.de", false, false)
+	check(f._postfach_ok() and f._buha_ok() and not b["loeschung"], "Postfach umgewandelt, Vollzugriff k.berg, Lizenz frei, Buchhaltung entzogen")
+	_wolke_seite46(wf, "Anmeldeprotokoll")
+	check(f.test_ok, "Anmeldeprotokoll: Versuch von o.aydin abgewiesen")
+	if mode == "shot":
+		await _os_bild(fos, "4_29_03_protokoll")
+	if gm:
+		fos.druecken(KEY_R, true)
+		fos.tippen("dsa.msc")
+		fos.druecken(KEY_ENTER)
+		var ad: FensterOSFenster = fos.oberstes()
+		_ad_ou(ad, Kundendomaene.OU_MA)
+		check(_ad_waehlen(ad, "o.aydin"), "dsa.msc: o.aydin markiert")
+		_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+		check(f._ad_aus(), "Domänenkonto deaktiviert")
+	bs.verlassen()
+	f.save_doc({"fa": true, "sperre": true, "handy": true, "postfach": true, "buha": true, "ad": gm, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.29: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt429(r["medal"])
+	if mode == "shot":
+		await _shot("4_29_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt429(medal: String) -> void:
+	check(Auftraege.medaille("4.29") == medal, "Fortschritt gespeichert: 4.29 = %s (%s)" % [medal, Auftraege.medaille("4.29")])
