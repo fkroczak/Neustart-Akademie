@@ -280,6 +280,9 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 		if KundenDNS.kurzname(z) != "":
 			var ip := Kundendomaene.aktiv.dns.aufloesen(z)
 			return [ip, "kunde"] if ip != "" else []
+	var dr: Drucker = Game.net.drucker if Game.net else null
+	if dr != null and (z in ["werkstatt-laser", "werkstatt-laser.werkstatt.local", Drucker.FEST] or z == dr.ip):
+		return [z if z.is_valid_ip_address() else Drucker.FEST, "drucker"]
 	if z in ["fs01", "fs01.werkstatt.local", "10.20.0.10"]:
 		return ["10.20.0.10", "server"]
 	if z.is_valid_ip_address():
@@ -305,6 +308,9 @@ static func ping(pc, ziel: String) -> String:
 	match r[1]:
 		"gateway":
 			ttl = 64
+		"drucker":
+			ttl = 64
+			erreichbar = int(d.get("vlan", 0)) == 20 and Game.net.drucker.erreichbar(ip)
 		"server":
 			erreichbar = int(d.get("vlan", 0)) == 20   # Gäste-VLAN darf nicht auf den Werkstatt-Server
 		"internet":

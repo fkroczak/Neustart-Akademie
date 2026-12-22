@@ -8,7 +8,8 @@ const UPDATE := 0.2
 
 var rack: ServerRack
 var stp := true   ## Spanning Tree (RSTP) auf dem Switch; aus = Schleifen führen zum Broadcast-Sturm (5.4)
-var dhcp: WerkstattDHCP = null   ## DHCP-Server der Firewall für VLAN 20, nur in Fällen, die ihn simulieren (5.3)
+var dhcp: WerkstattDHCP = null
+var drucker: Drucker = null   ## Netzwerk-Laserdrucker der Werkstatt (main.gd)   ## DHCP-Server der Firewall für VLAN 20, nur in Fällen, die ihn simulieren (5.3)
 var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 var _t := 0.0
 

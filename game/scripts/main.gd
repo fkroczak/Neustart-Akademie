@@ -148,6 +148,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall53.new()
 		"5.4":
 			return Fall54.new()
+		"6.1":
+			return Fall61.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -372,6 +374,12 @@ func _network() -> void:
 	for b in Game.benches:
 		net.register_duct(b.duct)
 	Game.net = net
+	# Netzwerk-Laserdrucker neben dem Serverschrank (Vorderseite zeigt in den Raum)
+	var dr := Drucker.new()
+	dr.position = Vector3(-4.68, 0, 2.3)
+	dr.rotation.y = -PI / 2
+	add_child(dr)
+	net.drucker = dr
 	var sl := Build.label(self, "Serverschrank · Rack 01", Vector3(-4.94, 1.55, 0.9), 48, Color(0.2, 0.2, 0.25), 0.0018)
 	sl.rotation_degrees.y = 90
 
@@ -398,7 +406,7 @@ func _lab_details() -> void:
 	Build.box(self, Vector3(0.02, 1.0, 1.6), Vector3(4.94, 1.6, -0.2), Color(0.97, 0.97, 0.97))
 	Build.box(self, Vector3(0.03, 0.03, 1.64), Vector3(4.93, 1.09, -0.2), Color(0.6, 0.6, 0.62))
 	var heute := "%s (%s)" % [Game.fall.titel(), Game.fall.kunde()["name"]] if Game.fall else "Aufträge laut Auftragsbuch"
-	var wb := Build.label(self, "HEUTE  21.12.\n- " + heute + "\n- 11:00 Abholung Drucker Fr. Sommer\n\nANNAHME-CHECKLISTE\n1. Fehlerbild erfragen  2. Daten/Sicherung?\n3. Zubehör notieren  4. Ticket anlegen\n\nNETZ:  VLAN 20 Werkstatt · 30 Gäste · 99 Mgmt", Vector3(4.925, 1.62, -0.2), 40, Color(0.1, 0.2, 0.5), 0.0016)
+	var wb := Build.label(self, "HEUTE  21.12.\n- " + heute + "\n- 11:00 Abholung Drucker Fr. Sommer\n\nANNAHME-CHECKLISTE\n1. Fehlerbild erfragen  2. Daten/Sicherung?\n3. Zubehör notieren  4. Ticket anlegen\n\nNETZ:  VLAN 20 Werkstatt · 30 Gäste · 99 Mgmt\nFS01 10.20.0.10 · Drucker 10.20.0.20", Vector3(4.925, 1.62, -0.2), 40, Color(0.1, 0.2, 0.5), 0.0016)
 	wb.rotation_degrees.y = -90
 	# Wanduhr (zeigt Spielzeit)
 	var clock := Node3D.new()

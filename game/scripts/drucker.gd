@@ -1,0 +1,174 @@
+class_name Drucker
+extends Node3D
+## Netzwerk-Laserdrucker der Werkstatt („Werkstatt-Laser“, Kronwerk LaserPro 400dn, fiktiv) auf einem Unterschrank.
+## Im Netz abstrakt simuliert (Game.net.drucker): feste Adresse 10.20.0.20 im VLAN 20 oder DHCP-Adresse; der
+## Druckeranschluss der Werkstatt-PCs (anschluss) zeigt auf eine IP. Bedienfeld [E] am Gerät: Status,
+## Konfigurationsseite, TCP/IP-Einstellungen. Fall-Hooks: drucker_konfig(), drucker_ip_geaendert(), drucker_testseite().
+## Lokal: Vorderseite −Z (Bedienfeld, Papierfach), Rückseite +Z zur Wand, Schrankfuß bei y = 0.
+
+const SCHRANK_H := 0.72
+const FEST := "10.20.0.20"
+const MAC := "02-1C-7B-40-0D-14"
+
+var ip := FEST
+var dhcp := false
+var anschluss := FEST          ## Standard-TCP/IP-Port der Werkstatt-PCs
+var warteschlange := 0         ## hängende Druckaufträge
+var seiten := 18342
+var _anzeige: Label3D
+var _led: MeshInstance3D
+
+
+func _ready() -> void:
+	var c := Color(0.86, 0.87, 0.88)
+	# Unterschrank 60 × 72 × 45 cm
+	Build.solid(self, Vector3(0.6, SCHRANK_H, 0.45), Vector3(0, SCHRANK_H / 2, 0), Color(0.55, 0.57, 0.6))
+	Build.box(self, Vector3(0.28, SCHRANK_H - 0.06, 0.004), Vector3(-0.145, SCHRANK_H / 2, -0.227), Color(0.6, 0.62, 0.65))
+	Build.box(self, Vector3(0.28, SCHRANK_H - 0.06, 0.004), Vector3(0.145, SCHRANK_H / 2, -0.227), Color(0.6, 0.62, 0.65))
+	for x in [-0.02, 0.02]:
+		Build.box(self, Vector3(0.008, 0.1, 0.012), Vector3(x, SCHRANK_H / 2 + 0.1, -0.233), Color(0.25, 0.25, 0.27))
+	var l := Build.label(self, "Papier A4 · Toner", Vector3(0.145, SCHRANK_H - 0.1, -0.23), 24, Color(0.15, 0.15, 0.15), 0.0009)
+	l.rotation_degrees.y = 180
+	# Drucker 40 × 28 × 38 cm
+	var g := Clickable.new()
+	g.display_name = "Laserdrucker „Werkstatt-Laser“"
+	g.position = Vector3(0, SCHRANK_H, 0)
+	add_child(g)
+	Build.box(g, Vector3(0.4, 0.2, 0.38), Vector3(0, 0.1, 0), c)
+	Build.box(g, Vector3(0.4, 0.08, 0.3), Vector3(0, 0.24, 0.04), c)
+	# Ausgabefach (Mulde oben) mit einem Blatt
+	Build.box(g, Vector3(0.3, 0.004, 0.2), Vector3(0, 0.282, 0.04), Color(0.3, 0.31, 0.33))
+	Build.box(g, Vector3(0.21, 0.002, 0.15), Vector3(0, 0.285, 0.05), Color(0.98, 0.98, 0.97))
+	# Papierkassette vorne
+	Build.box(g, Vector3(0.36, 0.07, 0.006), Vector3(0, 0.045, -0.192), Color(0.78, 0.79, 0.8))
+	Build.box(g, Vector3(0.1, 0.012, 0.01), Vector3(0, 0.07, -0.197), Color(0.3, 0.3, 0.32))
+	# Bedienfeld schräg vorne rechts mit Display
+	var bf := Node3D.new()
+	bf.position = Vector3(-0.1, 0.215, -0.17)
+	bf.rotation_degrees.x = -30
+	g.add_child(bf)
+	Build.box(bf, Vector3(0.16, 0.06, 0.01), Vector3.ZERO, Color(0.2, 0.21, 0.23))
+	Build.box(bf, Vector3(0.09, 0.035, 0.002), Vector3(0.025, 0.002, -0.006), Color(0.55, 0.75, 0.9), 0.3)
+	_anzeige = Build.label(bf, "", Vector3(0.025, 0.002, -0.0075), 18, Color(0.05, 0.1, 0.2), 0.00028)
+	_anzeige.rotation_degrees.y = 180
+	_led = Build.led(bf, Vector3(-0.06, 0.015, -0.006), 0.003)
+	for i in 3:
+		Build.box(bf, Vector3(0.012, 0.008, 0.004), Vector3(-0.065 + i * 0.016, -0.015, -0.006), Color(0.6, 0.6, 0.62))
+	var lg := Build.label(g, "KRONWERK  LaserPro 400dn", Vector3(0.08, 0.15, -0.191), 22, Color(0.25, 0.27, 0.3), 0.0007)
+	lg.rotation_degrees.y = 180
+	# Rückseite: Netzwerk und Netzkabel zur Wand
+	Build.box(g, Vector3(0.016, 0.014, 0.004), Vector3(0.12, 0.06, 0.192), Color(0.05, 0.05, 0.05))
+	Build.box(self, Vector3(0.006, 0.006, 0.06), Vector3(0.12, SCHRANK_H + 0.06, 0.225), Color(0.15, 0.35, 0.8))
+	Build.box(self, Vector3(0.006, SCHRANK_H + 0.06, 0.006), Vector3(0.12, (SCHRANK_H + 0.06) / 2, 0.255), Color(0.15, 0.35, 0.8))
+	Build.collider(g, Vector3(0.4, 0.29, 0.38), Vector3(0, 0.145, 0))
+	g.prompt_cb = func(_p): return "Laserdrucker „Werkstatt-Laser“ – [E] Bedienfeld"
+	g.on_interact = func(_p): bedienfeld()
+	g.inspect_cb = func(): return inspect_text()
+	_anzeige_setzen()
+
+
+func inspect_text() -> String:
+	return "Netzwerk-Laserdrucker der Werkstatt (Kronwerk LaserPro 400dn, fiktiv), angeschlossen per Netzwerkkabel im VLAN 20.\nNetzwerkdrucker brauchen eine feste Adresse (statisch am Gerät oder als DHCP-Reservierung): Die PCs drucken über einen Standard-TCP/IP-Port auf genau diese IP.\nDisplay: %s" % status_display()
+
+
+func status_display() -> String:
+	return "Bereit · IP %s" % ip
+
+
+func _anzeige_setzen() -> void:
+	if _anzeige:
+		_anzeige.text = "Bereit\nIP %s" % ip
+	if _led:
+		Build.set_led(_led, true, Color(0.2, 1.0, 0.3))
+
+
+## Antwortet der Drucker unter dieser Adresse?
+func erreichbar(ziel: String) -> bool:
+	return ziel == ip
+
+
+## Status der Warteschlange am PC (Druckverwaltung).
+func status_am_pc() -> String:
+	if erreichbar(anschluss):
+		return "Bereit"
+	return "Fehler – Drucker antwortet nicht"
+
+
+# ---------------------------------------------------------------- Bedienfeld
+
+func bedienfeld() -> void:
+	Game.add_time(10)
+	var t := "Display:  %s\n\nTCP/IPv4:  %s\nAdresse:  %s\nSubnetzmaske:  255.255.255.0\nGateway:  10.20.0.1\n\nZähler: %d Seiten" % [status_display(), "DHCP (automatisch)" if dhcp else "Manuell", ip, seiten]
+	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, [
+		["Berichte > Konfigurationsseite drucken", konfigseite],
+		["Einstellungen > Netzwerk > TCP/IPv4", tcpip],
+		["Schließen", func(): Game.hud.close_dialog()],
+	], "", "Kronwerk LaserPro 400dn")
+
+
+func konfigseite() -> void:
+	Game.add_time(40)
+	seiten += 1
+	var t := "KONFIGURATIONSSEITE · Kronwerk LaserPro 400dn\n\nFirmware: 2026.11.3 (Update am 20.12.2026, Netzwerk auf Werkseinstellungen)\nHostname: WERKSTATT-LASER\nMAC-Adresse: %s\nIPv4-Konfiguration: %s\nIPv4-Adresse: %s\nSubnetzmaske: 255.255.255.0\nStandardgateway: 10.20.0.1\n%s\nRAW-Port 9100: aktiv · IPP: aktiv\nGedruckte Seiten: %d" % [MAC, "DHCP" if dhcp else "Manuell", ip, "DHCP-Server: 10.20.0.1 · Lease: 8 Tage" if dhcp else "", seiten]
+	if Game.fall and Game.fall.has_method("drucker_konfig"):
+		Game.fall.drucker_konfig(dhcp)
+	Game.hud.show_dialog("Werkstatt-Laser · Konfigurationsseite", t, [["Zurück zum Bedienfeld", bedienfeld], ["Schließen", func(): Game.hud.close_dialog()]], "", "ausgedruckt")
+
+
+func tcpip() -> void:
+	Game.add_time(10)
+	var t := "TCP/IPv4-Konfiguration\n\nAktuell: %s, %s\n\nFeste Adresse der Werkstatt-Laser laut Netzplan (Whiteboard): 10.20.0.20\nDHCP-Bereich der Firewall: 10.20.0.50 – 10.20.0.60" % ["DHCP" if dhcp else "Manuell", ip]
+	Game.hud.show_dialog("Werkstatt-Laser · TCP/IPv4", t, [
+		["Manuell: 10.20.0.20 / 255.255.255.0 / Gateway 10.20.0.1", func(): manuell_setzen(FEST); tcpip()],
+		["Manuell: 10.20.0.55 / 255.255.255.0 / Gateway 10.20.0.1", func(): manuell_setzen("10.20.0.55"); tcpip()],
+		["Automatisch (DHCP)", func(): dhcp_setzen(); tcpip()],
+		["Zurück zum Bedienfeld", bedienfeld],
+	], "", "Einstellungen")
+
+
+func manuell_setzen(adresse: String) -> void:
+	dhcp = false
+	ip = adresse
+	Game.add_time(Peripherie.eingabe_zeit(60))
+	_anzeige_setzen()
+	_geaendert()
+
+
+func dhcp_setzen() -> void:
+	dhcp = true
+	ip = "10.20.0.63"
+	Game.add_time(30)
+	_anzeige_setzen()
+	_geaendert()
+
+
+func _geaendert() -> void:
+	if Game.fall:
+		Game.fall.log_event("Drucker: TCP/IPv4 %s, %s" % ["DHCP" if dhcp else "manuell", ip])
+		if Game.fall.has_method("drucker_ip_geaendert"):
+			Game.fall.drucker_ip_geaendert(ip, dhcp)
+
+
+# ---------------------------------------------------------------- am PC
+
+## Testseite über den Anschluss des PCs; true = gedruckt.
+func testseite() -> bool:
+	Game.add_time(30)
+	var ok := erreichbar(anschluss)
+	if ok:
+		seiten += 1 + warteschlange
+		warteschlange = 0
+	if Game.fall:
+		Game.fall.log_event("Testseite: %s" % ("gedruckt" if ok else "Fehler, Drucker antwortet nicht"))
+		if Game.fall.has_method("drucker_testseite"):
+			Game.fall.drucker_testseite(ok)
+	return ok
+
+
+func anschluss_aendern(adresse: String) -> void:
+	anschluss = adresse
+	Game.add_time(Peripherie.eingabe_zeit(45))
+	if Game.fall:
+		Game.fall.log_event("Druckeranschluss am PC: IP_%s" % adresse)
+		if Game.fall.has_method("drucker_anschluss"):
+			Game.fall.drucker_anschluss(adresse)

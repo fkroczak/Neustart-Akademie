@@ -318,6 +318,14 @@ const FEHLER := [
 		"pruefweg": "ping, Switch-LEDs, Switch-Konsole, Ports über Patchpanel zu den Dosen verfolgen.",
 		"loesung": "Schleifenkabel ziehen, Spanning Tree (RSTP) aktivieren, ping.",
 		"richtzeit": 30, "auftrag": "5.4", "status": "spielbar", "geraet": "Switch / Werkbank 1"},
+	{"id": "net-drucker-dhcp", "bereich": "netzwerk", "stufe": 1,
+		"titel": "„Drucker druckt nicht mehr“",
+		"ursache": "Firmware-Update setzt die Netzwerkeinstellungen des Druckers zurück: DHCP statt fester Adresse.",
+		"symptom": "Drucker zeigt „Bereit“, an allen PCs hängen die Aufträge.",
+		"signal": "Warteschlange „Fehler“, ping auf die Druckeradresse ohne Antwort, Konfigurationsseite zeigt DHCP-Adresse",
+		"pruefweg": "Druckverwaltung, ping, Konfigurationsseite am Drucker.",
+		"loesung": "Feste Adresse am Drucker wieder eintragen (außerhalb des DHCP-Bereichs), Testseite.",
+		"richtzeit": 20, "auftrag": "6.1", "status": "spielbar", "geraet": "Netzwerkdrucker"},
 ]
 
 

@@ -41,11 +41,15 @@ const KATALOG := [
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.4", "kapitel": 5, "titel": "„Das ganze Netz steht“", "richtzeit": 30, "spielbar": true},
+	{"id": "6.1", "kapitel": 6, "titel": "„Drucker druckt nicht mehr“", "richtzeit": 20, "spielbar": true},
+	{"id": "6.2", "kapitel": 6, "titel": "„Zweiter Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": false},
+	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 25, "spielbar": false},
+	{"id": "6.4", "kapitel": 6, "titel": "„Dockingstation lädt das Notebook nicht“", "richtzeit": 20, "spielbar": false},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",
 	4: "Kapitel 4 – Benutzer & Domäne (Administration)",
-	5: "Kapitel 5 – Netzwerk-Fehlersuche"}
+	5: "Kapitel 5 – Netzwerk-Fehlersuche", 6: "Kapitel 6 – Peripherie & Arbeitsplatz"}
 const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
 
 ## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.
