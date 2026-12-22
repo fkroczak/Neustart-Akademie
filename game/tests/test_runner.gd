@@ -19,6 +19,10 @@ func _ready() -> void:
 	Einstellungen.pfad = "user://test_einstellungen.cfg"
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
+	Praktikum.pfad = "user://test_praktikum.cfg"
+	if mode == "praktikum":
+		_praktikum_test.call_deferred()
+		return
 	if mode == "tages":
 		Tagesauftraege.zuruecksetzen()
 		_tages_test.call_deferred()
@@ -766,6 +770,58 @@ func _menu_test() -> void:
 			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
 			Auftraege.zuruecksetzen()
 			_finish()
+
+
+## Praktikums-Modus: Mappe über dem Hauptmenü, Stationen, Reinschauen, Üben-Verknüpfung,
+## Erledigt/Wiederholen mit gespeichertem Fortschritt, Bescheinigung erst nach allen Pflichtstationen.
+func _praktikum_test() -> void:
+	await wait(0.3)
+	Auftraege.zuruecksetzen()
+	Praktikum.zuruecksetzen()
+	var m := _menu()
+	check(m != null and m.menue_buttons.has("praktikum"), "Hauptmenü hat den Punkt „Praktikum“")
+	m.praktikum_oeffnen()
+	await get_tree().process_frame
+	var pm: PraktikumMappe = m.praktikum_screen
+	check(pm != null and pm.zeilen.size() == Praktikum.STATIONEN.size(),
+		"Praktikumsmappe listet alle %d Stationen" % Praktikum.STATIONEN.size())
+	check(Praktikum.station(1)["ort"] == "pc" and Praktikum.station(3)["ort"] == "spiel",
+		"Stationen haben ihren Ort (echter PC bzw. Spiel)")
+	await _shot("30a_praktikum_frisch")
+	# Reinschauen füllt die Detailspalte mit dem Auffrischungstext
+	pm.reinschauen(6)
+	check(pm.detail_titel.text == "RAID verstehen" and pm.detail_text.text.contains("Parität"),
+		"Reinschauen zeigt den Lerntext der Station")
+	# Üben: Station 2 verweist auf Auftrag 1.3, vor Freischaltung gesperrt
+	check(pm.zeilen[2]["ueben"] != null and pm.zeilen[2]["ueben"].disabled, "Üben gesperrt, solange der Auftrag gesperrt ist")
+	Auftraege.eintragen("1.1", "bronze")
+	Auftraege.eintragen("1.2", "bronze")
+	pm._fill()
+	await get_tree().process_frame
+	check(not pm.zeilen[2]["ueben"].disabled, "Üben frei, sobald der Auftrag freigeschaltet ist")
+	# Erledigt/Wiederholen mit gespeichertem Fortschritt
+	check(not Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Erledigt", "Station zu Beginn offen")
+	pm.umschalten(3)
+	await get_tree().process_frame
+	check(Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Wiederholen", "Station erledigt und gespeichert")
+	pm.umschalten(3)
+	await get_tree().process_frame
+	check(not Praktikum.erledigt(3), "Wiederholen setzt die Station wieder offen")
+	# Bescheinigung erst, wenn alle Pflichtstationen erledigt sind
+	check(pm.bescheinigung_btn.disabled and not Praktikum.bescheinigung_bereit(), "Bescheinigung gesperrt bei offenen Pflichtstationen")
+	for s in Praktikum.STATIONEN:
+		if s["pflicht"]:
+			Praktikum.abschliessen(s["nr"])
+	pm._fill()
+	await get_tree().process_frame
+	check(Praktikum.bescheinigung_bereit() and not pm.bescheinigung_btn.disabled, "Bescheinigung frei, wenn alle Pflichtstationen erledigt sind")
+	var freiwillig := Praktikum.STATIONEN.filter(func(s): return not s["pflicht"]).size()
+	check(not Praktikum.erledigt(5) and Praktikum.anzahl_erledigt() == Praktikum.STATIONEN.size() - freiwillig,
+		"Freiwillige Stationen bleiben offen und zählen nicht für die Bescheinigung")
+	await _shot("30_praktikum")
+	Praktikum.zuruecksetzen()
+	Auftraege.zuruecksetzen()
+	_finish()
 
 
 ## Freies Spiel: Freischaltung, Kundenwahl, Abrechnung, nächster Kunde, Schicht beenden.
