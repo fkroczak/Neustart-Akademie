@@ -136,6 +136,8 @@ func _ready() -> void:
 		_run63.call_deferred()
 	elif Game.auftrag == "6.4":
 		_run64.call_deferred()
+	elif Game.auftrag == "6.5":
+		_run65.call_deferred()
 	elif Game.auftrag == "7.1":
 		_run71.call_deferred()
 	elif Game.auftrag == "7.2":
@@ -9114,3 +9116,117 @@ func _run415() -> void:
 
 func _check_fortschritt415(medal: String) -> void:
 	check(Auftraege.medaille("4.15") == medal, "Fortschritt gespeichert: 4.15 = %s (%s)" % [medal, Auftraege.medaille("4.15")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.5 „Druckauftrag hängt, nichts kommt raus“
+
+func _druckverwaltung65(fos: FensterOS) -> FensterOSFenster:
+	fos.ausfuehren("printmanagement.msc", false)
+	return fos.oberstes()
+
+
+func _run65() -> void:
+	await wait(0.3)
+	var f: Fall65 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var dr: Drucker = Game.net.drucker
+	var sp: Druckspooler = dr.spooler
+	check(f is Fall65 and sp != null and sp.blockiert() and sp.auftraege.size() == 3, "Auftrag 6.5: Rechnung blockiert die Warteschlange")
+	for q in Fall65.FRAGEN_65:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "neustart"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.0)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var dv := _druckverwaltung65(fos)
+	_finde(dv, Button, "Testseite drucken").pressed.emit()
+	check(not f.test_ok and sp.auftraege.size() == 4, "Testseite landet hinter der Rechnung")
+	await _fenster_schliessen32(fos)
+	dv = _druckverwaltung65(fos)
+	_finde(dv, Button, "Warteschlange öffnen").pressed.emit()
+	var ws: FensterOSFenster = fos.oberstes()
+	check(ws.id == "druckauftraege" and f.angesehen, "Warteschlange geöffnet")
+	var t: Tree = ws.get_meta("liste")
+	t.get_root().get_first_child().select(0)
+	ws.get_meta("felder")["abbrechen"].pressed.emit()
+	t = ws.get_meta("liste")
+	check(sp.blockiert() and "Wird gelöscht" in t.get_root().get_first_child().get_text(1), "Abbrechen: Rechnung bleibt bei „Wird gelöscht“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_5_01_warteschlange")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "del %systemroot%\\system32\\spool\\printers\\*.*")
+	check("anderen Prozess verwendet" in t0 and sp.blockiert(), "Löschen bei laufendem Dienst verweigert")
+	if mode == "keine":
+		f.ask_question("treiber")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "treiber": true, "toner": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Ungelöst, falsche Angaben: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt65("keine")
+		_finish()
+		return
+	if mode == "silber":
+		# Dienst neu starten allein hilft nicht: die Datei wird wieder geladen
+		_cmd23(bs, fos, "net stop spooler")
+		_cmd23(bs, fos, "net start spooler")
+		check(sp.dienst_an and sp.blockiert(), "Nur Dienst neu gestartet: Rechnung hängt wieder")
+		# per services.msc beenden
+		await _fenster_schliessen32(fos)
+		fos.ausfuehren("services.msc", false)
+		var sv: FensterOSFenster = fos.oberstes()
+		var st: Tree = sv.find_children("*", "Tree", true, false)[0]
+		for it in st.get_root().get_children():
+			if it.get_text(0) == "Druckwarteschlange":
+				it.select(0)
+		_finde(sv, Button, "Beenden").pressed.emit()
+		check(not sp.dienst_an, "services.msc: Druckwarteschlange beendet")
+		await _fenster_schliessen32(fos)
+	else:
+		var t1 := _cmd23(bs, fos, "net stop spooler")
+		check("erfolgreich beendet" in t1 and not sp.dienst_an, "net stop spooler")
+	var t2 := _cmd23(bs, fos, "del /q %systemroot%\\system32\\spool\\printers\\*.*")
+	check(not "Prozess" in t2 and sp.auftraege.is_empty() and f.geleert, "Spool-Ordner geleert")
+	var t3 := _cmd23(bs, fos, "net start spooler")
+	check("erfolgreich gestartet" in t3 and f._behoben(), "net start spooler: Warteschlange frei")
+	if mode == "shot":
+		await _os_bild(fos, "6_5_02_cmd")
+	await _fenster_schliessen32(fos)
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testseite: Bronze (%s)" % rb["medal"])
+		_check_fortschritt65("bronze")
+		_finish()
+		return
+	dv = _druckverwaltung65(fos)
+	_finde(dv, Button, "Testseite drucken").pressed.emit()
+	check(f.test_ok, "Testseite gedruckt")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt65(r["medal"])
+	if mode == "shot":
+		await _shot("6_5_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt65(medal: String) -> void:
+	check(Auftraege.medaille("6.5") == medal, "Fortschritt gespeichert: 6.5 = %s (%s)" % [medal, Auftraege.medaille("6.5")])

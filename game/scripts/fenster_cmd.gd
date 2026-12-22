@@ -122,7 +122,7 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nTRACERT    Zeigt den Weg (Hops) zu einem Ziel.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nDEL        Löscht Dateien (z. B. %systemroot%\\system32\\spool\\printers\\*.*).\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNET        Startet oder beendet Dienste (net stop spooler).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nTRACERT    Zeigt den Weg (Hops) zu einem Ziel.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
 		"robocopy":
@@ -163,6 +163,10 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 			if args.is_empty():
 				return "Syntax: ping [-n Anzahl] Zielname"
 			return ping(os.pc, str(args[args.size() - 1]))
+		"net":
+			return net_befehl(args)
+		"del", "erase":
+			return del_befehl(args)
 		"tracert":
 			return tracert(os.pc, str(args[args.size() - 1]) if not args.is_empty() else "")
 		"chkdsk":
@@ -388,6 +392,44 @@ static func ping(pc, ziel: String) -> String:
 	for i in 4:
 		t += ("Antwort von %s: Bytes=32 Zeit%s TTL=%d\n" % [ip, zeit, ttl]) if erreichbar else "Zeitüberschreitung der Anforderung.\n"
 	return t + _statistik(ip, 4 if erreichbar else 0, zeit)
+
+
+static func _spooler() -> Druckspooler:
+	return Game.net.drucker.spooler if Game.net and Game.net.drucker else null
+
+
+## net start / net stop für den Dienst Druckwarteschlange („spooler“), wie unter Windows (6.5).
+static func net_befehl(args: Array) -> String:
+	if args.size() < 2 or not args[0] in ["start", "stop"]:
+		return "Die Syntax dieses Befehls lautet:\n\nNET [ START | STOP ] Dienst"
+	var dienst := " ".join(args.slice(1)).replace("\"", "")
+	if not dienst in ["spooler", "druckwarteschlange"]:
+		return "Der Dienstname ist ungültig.\n\nWeitere Hilfe erhalten Sie, indem Sie NET HELPMSG 2185 eingeben."
+	var sp := _spooler()
+	var an: bool = args[0] == "start"
+	var laeuft: bool = sp.dienst_an if sp else true
+	if an == laeuft:
+		return "Der angeforderte Dienst wurde bereits gestartet." if an else "Der Druckwarteschlange-Dienst wurde nicht gestartet."
+	if sp:
+		sp.dienst_setzen(an)
+	return "Druckwarteschlange wird %s.\nDruckwarteschlange wurde erfolgreich %s." % (["gestartet", "gestartet"] if an else ["beendet", "beendet"])
+
+
+## del: nur der Spool-Ordner ist hier sinnvoll; andere Pfade gibt es auf dem Werkstatt-PC nicht.
+static func del_befehl(args: Array) -> String:
+	var pfad := ""
+	for a in args:
+		if not str(a).begins_with("/"):
+			pfad = str(a)
+	if pfad == "":
+		return "Die Syntax für den Dateinamen, Verzeichnisnamen oder die Datenträgerbezeichnung ist falsch."
+	var p := pfad.replace("%systemroot%", "c:\\windows").replace("%windir%", "c:\\windows")
+	if "spool\\printers" in p:
+		var sp := _spooler()
+		if sp == null:
+			return "Die Datei wurde nicht gefunden."
+		return sp.dateien_loeschen()
+	return "Die Datei \"%s\" wurde nicht gefunden." % pfad
 
 
 ## Liegt das Standardgateway im Werkstatt-VLAN auf der Firewall? Ein falsch eingetragenes (z. B. der alte Router .254)

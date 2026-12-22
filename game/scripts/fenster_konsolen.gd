@@ -595,7 +595,7 @@ static func _druckverwaltung(os) -> Control:
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_label("Drucker", 15, AKZENT))
 	var zeilen := func() -> Array:
-		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.warteschlange) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
+		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.auftraege_anzahl()) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
 			["Fenster Druck als PDF", "Bereit", "0", "PORTPROMPT:", "Fenster Druck als PDF"]]
 	var t := _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge", "Anschluss", "Treibername"], zeilen.call(), [140, 220, 70, 130, 200])
 	var hinweis := _label("", 12, Color(0.6, 0.35, 0.0), 700)
@@ -611,8 +611,12 @@ static func _druckverwaltung(os) -> Control:
 		if dr.testseite():
 			os.meldung("Werkstatt-Laser", "Die Testseite wurde an den Drucker gesendet.", "info")
 		else:
-			os.meldung("Werkstatt-Laser", "Fehler beim Drucken: Der Drucker antwortet nicht (IP_%s)." % dr.anschluss, "fehler")
+			os.meldung("Werkstatt-Laser", dr.fehler_text(), "fehler")
 		neu_fuellen.call())
+	var schlange := FensterOSFenster.knopf("Warteschlange öffnen")
+	schlange.pressed.connect(func():
+		if dr != null:
+			FensterDruckauftraege.oeffnen(os, dr, neu_fuellen))
 	var feld := LineEdit.new()
 	feld.placeholder_text = "Anschluss-IP"
 	feld.custom_minimum_size.x = 200
@@ -630,7 +634,7 @@ static func _druckverwaltung(os) -> Control:
 			hinweis.text = "Anschluss IP_%s eingerichtet." % a
 			neu_fuellen.call())
 	feld.text_submitted.connect(func(_x): port.pressed.emit())
-	v.add_child(_knopfleiste([test, feld, port]))
+	v.add_child(_knopfleiste([test, schlange, feld, port]))
 	v.add_child(hinweis)
 	v.add_child(t)
 	return v
@@ -663,6 +667,12 @@ static func _programme(os) -> Control:
 static func _dienste(os) -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var dr: Drucker = Game.net.drucker if Game.net else null
+	var sp: Druckspooler = dr.spooler if dr else null
+	if sp:
+		for d in os.dienste:
+			if d[0] == "Druckwarteschlange":
+				d[2] = "Wird ausgeführt" if sp.dienst_an else ""
 	var t := _tabelle(["Name", "Beschreibung", "Status", "Starttyp"], os.dienste, [230, 300, 90, 110])
 	var setzen := func(status: String):
 		var it := t.get_selected()
@@ -672,6 +682,8 @@ static func _dienste(os) -> Control:
 		for d in os.dienste:
 			if d[0] == it.get_text(0):
 				d[2] = status
+		if sp and it.get_text(0) == "Druckwarteschlange":
+			sp.dienst_setzen(status != "")
 		Game.add_time(5)
 	var an := FensterOSFenster.knopf("Starten")
 	an.pressed.connect(func(): setzen.call("Wird ausgeführt"))
