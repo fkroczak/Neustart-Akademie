@@ -138,6 +138,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall39.new()
 		"3.10":
 			return Fall310.new()
+		"3.11":
+			return Fall311.new()
 		"4.1":
 			return Fall41.new()
 		"4.2":

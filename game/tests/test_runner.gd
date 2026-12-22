@@ -84,6 +84,8 @@ func _ready() -> void:
 		_run39.call_deferred()
 	elif Game.auftrag == "3.10":
 		_run310.call_deferred()
+	elif Game.auftrag == "3.11":
+		_run311.call_deferred()
 	elif Game.auftrag == "4.22":
 		_run422.call_deferred()
 	elif Game.auftrag == "4.1":
@@ -5237,6 +5239,120 @@ func _run39() -> void:
 
 func _check_fortschritt39(medal: String) -> void:
 	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.11 „Externe Festplatte wird nicht angezeigt“
+
+## diskmgmt.msc öffnen und das Volume auf Datenträger 2 markieren.
+func _diskmgmt311(fos: FensterOS) -> FensterOSFenster:
+	var dm: FensterOSFenster = fos.starten("diskmgmt")
+	var tab: Tree = _finde(dm, Tree)
+	for it in tab.get_root().get_children():
+		if "Fotos" in it.get_text(0) or "Neues Volume" in it.get_text(0):
+			it.select(0)
+	return dm
+
+
+func _run311() -> void:
+	await wait(0.3)
+	var f: Fall311 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall311 and f.buchstabe == "", "Auftrag 3.11: Fotoplatte ohne Laufwerkbuchstaben")
+	for q in Fall311.FRAGEN_311:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.werkzeug.has(Fall311.PLATTE), "Kundin gibt ihre externe Festplatte mit")
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and f.platte.angeschlossen(), "Externe Platte an USB 3")
+	f.on_monitor_click(m2)
+	fos.ausfuehren("explorer")
+	var ex: FensterOSFenster = fos.oberstes()
+	check(ex.get_meta("laufwerke").size() == 2 and not f.kontrolle, "Explorer: nur C: und D:, keine Fotoplatte")
+	await _fenster_schliessen32(fos)
+	var dm := await _diskmgmt311(fos)
+	check(f.befund and "Datenträger 2" in _finde_text52(dm), "Datenträgerverwaltung: Datenträger 2, „Fotos“ ohne Buchstaben")
+	if mode == "shot":
+		await _os_bild(fos, "3_11_01_diskmgmt")
+	if mode == "keine":
+		f.ask_question("format")
+		_finde(dm, Button, "Formatieren …").pressed.emit()
+		await get_tree().process_frame
+		(fos.oberstes().get_meta("felder")["ok"] as Button).pressed.emit()
+		await get_tree().process_frame
+		check(f.formatiert and f.malus.size() == 2, "Formatiert: Fotos gelöscht (%s)" % [f.malus])
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Daten gelöscht: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt311("keine")
+		_finish()
+		return
+	_finde(dm, Button, "Laufwerkbuchstaben und -pfade ändern …").pressed.emit()
+	await get_tree().process_frame
+	var lw: FensterOSFenster = fos.oberstes()
+	check(lw != null and lw.id == "laufwerkbuchstabe", "Dialog „Laufwerkbuchstaben und -pfade ändern“")
+	var lf: Dictionary = lw.get_meta("felder")
+	var wahl: OptionButton = lf["wahl"]
+	wahl.select(0)
+	if mode == "shot":
+		await _os_bild(fos, "3_11_02_buchstabe")
+	(lf["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	check(f.buchstabe == "E:" and f._behoben(), "Laufwerkbuchstabe %s zugewiesen" % f.buchstabe)
+	await _fenster_schliessen32(fos)
+	if mode != "bronze":
+		fos.ausfuehren("explorer")
+		ex = fos.oberstes()
+		check(f.kontrolle and "Fotos (E:)" in ex.get_meta("laufwerke"), "Explorer: %s" % [ex.get_meta("laufwerke")])
+		if mode == "shot":
+			await _os_bild(fos, "3_11_03_explorer")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt311("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt311(r["medal"])
+	if mode == "shot":
+		await _shot("3_11_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt311(medal: String) -> void:
+	check(Auftraege.medaille("3.11") == medal, "Fortschritt gespeichert: 3.11 = %s (%s)" % [medal, Auftraege.medaille("3.11")])
 
 
 # ---------------------------------------------------------------- Auftrag 3.10 „Updates gehen nicht mehr“

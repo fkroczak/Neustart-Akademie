@@ -422,13 +422,25 @@ static func _datentraeger(os) -> Control:
 		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"]]
 	if hdd(os.pc):
 		zeilen.insert(1, ["(D:) Daten", "Einfach", "Basis", "NTFS", "Fehlerfrei (Primäre Partition)", _gb(1863.01), _gb(712.4)])
-	v.add_child(_tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], zeilen,
-		[160, 70, 60, 90, 330, 90, 110]))
+	# Zusätzliche Datenträger eines Falls (z. B. externe USB-Festplatte): [Tabellenzeile, Kopf, Felder]
+	var extra: Array = Game.fall.datentraeger_extra() if Game.fall and Game.fall.has_method("datentraeger_extra") else []
+	for x in extra:
+		zeilen.append(x[0])
+	var tab := _tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], zeilen,
+		[160, 70, 60, 90, 330, 90, 110])
+	v.add_child(tab)
+	v.set_meta("tabelle", tab)
+	if Game.fall and Game.fall.has_method("datentraeger_knoepfe"):
+		var k: Array = Game.fall.datentraeger_knoepfe(os, tab)
+		if not k.is_empty():
+			v.add_child(_knopfleiste(k))
 	# Grafische Ansicht: je Datenträger eine Zeile
 	v.add_child(_datentraeger_zeile("Datenträger 0\nBasis\n%s\nOnline" % _gb(gb), [["100 MB\nFehlerfrei (EFI)", 60],
 		["(C:) System\n%s NTFS\nFehlerfrei (Startpartition)" % _gb(c), 470], ["750 MB\nFehlerfrei (Wiederherst.)", 110]]))
 	if hdd(os.pc):
 		v.add_child(_datentraeger_zeile("Datenträger 1\nBasis\n%s\nOnline" % _gb(1863.01), [["(D:) Daten\n%s NTFS\nFehlerfrei (Primäre Partition)" % _gb(1863.01), 640]]))
+	for x in extra:
+		v.add_child(_datentraeger_zeile(x[1], x[2]))
 	return v
 
 
@@ -462,7 +474,8 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	var hw := hardware(os.pc)
 	var c: float = hw["gb"] - 0.85
 	f.inhalt.add_child(_label("Dieser PC", 15, AKZENT))
-	f.inhalt.add_child(_label("Geräte und Laufwerke (%d)" % (2 if hdd(os.pc) else 1), 12, Color(0.42, 0.44, 0.48)))
+	var anzahl: int = (2 if hdd(os.pc) else 1) + (Game.fall.explorer_extra().size() if Game.fall and Game.fall.has_method("explorer_extra") else 0)
+	f.inhalt.add_child(_label("Geräte und Laufwerke (%d)" % anzahl, 12, Color(0.42, 0.44, 0.48)))
 	var raster := GridContainer.new()
 	raster.columns = 2
 	raster.add_theme_constant_override("h_separation", 24)
@@ -471,6 +484,8 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	var laufwerke := [["System (C:)", c, _c_frei(os.pc, c)]]
 	if hdd(os.pc):
 		laufwerke.append(["Daten (D:)", 1863.01, 712.4])
+	if Game.fall and Game.fall.has_method("explorer_extra"):
+		laufwerke.append_array(Game.fall.explorer_extra())
 	for lw in laufwerke:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
