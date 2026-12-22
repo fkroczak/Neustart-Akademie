@@ -96,7 +96,24 @@ func uebernehmen(eps: Clickable, gpu: Clickable) -> void:
 	gpu.on_interact = func(_p): _gpu_e()
 	gpu.on_alt = func(_p): _gpu_r()
 	var alt: Callable = gpu.inspect_cb
-	gpu.inspect_cb = func(): return "12V-2x6-Stecker – abgezogen. Er liegt lose über der Karte; zum Anstecken gerade aufsetzen und bis zum Klick eindrücken." if gpu_ab else alt.call()
+	gpu.inspect_cb = func(): return pc.gpu_strom.inspect_ab() if gpu_ab else alt.call()
+
+
+## Verschmorter 12V-2x6-Stecker (2.11): Gehäuse braun statt schwarz.
+func gpu_stecker_farbe(verschmort: bool) -> void:
+	var st: Dictionary = _straenge.get("gpu", {})
+	if st.is_empty():
+		return
+	var m: StandardMaterial3D = null
+	if verschmort:
+		m = StandardMaterial3D.new()
+		m.albedo_color = GpuStrom.BRAUN
+		m.roughness = 0.9
+	for c in (st["a"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if not mi.has_meta("mat_vorher"):
+			mi.set_meta("mat_vorher", mi.material_override)
+		mi.material_override = m if verschmort else mi.get_meta("mat_vorher")
 
 
 ## Stecker, die noch fehlen (Netzteil startet das System nicht vollständig): Anzeigenamen.
@@ -556,7 +573,9 @@ func _gpu_prompt() -> String:
 	if not pc.gpu_da:
 		return "12V-2x6-Kabel – keine Grafikkarte eingebaut"
 	if gpu_ab:
-		return "12V-2x6-Stecker (Grafikkarte) – abgezogen · [E] gerade aufsetzen"
+		return "12V-2x6-Stecker (Grafikkarte) – abgezogen · [E] gerade aufsetzen%s" % (" · [R] gegen neues Kabel tauschen" if pc.gpu_strom.tausch_moeglich() else "")
+	if pc.gpu_strom.verschmort:
+		return "12V-2x6-Stecker (Grafikkarte) – verfärbt · [R] abziehen · [F] Nahansicht"
 	if not pc.gpu_strom.sitzt:
 		return "12V-2x6-Stecker (Grafikkarte) – [E] bis zum Einrasten eindrücken"
 	return "12V-2x6-Stecker (Grafikkarte) – sitzt fest · [R] abziehen"
@@ -573,11 +592,18 @@ func _gpu_e() -> void:
 	gpu_ab = false
 	pc.gpu_strom.set_sitzt(false)
 	Game.add_time(10)
+	if pc.gpu_strom.verschmort:
+		pc.gpu_strom.alt_wieder = true
+		_log("Verschmortes 12V-2x6-Kabel wieder aufgesetzt")
 	_log("12V-2x6-Stecker an der Grafikkarte aufgesetzt")
 	Game.msg("12V-2x6 gerade aufgesetzt – noch Spalt, nicht eingerastet. [E] bis zum Klick eindrücken.")
 
 
 func _gpu_r() -> void:
+	if pc.gpu_da and gpu_ab and pc.gpu_strom.tausch_moeglich():
+		if _im_gehaeuse("gpu_strom"):
+			pc.gpu_strom.kabel_tauschen()
+		return
 	if not pc.gpu_da or gpu_ab or not pc.gpu_strom.sitzt or not _im_gehaeuse("gpu_strom"):
 		return
 	gpu_ab = true
