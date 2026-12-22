@@ -84,6 +84,10 @@ func _ready() -> void:
 		_run43.call_deferred()
 	elif Game.auftrag == "4.4":
 		_run44.call_deferred()
+	elif Game.auftrag == "4.5":
+		_run45.call_deferred()
+	elif Game.auftrag == "4.6":
+		_run46.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -533,7 +537,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -5574,3 +5578,255 @@ func _run44() -> void:
 
 func _check_fortschritt44(medal: String) -> void:
 	check(Auftraege.medaille("4.4") == medal, "Fortschritt gespeichert: 4.4 = %s (%s)" % [medal, Auftraege.medaille("4.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.5 „Intranet nicht erreichbar“
+
+func _dns_waehlen45(f: FensterOSFenster, name: String) -> bool:
+	var liste: Tree = f.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if str(it.get_metadata(0)) == name:
+			it.select(0)
+			return true
+	return false
+
+
+func _run45() -> void:
+	await wait(0.3)
+	var f: Fall45 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall45 and f._intranet_ip() == Fall45.ALT and not f._behoben(), "Auftrag 4.5: intranet zeigt auf die alte Adresse 192.168.50.20")
+	for q in Fall45.FRAGEN_45:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("hosts")
+		bs.verlassen()
+		f.save_doc({"fa": true, "hosts": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "hosts-Datei statt DNS: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt45("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "nslookup intranet")
+		check(f.befund_ns and "192.168.50.20" in t0 and "srv-dc01" in t0, "nslookup intranet: Server SRV-DC01 liefert 192.168.50.20")
+		var t1 := _cmd23(bs, fos, "ping intranet")
+		check("[192.168.50.20]" in t1 and "Zeitüberschreitung" in t1, "ping intranet: alte Adresse antwortet nicht")
+		var t2 := _cmd23(bs, fos, "ping srv-app01")
+		check(f.server_ok and "Antwort von 192.168.50.21" in t2, "ping srv-app01: Server läuft unter 192.168.50.21")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "nslookup intranet")
+			bs.tippen("ping intranet")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_5_01_nslookup")
+		await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("dnsmgmt.msc")
+	fos.druecken(KEY_ENTER)
+	var dm: FensterOSFenster = fos.oberstes()
+	check(dm != null and dm.id == "dnsmgmt" and dm.has_meta("liste"), "Win+R > dnsmgmt.msc: DNS-Manager mit Zone kanzlei-berg.local")
+	check(_dns_waehlen45(dm, "intranet"), "Eintrag intranet markiert")
+	if gm:
+		if mode == "shot":
+			await _os_bild(fos, "4_5_02_dns_alt")
+		_finde(dm, Button, "Löschen").pressed.emit()
+		var ld: FensterOSFenster = fos.oberstes()
+		check(ld.id == "dns_loeschen", "Rückfrage vor dem Löschen")
+		_finde(ld, Button, "Ja").pressed.emit()
+		_finde(dm, Button, "Neuer Alias (CNAME)").pressed.emit()
+		var cd: FensterOSFenster = fos.oberstes()
+		var fe: Dictionary = cd.get_meta("felder")
+		fe["name"].text = "intranet"
+		fe["daten"].text = "srv-app01.kanzlei-berg.local"
+		fe["ok"].pressed.emit()
+		var e = Kundendomaene.aktiv.dns.finde("intranet")
+		check(e != null and e["typ"] == "CNAME" and f._behoben(), "intranet als Alias auf srv-app01: zeigt auf 192.168.50.21")
+		if mode == "shot":
+			_dns_waehlen45(dm, "intranet")
+			await _os_bild(fos, "4_5_03_dns_neu")
+	else:
+		_finde(dm, Button, "Eigenschaften").pressed.emit()
+		var ed: FensterOSFenster = fos.oberstes()
+		var fe2: Dictionary = ed.get_meta("felder")
+		fe2["daten"].text = "192.168.50.21"
+		fe2["ok"].pressed.emit()
+		check(f._behoben(), "Host-Eintrag intranet auf 192.168.50.21 geändert")
+	await _fenster_schliessen32(fos)
+	if mode != "bronze":
+		var t3 := _cmd23(bs, fos, "ping intranet")
+		if gm:
+			check(not f.nachher and "[192.168.50.20]" in t3, "Ohne Cache leeren: ping nutzt noch die alte Adresse")
+			check("192.168.50.20" in _cmd23(bs, fos, "ipconfig /displaydns"), "ipconfig /displaydns zeigt den alten Eintrag im Cache")
+		check("geleert" in _cmd23(bs, fos, "ipconfig /flushdns"), "ipconfig /flushdns leert den Cache")
+		var t4 := _cmd23(bs, fos, "ping intranet")
+		check(f.nachher and "Antwort von 192.168.50.21" in t4, "ping intranet antwortet von 192.168.50.21")
+		if mode == "shot":
+			await _os_bild(fos, "4_5_04_ping")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt45("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt45(r["medal"])
+	if mode == "shot":
+		await _shot("4_5_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt45(medal: String) -> void:
+	check(Auftraege.medaille("4.5") == medal, "Fortschritt gespeichert: 4.5 = %s (%s)" % [medal, Auftraege.medaille("4.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.6 „Postfach für die neue Kollegin“
+
+func _wolke_seite46(wf: FensterOSFenster, seite: String) -> void:
+	wf.get_meta("seite")["seite"] = seite
+	wf.get_meta("zeigen").call()
+
+
+func _wolke_waehlen46(wf: FensterOSFenster, text: String) -> bool:
+	var t: Tree = wf.get_meta("liste")
+	for it in t.get_root().get_children():
+		if it.get_text(0) == text or it.get_text(1).begins_with(text + "@"):
+			it.select(0)
+			return true
+	return false
+
+
+func _wolke_lizenz46(fos: FensterOS, wf: FensterOSFenster, sam: String, an: bool) -> void:
+	_wolke_seite46(wf, "Aktive Benutzer")
+	_wolke_waehlen46(wf, sam)
+	_finde(wf, Button, "Lizenzen verwalten").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	fe["lizenz"].button_pressed = an
+	fe["ok"].pressed.emit()
+
+
+func _wolke_mitglied46(fos: FensterOS, wf: FensterOSFenster, postfach: String, upn: String, voll: bool, senden: bool) -> void:
+	_wolke_seite46(wf, "Freigegebene Postfächer")
+	check(_wolke_waehlen46(wf, postfach), "Freigegebenes Postfach %s gefunden" % postfach)
+	_finde(wf, Button, "Mitglieder verwalten").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == upn:
+			wahl.select(i)
+	fe["voll"].button_pressed = voll
+	fe["senden"].button_pressed = senden
+	fe["speichern"].pressed.emit()
+	d.schliessen()
+
+
+func _run46() -> void:
+	await wait(0.3)
+	var f: Fall46 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall46 and w.lizenzen_frei() == 0 and not w.finde("j.wolf")["lizenz"] and w.finde("p.hahn")["lizenz"], "Auftrag 4.6: 5 von 5 Lizenzen belegt, p.hahn lizenziert, j.wolf nicht")
+	for q in Fall46.FRAGEN_46:
+		if (gm and not q.get("falle", false)) or q["id"] in ["wer", "hahn"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("konto")
+		bs.verlassen()
+		f.save_doc({"fa": true, "kauf": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Konto weitergeben, Lizenz gekauft: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt46("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke" and wf.has_meta("zeigen"), "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if gm:
+		_wolke_seite46(wf, "Lizenzen")
+		check(f.lizenz_vor, "Lizenzübersicht vor der Änderung angesehen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_6_01_lizenzen")
+	# Ohne freie Lizenz schlägt die Zuweisung fehl
+	_wolke_lizenz46(fos, wf, "j.wolf", true)
+	var fehler: FensterOSFenster = fos.oberstes()
+	check(not w.finde("j.wolf")["lizenz"] and fehler != null and fehler.titel_label.text == "Wolke 365 Admin Center", "Keine Lizenz frei: Fehlermeldung")
+	if mode == "shot":
+		await _os_bild(fos, "4_6_02_keine_lizenz")
+	fehler.schliessen()
+	fos.oberstes().schliessen()   # Lizenzdialog
+	if mode == "bronze":
+		_wolke_lizenz46(fos, wf, "p.hahn", false)   # ohne Umwandeln: Postfach wird gelöscht
+	else:
+		_wolke_seite46(wf, "Aktive Benutzer")
+		_wolke_waehlen46(wf, "p.hahn")
+		_finde(wf, Button, "In freigegebenes Postfach umwandeln").pressed.emit()
+		var ud: FensterOSFenster = fos.oberstes()
+		check(ud.id == "wolke_umwandeln", "Rückfrage zum Umwandeln")
+		if mode == "shot":
+			await _os_bild(fos, "4_6_03_umwandeln")
+		_finde(ud, Button, "Umwandeln").pressed.emit()
+		_wolke_lizenz46(fos, wf, "p.hahn", false)
+	check(w.lizenzen_frei() == 1, "Lizenz von p.hahn frei")
+	_wolke_lizenz46(fos, wf, "j.wolf", true)
+	check(w.finde("j.wolf")["lizenz"], "j.wolf lizenziert")
+	_wolke_mitglied46(fos, wf, "Buchhaltung", "j.wolf@kanzlei-berg.de", true, mode != "bronze")
+	check(f._behoben() and f._senden() == (mode != "bronze"), "Buchhaltung: Vollzugriff%s für j.wolf" % ("" if mode == "bronze" else " und Senden als"))
+	if gm:
+		_wolke_mitglied46(fos, wf, "Peter Hahn", "s.lorenz@kanzlei-berg.de", true, false)
+		check(f._lorenz_hahn(), "s.lorenz hat Vollzugriff auf das Postfach von Peter Hahn")
+		if mode == "shot":
+			_wolke_seite46(wf, "Aktive Benutzer")
+			await _os_bild(fos, "4_6_04_benutzer")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f._datenverlust(), "Lizenz ohne Umwandeln entzogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt46("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "hahn": gm, "inst": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt46(r["medal"])
+	if mode == "shot":
+		await _shot("4_6_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt46(medal: String) -> void:
+	check(Auftraege.medaille("4.6") == medal, "Fortschritt gespeichert: 4.6 = %s (%s)" % [medal, Auftraege.medaille("4.6")])

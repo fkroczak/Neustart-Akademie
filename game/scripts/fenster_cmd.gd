@@ -120,7 +120,7 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all für Details).\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
 		"robocopy":
@@ -136,7 +136,19 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 		"whoami":
 			return "%s\\%s" % [hostname(os.pc).to_lower(), str(os.pc.os_benutzer) if os.pc else "benutzer"]
 		"ipconfig":
+			if "/flushdns" in args:
+				if Kundendomaene.aktiv:
+					Kundendomaene.aktiv.dns.cache_leeren()
+				if Game.fall and Game.fall.has_method("dns_geleert"):
+					Game.fall.dns_geleert()
+				return "\nFenster-OS-IP-Konfiguration\n\nDer DNS-Auflösungscache wurde geleert."
+			if "/displaydns" in args:
+				if Kundendomaene.aktiv:
+					return Kundendomaene.aktiv.dns.displaydns()
+				return "\nFenster-OS-IP-Konfiguration\n"
 			return ipconfig(os.pc, "/all" in args)
+		"nslookup":
+			return nslookup(os.pc, str(args[0]) if not args.is_empty() else "")
 		"ping":
 			if args.is_empty():
 				return "Syntax: ping [-n Anzahl] Zielname"
@@ -152,6 +164,28 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				Game.fall.sfc_ausgefuehrt()
 			return sfc()
 	return "Der Befehl \"%s\" ist entweder falsch geschrieben oder\nkonnte nicht gefunden werden." % eingabe.strip_edges().split(" ")[0]
+
+
+## nslookup fragt den DNS-Server direkt (ohne Cache). Mit Kundendomäne: SRV-DC01 per VPN.
+static func nslookup(pc, name: String) -> String:
+	if name == "":
+		return "Syntax: nslookup Name\n(Der interaktive Modus wird hier nicht unterstützt.)"
+	var d := ip_daten(pc)
+	if d.get("art", "") != "dhcp":
+		return "DNS request timed out.\n    timeout was 2 seconds.\nServer:  UnKnown\nAddress:  %s\n\n*** Zeitüberschreitung bei Anforderung an UnKnown." % d.get("dns", "")
+	var t := ""
+	if Kundendomaene.aktiv and (KundenDNS.kurzname(name) != "" or name.begins_with("192.168.50.")):
+		t = Kundendomaene.aktiv.dns.nslookup(name)
+	else:
+		var r := _ziel(name, d)
+		t = "Server:  UnKnown\nAddress:  %s\n\n" % d["dns"]
+		if r.is_empty() or r[1] == "lokal":
+			t += "*** %s wurde von UnKnown nicht gefunden: Non-existent domain" % name
+		else:
+			t += "Nicht autorisierende Antwort:\nName:    %s\nAddress:  %s" % [name, r[0]]
+	if Game.fall and Game.fall.has_method("nslookup_ausgefuehrt"):
+		Game.fall.nslookup_ausgefuehrt(name, t)
+	return t
 
 
 static func hostname(pc) -> String:
@@ -225,6 +259,13 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 		return ["127.0.0.1", "lokal"]
 	if z == str(d.get("gateway", "-")):
 		return [z, "gateway"]
+	# Kundennetz per VPN (Kapitel 4): Namen über den DNS-Cache bzw. SRV-DC01
+	if Kundendomaene.aktiv and d.get("art", "") == "dhcp":
+		if z.begins_with("192.168.50."):
+			return [z, "kunde"]
+		if KundenDNS.kurzname(z) != "":
+			var ip := Kundendomaene.aktiv.dns.aufloesen(z)
+			return [ip, "kunde"] if ip != "" else []
 	if z in ["fs01", "fs01.werkstatt.local", "10.20.0.10"]:
 		return ["10.20.0.10", "server"]
 	if z.is_valid_ip_address():
@@ -256,7 +297,13 @@ static func ping(pc, ziel: String) -> String:
 			erreichbar = Game.net.uplink_ok()
 			zeit = "=12ms"
 			ttl = 117
+		"kunde":
+			erreichbar = Kundendomaene.aktiv.dns.ist_online(ip)
+			zeit = "=18ms"   # über den VPN-Tunnel
+			ttl = 127
 	_melden(r[1], erreichbar)
+	if r[1] == "kunde" and Game.fall and Game.fall.has_method("kunde_ping"):
+		Game.fall.kunde_ping(ziel, ip, erreichbar)
 	var t := kopf
 	for i in 4:
 		t += ("Antwort von %s: Bytes=32 Zeit%s TTL=%d\n" % [ip, zeit, ttl]) if erreichbar else "Zeitüberschreitung der Anforderung.\n"
@@ -272,7 +319,7 @@ static func _melden(art: String, erreichbar: bool) -> void:
 static func _statistik(ip: String, empfangen: int, zeit: String = "<1ms") -> String:
 	var t := "\nPing-Statistik für %s:\n    Pakete: Gesendet = 4, Empfangen = %d, Verloren = %d\n    (%d%% Verlust)," % [ip, empfangen, 4 - empfangen, (4 - empfangen) * 25]
 	if empfangen > 0:
-		var ms := 12 if zeit == "=12ms" else 0
+		var ms := int(zeit.trim_prefix("=").trim_suffix("ms")) if zeit.begins_with("=") else 0
 		t += "\nCa. Zeitangaben in Millisek.:\n    Minimum = %dms, Maximum = %dms, Mittelwert = %dms" % [ms, ms + (1 if ms > 0 else 0), ms]
 	return t
 
