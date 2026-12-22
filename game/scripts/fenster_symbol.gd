@@ -82,6 +82,10 @@ func _draw() -> void:
 			draw_circle(o + Vector2(12, 12) * k, 10 * k, Color(0.8, 0.15, 0.15))
 			draw_line(o + Vector2(8, 8) * k, o + Vector2(16, 16) * k, Color.WHITE, 2.2 * k)
 			draw_line(o + Vector2(16, 8) * k, o + Vector2(8, 16) * k, Color.WHITE, 2.2 * k)
+		"warnung":
+			draw_colored_polygon(PackedVector2Array([o + Vector2(12, 2) * k, o + Vector2(23, 21) * k, o + Vector2(1, 21) * k]), Color(0.98, 0.75, 0.1))
+			draw_rect(Rect2(o + Vector2(11, 8) * k, Vector2(2, 7) * k), dunkel)
+			draw_rect(Rect2(o + Vector2(11, 17) * k, Vector2(2, 2) * k), dunkel)
 		"info":
 			draw_circle(o + Vector2(12, 12) * k, 10 * k, farbe)
 			draw_rect(Rect2(o + Vector2(11, 10) * k, Vector2(2, 8) * k), Color.WHITE)

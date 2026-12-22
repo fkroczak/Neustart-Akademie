@@ -62,6 +62,8 @@ func _ready() -> void:
 		_run26.call_deferred()
 	elif Game.auftrag == "3.1":
 		_run31.call_deferred()
+	elif Game.auftrag == "3.2":
+		_run32.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -3978,3 +3980,188 @@ func _run31() -> void:
 
 func _check_fortschritt31(medal: String) -> void:
 	check(Auftraege.medaille("3.1") == medal, "Fortschritt gespeichert: 3.1 = %s (%s)" % [medal, Auftraege.medaille("3.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.2 „Bluescreen beim Spielen“
+
+func _knopf32(dm, text: String) -> void:
+	var v: Control = dm.inhalt.get_child(0)
+	var leiste: Control = v.get_child(v.get_child_count() - 1)
+	for b in leiste.get_children():
+		if b is Button and b.text == text:
+			b.pressed.emit()
+
+
+func _fenster_schliessen32(fos: FensterOS) -> void:
+	while fos.oberstes() != null:
+		fos.oberstes().schliessen()
+		await get_tree().process_frame
+
+
+func _run32() -> void:
+	await wait(0.3)
+	var f: Fall32 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var tr: Grafiktreiber = pc.gpu_treiber
+	check(f is Fall32 and tr != null and tr.version == Grafiktreiber.BETA and tr.instabil(), "Auftrag 3.2: Beta-Grafiktreiber installiert")
+	for q in Fall32.FRAGEN_32:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(3.0)
+	check(not pc.bsod and m2.shows_desktop() and "brueckner" in m2.status_text(), "Im Leerlauf stabil (Desktop brueckner)")
+	# Fehlerbild unter Last nachstellen
+	pc.belastung_umschalten()
+	var t0 := 0.0
+	var tdr_gesehen := false
+	while not pc.bsod and t0 < 120.0:
+		await wait(0.2)
+		t0 += 0.2
+		tdr_gesehen = tdr_gesehen or fos.ereignisse.any(func(e): return str(e[3]) == "4101")
+	check(tdr_gesehen, "Vor dem Absturz: Treiber-Reset, Ereignis Display 4101")
+	check(pc.bsod and pc.bsod_code == "VIDEO_TDR_FAILURE" and f.bsod_gesehen and not pc.last, "Bluescreen unter Last: VIDEO_TDR_FAILURE")
+	check("Fehlerursache: nlkmd.sys" in pc.bios_text(), "Bluescreen nennt die Treiberdatei")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_2_01_bluescreen")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	t0 = 0.0
+	while pc.bsod and t0 < 60.0:
+		await wait(0.2)
+		t0 += 0.2
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Automatischer Neustart bis zum Desktop")
+	await wait(1.0)
+	if mode == "keine":
+		f.ask_question("tausch")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "karte": true, "os": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„Karte getauscht“ und „neu installiert“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt32("keine")
+		_finish()
+		return
+	f.on_monitor_click(m2)
+	if gm:
+		var ev = fos.starten("eventvwr")
+		check(f.befund_ereignis, "Ereignisanzeige: Display 4101 und BugCheck 0x116")
+		check(fos.ereignisse.any(func(e): return str(e[3]) == "1001" and "0x00000116" in str(e[4])), "BugCheck 1001 mit Code 0x00000116")
+		check(fos.ereignisse.any(func(e): return str(e[3]) == "41"), "Kernel-Power 41 nach dem Absturz")
+		if mode == "shot":
+			await _os_bild(fos, "3_2_02_ereignisanzeige")
+		ev.schliessen()
+	var dm: Array = _devmgmt23(fos, Grafiktreiber.KARTE)
+	check(dm[2] != null, "Geräte-Manager: Bildschirmadapter %s" % Grafiktreiber.KARTE)
+	if gm:
+		_knopf32(dm[0], "Eigenschaften")
+		check(tr.befund_version and "32.1.0 Beta" in str(fos.oberstes().inhalt.get_child(0).get_child(1).text), "Eigenschaften: Treiber 32.1.0 Beta, nicht WHQL")
+		if mode == "shot":
+			await _os_bild(fos, "3_2_03_eigenschaften")
+		fos.oberstes().schliessen()
+	_knopf32(dm[0], "Treiber aktualisieren")
+	check(tr.version == Grafiktreiber.BETA, "Treiber aktualisieren über der Beta: keine Änderung")
+	await _fenster_schliessen32(fos)
+	dm = _devmgmt23(fos, Grafiktreiber.KARTE)
+	if mode == "bronze":
+		# Ohne Entfernen: Plug and Play holt die Beta beim Neustart zurück
+		check(tr.deinstallieren(false) != "" and tr.version == "" and Grafiktreiber.BETA in tr.im_speicher, "Deinstalliert ohne Entfernen")
+		bs.verlassen()
+		pc.request_restart()
+		check(await wait_state(OfficePC.S.POST, 60.0) and await wait_state(OfficePC.S.RUNNING, 90.0), "Neustart")
+		await wait(1.0)
+		check(tr.version == Grafiktreiber.BETA, "Beta nach dem Neustart wieder da (Treiberspeicher)")
+		f.on_monitor_click(m2)
+		check(tr.deinstallieren(true) != "" and tr.im_speicher.is_empty(), "Deinstalliert mit Entfernen")
+	elif gm:
+		_knopf32(dm[0], "Gerät deinstallieren")
+		var dlg: FensterOSFenster = fos.oberstes()
+		var cb: CheckBox = _finde(dlg, CheckBox)
+		check(dlg.id == "deinstallieren" and cb != null, "Rückfrage mit Kontrollkästchen „Treiber entfernen“")
+		cb.button_pressed = true
+		if mode == "shot":
+			await _os_bild(fos, "3_2_04_deinstallieren")
+		var ok: Button = _finde(dlg, Button, "Deinstallieren")
+		ok.pressed.emit()
+		await get_tree().process_frame
+		check(tr.version == "" and tr.im_speicher.is_empty(), "Gerät deinstalliert, Beta aus dem Treiberspeicher entfernt")
+		await _fenster_schliessen32(fos)
+	else:
+		check(tr.deinstallieren(true) != "" and tr.version == "", "Deinstalliert mit Entfernen")
+	await _fenster_schliessen32(fos)
+	dm = _devmgmt23(fos, Grafiktreiber.BASIS)
+	check(dm[2] != null, "Geräte-Manager: %s" % Grafiktreiber.BASIS)
+	_knopf32(dm[0], "Treiber aktualisieren")
+	check(tr.version == "", "Ohne Stick kein Treiber")
+	await _fenster_schliessen32(fos)
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Werkstatt-Stick eingesteckt")
+	dm = _devmgmt23(fos, Grafiktreiber.BASIS)
+	_knopf32(dm[0], "Treiber aktualisieren")
+	check(tr.version == Grafiktreiber.WHQL and f._behoben(), "Treiber 31.0.24 WHQL vom Stick installiert")
+	if mode == "shot":
+		await _os_bild(fos, "3_2_05_installiert")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.stick_abziehen()
+	if mode != "bronze":
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0 and not pc.bsod:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok and not pc.bsod and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Absturz (%s)" % Fall1.mmss(pc.last_zeit))
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	check(tr.version == Grafiktreiber.WHQL and m2.shows_desktop(), "WHQL-Treiber bleibt nach dem Neustart")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt32("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt32(r["medal"])
+	if mode == "shot":
+		await _shot("3_2_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt32(medal: String) -> void:
+	check(Auftraege.medaille("3.2") == medal, "Fortschritt gespeichert: 3.2 = %s (%s)" % [medal, Auftraege.medaille("3.2")])

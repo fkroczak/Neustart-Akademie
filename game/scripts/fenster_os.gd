@@ -50,6 +50,8 @@ var dienste: Array = [
 ]
 ## Ereignisprotokoll System (Ebene, Datum und Uhrzeit, Quelle, Ereignis-ID, Beschreibung)
 var ereignisse: Array = []
+## Hexadezimale Stoppcodes zu den Namen (Microsoft Bug Check Code Reference)
+const STOPPCODES := {"MEMORY_MANAGEMENT": "0x0000001A", "INACCESSIBLE_BOOT_DEVICE": "0x0000007B", "VIDEO_TDR_FAILURE": "0x00000116"}
 var neuer_computername := ""
 var energieplan := "Ausbalanciert (empfohlen)"
 var schnellstart := true
@@ -606,7 +608,7 @@ func _hardware_monitor() -> FensterOSFenster:
 	knopf.pressed.connect(func(): if pc: pc.belastung_umschalten())
 	f.inhalt.add_child(knopf)
 	f.set_meta("knopf", knopf)
-	f.text("Der Belastungstest setzt die CPU unter Volllast. Temperatur und Lüfterdrehzahl dabei beobachten.", 12, GRAU)
+	f.text("Der Belastungstest setzt CPU und Grafikkarte unter Volllast. Temperatur und Lüfterdrehzahl dabei beobachten.", 12, GRAU)
 	var aktual := func():
 		if pc and pc.has_method("temp_text"):
 			werte.text = str(pc.temp_text()).replace(" · ", "\n")
@@ -855,6 +857,13 @@ func _signale_verbinden(p) -> void:
 			ereignis("Kritisch", "Kernel-Power", 41, "Das System wurde neu gestartet, ohne dass es zuvor ordnungsgemäß heruntergefahren wurde. Ursache kann sein, dass das System nicht mehr reagiert hat, abgestürzt ist oder die Stromversorgung unerwartet unterbrochen wurde.")
 			_unsauber = false
 		ereignis("Informationen", "Kernel-General", 12, "Das Betriebssystem wurde gestartet."))
+	if p.has_signal("systemereignis"):
+		p.systemereignis.connect(ereignis)
+	if p.has_signal("absturz"):
+		p.absturz.connect(func():
+			var code: String = str(p.get("bsod_code"))
+			ereignis("Fehler", "BugCheck", 1001, "Der Computer wurde nach einem schwerwiegenden Fehler neu gestartet. Der Fehlercode war: %s (%s). Ein Abbild wurde gespeichert in: C:\\Windows\\MEMORY.DMP." % [STOPPCODES.get(code, "0x00000000"), code])
+			_unsauber = true)
 	p.powered_off.connect(func(sauber: bool):
 		if sauber:
 			ereignis("Informationen", "User32", 1074, "Der Prozess explorer.exe hat das Herunterfahren dieses Computers für den Benutzer %s eingeleitet." % str(p.os_benutzer))

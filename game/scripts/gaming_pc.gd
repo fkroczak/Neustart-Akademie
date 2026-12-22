@@ -124,6 +124,10 @@ var bsod_code := "MEMORY_MANAGEMENT"
 var _bsod_t := 0.0
 var _absturz_t := 0.0
 signal absturz
+## Grafiktreiber mit Version und Treiberspeicher (Auftrag 3.2); null = stabiler Standardtreiber
+var gpu_treiber: Grafiktreiber = null
+## Eintrag für das Systemprotokoll von Fenster OS (Ebene, Quelle, Ereignis-ID, Text)
+signal systemereignis(ebene: String, quelle: String, id: int, text: String)
 var smart_offen := false
 var _klack := false
 var netzteil_aus := false    ## true während der Abschaltung durch das Netzteil (für powered_off)
@@ -1032,7 +1036,8 @@ func _bios_verlassen() -> void:
 
 func bios_text() -> String:
 	if state == S.RUNNING and bsod:
-		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: %s" % bsod_code
+		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: %s" % bsod_code \
+			+ ("\nFehlerursache: %s" % Grafiktreiber.DATEI if bsod_code == "VIDEO_TDR_FAILURE" else "")
 	if state == S.RUNNING and von_stick:
 		if klon:
 			return klon.text()
@@ -1338,6 +1343,25 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_energy_multiplier = 2.0
 
 
+## Volllast mit instabilem Grafiktreiber (Auftrag 3.2): erst Treiber-Reset (TDR), dann Bluescreen 0x116.
+func _grafik_last(delta: float) -> void:
+	match gpu_treiber.last(delta):
+		"tdr":
+			Game.msg("Das Bild wird kurz schwarz und kommt nach zwei Sekunden wieder. Der Belastungstest läuft weiter.")
+			systemereignis.emit("Warnung", "Display", 4101, "Der Anzeigetreiber nlkmd reagiert nicht mehr und wurde erfolgreich wiederhergestellt.")
+			if Game.fall:
+				Game.fall.log_event("Bild kurz schwarz: Grafiktreiber zurückgesetzt (TDR)")
+		"bsod":
+			bsod = true
+			bsod_code = "VIDEO_TDR_FAILURE"
+			_bsod_t = 0.0
+			last = false
+			Game.msg("Bluescreen! Stoppcode: VIDEO_TDR_FAILURE, Fehlerursache %s. Das Gerät startet gleich neu." % Grafiktreiber.DATEI)
+			if Game.fall:
+				Game.fall.log_event("Bluescreen unter Last: Stoppcode VIDEO_TDR_FAILURE (0x00000116), %s" % Grafiktreiber.DATEI)
+			absturz.emit()
+
+
 ## Startphase (Auftrag 2.1): Clonezilla vom Stick, Start von der alternden HDD (langsam, klackt), kein Startlaufwerk.
 func _boot_pruefen(delta: float) -> void:
 	if state == S.OFF:
@@ -1375,6 +1399,8 @@ func _boot_pruefen(delta: float) -> void:
 			bsod = false
 			_absturz_t = 0.0
 			_start_post()
+	elif state == S.RUNNING and last and gpu_treiber != null and gpu_treiber.instabil():
+		_grafik_last(delta)
 	elif state == S.RUNNING and ram_defekt_eingebaut():
 		_absturz_t += delta * (4.0 if last else 1.0)
 		if _absturz_t > 150.0:

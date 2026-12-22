@@ -206,21 +206,75 @@ static func _geraete_manager(os) -> Control:
 		if it == null:
 			return
 		var problem: String = str(it.get_metadata(0)[1]) if it.get_metadata(0) is Array else ""
-		os.meldung("Eigenschaften von %s" % it.get_text(0).trim_prefix("(!) "), "Gerätestatus\n\n" + (problem if problem != "" else "Das Gerät ist betriebsbereit."), "fehler" if problem != "" else "info"))
+		var titel := "Eigenschaften von %s" % it.get_text(0).trim_prefix("(!) ")
+		if _ist_gpu(os, it):
+			os.meldung(titel, os.pc.gpu_treiber.eigenschaften(), "info")
+			return
+		os.meldung(titel, "Gerätestatus\n\n" + (problem if problem != "" else "Das Gerät ist betriebsbereit."), "fehler" if problem != "" else "info"))
 	upd.pressed.connect(func():
 		var alt: Tree = v.get_child(0)
 		var it: TreeItem = alt.get_selected()
+		if _ist_gpu(os, it):
+			os.meldung("Treiber aktualisieren", os.pc.gpu_treiber.treiber_aktualisieren(), "info")
+			_baum_neu(os, v)
+			return
 		if it == null or not it.get_metadata(0) is Array or os.pc == null or not os.pc.get("nic"):
 			os.meldung("Treiber aktualisieren", "Die besten Treiber für Ihr Gerät sind bereits installiert.", "info")
 			return
 		var text: String = os.pc.nic.treiber_aktualisieren(str(it.get_metadata(0)[0]))
 		os.meldung("Treiber aktualisieren", text, "info")
-		var neu := _geraete_baum(os)
-		v.add_child(neu)
-		v.move_child(neu, 0)
-		alt.queue_free())
-	v.add_child(_knopfleiste([eig, upd]))
+		_baum_neu(os, v))
+	var knoepfe := [eig, upd]
+	if os.pc != null and os.pc.get("gpu_treiber") != null:
+		var dein := FensterOSFenster.knopf("Gerät deinstallieren")
+		dein.pressed.connect(func():
+			var it: TreeItem = (v.get_child(0) as Tree).get_selected()
+			if it == null:
+				return
+			if not _ist_gpu(os, it):
+				os.meldung("Gerät deinstallieren", "„%s“ arbeitet einwandfrei. Ein funktionierendes Gerät zu deinstallieren bringt nichts." % it.get_text(0).trim_prefix("(!) "), "info")
+				return
+			_deinstallieren_dialog(os, v))
+		knoepfe.append(dein)
+	v.add_child(_knopfleiste(knoepfe))
 	return v
+
+
+static func _ist_gpu(os, it: TreeItem) -> bool:
+	return it != null and it.get_metadata(0) is Array and str(it.get_metadata(0)[0]) == "gpu" \
+		and os.pc != null and os.pc.get("gpu_treiber") != null
+
+
+static func _baum_neu(os, v: VBoxContainer) -> void:
+	var alt: Tree = v.get_child(0)
+	var neu := _geraete_baum(os)
+	v.add_child(neu)
+	v.move_child(neu, 0)
+	alt.queue_free()
+
+
+## Rückfrage wie unter Windows: „Gerät deinstallieren“ mit Kontrollkästchen zum Entfernen des Treiberpakets.
+static func _deinstallieren_dialog(os, v: VBoxContainer) -> void:
+	var f: FensterOSFenster = os.meldung("Gerät deinstallieren", "Warnung: Sie sind dabei, dieses Gerät vom System zu deinstallieren.\n\n%s" % Grafiktreiber.KARTE, "warnung")
+	var cb := CheckBox.new()
+	cb.text = "Versuchen, den Treiber für dieses Gerät zu entfernen"
+	cb.add_theme_font_size_override("font_size", 13)
+	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+		cb.add_theme_color_override(k, TEXT)
+	f.inhalt.add_child(cb)
+	f.inhalt.move_child(cb, f.inhalt.get_child_count() - 2)
+	var leiste: HBoxContainer = f.inhalt.get_child(f.inhalt.get_child_count() - 1)
+	var ok: Button = leiste.get_child(0)
+	ok.text = "Deinstallieren"
+	ok.pressed.connect(func():
+		var t: String = os.pc.gpu_treiber.deinstallieren(cb.button_pressed)
+		os.meldung("Gerät deinstallieren", t, "info")
+		_baum_neu(os, v))
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	leiste.add_child(ab)
+	f.id = "deinstallieren"
+	f.reset_size()
 
 
 ## Baumansicht des Geräte-Managers; Netzwerkgeräte kommen beim Gaming-PC aus der Simulation (Warnsymbol „(!)“).
@@ -255,6 +309,11 @@ static func _geraete_baum(os) -> Tree:
 			if k[0] == "Netzwerkadapter":
 				k[1] = []
 		pc.nic.geraete_angezeigt()
+	if pc != null and pc.get("gpu_treiber") != null:
+		for k in kats:
+			if k[0] == "Bildschirmadapter":
+				k[1] = []
+		netz.append(pc.gpu_treiber.geraet())
 	if netz.any(func(g): return g[0] == "Andere Geräte"):
 		kats.insert(0, ["Andere Geräte", []])
 	for k in kats:
@@ -471,6 +530,8 @@ static func _ereignisse(os) -> Control:
 	for i in range(os.ereignisse.size() - 1, -1, -1):
 		zeilen.append(os.ereignisse[i])
 	var t := _tabelle(["Ebene", "Datum und Uhrzeit", "Quelle", "Ereignis-ID", "Beschreibung"], zeilen, [100, 140, 120, 80, 300])
+	if Game.fall and Game.fall.has_method("ereignisse_angezeigt"):
+		Game.fall.ereignisse_angezeigt(os.ereignisse)
 	v.add_child(t)
 	return v
 
