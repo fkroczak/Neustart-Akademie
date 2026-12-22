@@ -16,10 +16,11 @@ game/                  Godot-Projekt (project.godot)
 |---|---|
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
 | `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf; ohne gewählten Auftrag nur Kulisse + Hauptmenü |
-| `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Tagesaufträge, Einstellungen) und Auftragsbuch |
+| `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Freies Spiel, Tagesaufträge, Einstellungen) und Auftragsbuch |
 | `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild, Detailstufe); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |
+| `freies_spiel.gd` | Freies Spiel: Schicht mit laufender Kundschaft (`Game.frei`); Kandidaten = jeder spielbare Auftrag ab Bronze plus Laufkunden (`Tagesauftraege.zufallskunde()`), nach der Übergabe „Nächster Kunde“; Lohn nach Richtzeit (Gold + Trinkgeld) in die Werkstattkasse, Statistik in `user://freies_spiel.cfg`. Neue Aufträge kommen automatisch dazu, sobald sie in `Auftraege.KATALOG` spielbar und in `main._neuer_fall()` eingetragen sind |
 | `fall1.gd`, `tresen_ablage.gd` | Fall-Logik: Kunde, Ticket, Spielzeit, Startzyklen, Bewertung; Vorlage mit überschreibbaren Falldaten (`fragen()`, `ticket_zeilen()`, `kunde()`, `neuer_pc()`, `fehler_einbauen()`); Tipp `[T]` über `tipp()`; Stellplatz für den PC auf dem Tresen |
 | `fall12.gd` … `fall19.gd`, `fall21.gd` … `fall24.gd` | Auftrag 1.2 „Kein Bild“, 1.3 „Kurz an, sofort aus“ (erben von `Fall1`; `Fall13` bringt Gehäuse, ESD und Sicherheitsprüfung), 1.4 „Piept und startet nicht“, 1.5 „Wird zu warm“ (Belastungstest), 1.6 „Rattert und schleift“, 1.8 „Festplatte wird nicht erkannt“, 1.9 „Uhrzeit falsch, BIOS-Meldung“, 2.1 „Wird immer langsamer, klickt“, 2.2 „Zufällige Abstürze“, 2.3 „Kein Internet“, 2.4 „Nach BIOS-Update startet nichts“ (erben von `Fall13`), 1.7 „Geht manchmal einfach aus“ (erbt von `Fall15`); `main.gd` wählt den Fall in `_neuer_fall()` |
 | `esd_armband.gd` | ESD-Armband auf jeder Werkbank (`EsdArmband.angelegt`); löst sich, wenn man sich entfernt |
@@ -54,13 +55,13 @@ game/                  Godot-Projekt (project.godot)
 ```bash
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
-for m in gold silber bronze keine menu tages; do godot --headless --path game -- --test=$m; done
+for m in gold silber bronze keine menu tages frei; do godot --headless --path game -- --test=$m; done
 for a in 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.1 2.2 2.3 2.4; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 2.4
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1` bis `2.4`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages, frei sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1` bis `2.4`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.

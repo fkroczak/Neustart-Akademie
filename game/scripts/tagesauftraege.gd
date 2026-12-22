@@ -59,6 +59,13 @@ static func eintragen(t: Dictionary, medal: String) -> int:
 	return lohn
 
 
+## Betrag in die Werkstattkasse legen (freies Spiel).
+static func einzahlen(euro: int) -> void:
+	var cf := _cfg()
+	cf.set_value("kasse", "euro", int(cf.get_value("kasse", "euro", 0)) + euro)
+	cf.save(pfad)
+
+
 static func zuruecksetzen() -> void:
 	var cf := ConfigFile.new()
 	cf.save(pfad)
@@ -70,38 +77,51 @@ static func heute() -> String:
 	return "%04d-%02d-%02d" % [d["year"], d["month"], d["day"]]
 
 
+## Fehler, die Laufkunden mitbringen können: bekannt und am Office-PC einbaubar (FallTages).
+static func pool() -> Array:
+	# Gaming-PC-Fehler aus 1.2 ff. folgen später
+	return Fehlerkatalog.bekannte().filter(func(f): return FallTages.URSACHE_SATZ.has(f["id"]))
+
+
 ## Die drei Kunden eines Tages. Leer, solange noch kein Fehler bekannt ist.
 static func fuer_tag(datum: String) -> Array:
-	# Nur Fehler, die FallTages am Office-PC einbauen kann (Gaming-PC-Fehler aus 1.2/1.3 folgen später)
-	var pool := Fehlerkatalog.bekannte().filter(func(f): return FallTages.URSACHE_SATZ.has(f["id"]))
-	if pool.is_empty():
+	if pool().is_empty():
 		return []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("tagesauftrag-" + datum)
 	var namen := range(KUNDEN.size())
 	var r := []
 	for i in ANZAHL:
-		var k: Array = KUNDEN[namen.pop_at(rng.randi_range(0, namen.size() - 1))]
-		var fehler := []
-		var anzahl := 1 if pool.size() < 2 or rng.randf() < 0.5 else 2
-		var frei := pool.duplicate()
-		for j in anzahl:
-			fehler.append(frei.pop_at(rng.randi_range(0, frei.size() - 1)))
-		var minuten := 0
-		for f in fehler:
-			minuten += int(f["richtzeit"])
-		minuten += 5   # Annahme, Übergabe
-		r.append({
-			"datum": datum,
-			"nr": i + 1,
-			"kunde": k[0], "art": k[1],
-			"geraet": _geraet(fehler, rng),
-			"titel": fehler[0]["titel"],
-			"fehler": fehler.map(func(f): return f["id"]),
-			"richtzeit": minuten,
-			"lohn": roundi(minuten * LOHN_JE_MINUTE),
-		})
+		r.append(zufallskunde(rng, datum, i + 1, namen))
 	return r
+
+
+## Ein Zufallskunde mit ein oder zwei bekannten Fehlern (auch fürs freie Spiel).
+## namen: noch freie Indizes in KUNDEN (wird verbraucht); leer = beliebiger Kunde.
+static func zufallskunde(rng: RandomNumberGenerator, datum: String, nr: int, namen: Array = []) -> Dictionary:
+	var p := pool()
+	if namen.is_empty():
+		namen.append_array(range(KUNDEN.size()))
+	var k: Array = KUNDEN[namen.pop_at(rng.randi_range(0, namen.size() - 1))]
+	var fehler := []
+	var anzahl := 1 if p.size() < 2 or rng.randf() < 0.5 else 2
+	var frei := p.duplicate()
+	for j in anzahl:
+		fehler.append(frei.pop_at(rng.randi_range(0, frei.size() - 1)))
+	var minuten := 0
+	for f in fehler:
+		minuten += int(f["richtzeit"])
+	minuten += 5   # Annahme, Übergabe
+	return {
+		"datum": datum,
+		"nr": nr,
+		"kunde": k[0], "art": k[1],
+		"geraet": _geraet(fehler, rng),
+		"titel": fehler[0]["titel"],
+		"fehler": fehler.map(func(f): return f["id"]),
+		"richtzeit": minuten,
+		"lohn": roundi(minuten * LOHN_JE_MINUTE),
+	}
 
 
 ## Gerätetyp passend zum Fehler (Fehlerkatalog-Feld geraet), sonst ein zufälliges Office-Gerät.
