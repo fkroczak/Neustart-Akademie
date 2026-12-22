@@ -110,6 +110,8 @@ func _ready() -> void:
 		_run413.call_deferred()
 	elif Game.auftrag == "4.14":
 		_run414.call_deferred()
+	elif Game.auftrag == "4.15":
+		_run415.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -8983,3 +8985,132 @@ func _run58() -> void:
 
 func _check_fortschritt58(medal: String) -> void:
 	check(Auftraege.medaille("5.8") == medal, "Fortschritt gespeichert: 5.8 = %s (%s)" % [medal, Auftraege.medaille("5.8")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.15 „Datei auf dem Server gelöscht“
+
+func _waehlen415(t: Tree, text: String) -> bool:
+	for it in t.get_root().get_children():
+		if it.get_text(0) == text or it.get_text(1) == text:
+			it.select(0)
+			return true
+	return false
+
+
+## Vorgängerversionen von Verwaltung öffnen und die Version mit dieser Zeit wählen; liefert das Versionsfenster.
+func _version415(fos: FensterOS, ex: FensterOSFenster, zeit: String) -> FensterOSFenster:
+	ex.get_meta("zustand")["ordner"] = ""
+	ex.get_meta("zeigen").call()
+	_waehlen415(ex.get_meta("liste"), "Verwaltung")
+	_finde(ex, Button, "Eigenschaften > Vorgängerversionen").pressed.emit()
+	var vd: FensterOSFenster = fos.oberstes()
+	check(vd.id == "vorgaenger", "Vorgängerversionen offen")
+	check(_waehlen415(vd.get_meta("liste"), zeit), "Version %s gewählt" % zeit)
+	vd.get_meta("felder")["oeffnen"].pressed.emit()
+	return fos.oberstes()
+
+
+func _run415() -> void:
+	await wait(0.3)
+	var f: Fall415 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenDateien = Kundendomaene.aktiv.dateien
+	check(f is Fall415 and k.finde("Verwaltung", Fall415.DATEI) == null, "Auftrag 4.15: Fristenkalender fehlt")
+	for q in Fall415.FRAGEN_415:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "papierkorb"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("\\\\srv-dc02\\ablage")
+	fos.druecken(KEY_ENTER)
+	var fm: FensterOSFenster = fos.oberstes()
+	check(fm != null and fm.id != "ablage", "Falscher Servername: kein Explorer, Netzwerkfehler")
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("\\\\srv-dc01\\ablage\\verwaltung")
+	fos.druecken(KEY_ENTER)
+	var ex: FensterOSFenster = fos.oberstes()
+	check(ex != null and ex.id == "ablage" and ex.get_meta("zustand")["ordner"] == "Verwaltung", "Explorer: \\\\SRV-DC01\\Ablage\\Verwaltung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_15_01_ordner")
+	if mode == "keine":
+		f.ask_question("band")
+		ex.get_meta("zustand")["ordner"] = ""
+		ex.get_meta("zeigen").call()
+		_waehlen415(ex.get_meta("liste"), "Verwaltung")
+		_finde(ex, Button, "Eigenschaften > Vorgängerversionen").pressed.emit()
+		var vd: FensterOSFenster = fos.oberstes()
+		_waehlen415(vd.get_meta("liste"), "21.12.2026 12:00")
+		vd.get_meta("felder")["wiederherstellen"].pressed.emit()
+		var frage: FensterOSFenster = fos.oberstes()
+		check(frage.id == "vorgaenger_frage", "Rückfrage vor dem Zurücksetzen")
+		_finde(frage, Button, "Wiederherstellen").pressed.emit()
+		check(f.ordner_zurueck and f._da() and not f._richtig() and not f._aydin_ok() and f.malus.size() == 2, "Ganzer Ordner auf 21.12. 12:00: alte Fristen, Rechnungen weg, Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "wieder": true, "band": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "bronze" and r0["false_claims"].size() == 2, "Ordner zurückgesetzt: nur Bronze, falsche Angaben (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt415("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		# erst eine zu alte Version: Datei da, aber ohne Herrn Kaisers Fristen
+		var va := _version415(fos, ex, "21.12.2026 12:00")
+		_waehlen415(va.get_meta("liste"), Fall415.DATEI)
+		va.get_meta("felder")["kopieren"].pressed.emit()
+		check(f._da() and not f._richtig(), "Alte Version kopiert: Stand 18.12.")
+		await _fenster_schliessen32(fos)
+		fos.druecken(KEY_R, true)
+		fos.tippen("g:")
+		fos.druecken(KEY_ENTER)
+		ex = fos.oberstes()
+		check(ex != null and ex.id == "ablage", "Win+R g: öffnet die Ablage")
+	var vw := _version415(fos, ex, "22.12.2026 07:00")
+	check(vw.id == "version" and f.version_gesehen == "22.12.2026 07:00", "Schattenkopie 22.12. 07:00 geöffnet")
+	check(_waehlen415(vw.get_meta("liste"), Fall415.DATEI), "Fristenkalender in der Version")
+	if mode == "shot":
+		await _os_bild(fos, "4_15_02_version")
+	vw.get_meta("felder")["kopieren"].pressed.emit()
+	check(f._richtig() and f._aydin_ok() and not f.ordner_zurueck, "Nur die Datei kopiert: Stand 21.12. 16:40, Rechnungen erhalten")
+	await _fenster_schliessen32(fos)
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "wieder": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Prüfung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt415("bronze")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("\\\\srv-dc01\\ablage\\verwaltung")
+	fos.druecken(KEY_ENTER)
+	ex = fos.oberstes()
+	check(_waehlen415(ex.get_meta("liste"), Fall415.DATEI), "Datei wieder im Ordner")
+	_finde(ex, Button, "Öffnen").pressed.emit()
+	check(f.test_ok, "Datei geöffnet: Stand 21.12. 16:40")
+	if mode == "shot":
+		await _os_bild(fos, "4_15_03_geoeffnet")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "wieder": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.15: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt415(r["medal"])
+	if mode == "shot":
+		await _shot("4_15_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt415(medal: String) -> void:
+	check(Auftraege.medaille("4.15") == medal, "Fortschritt gespeichert: 4.15 = %s (%s)" % [medal, Auftraege.medaille("4.15")])

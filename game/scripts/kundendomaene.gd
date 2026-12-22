@@ -55,6 +55,7 @@ var wolke: KundenWolke = KundenWolke.neu()
 var geraete: KundenGeraete = KundenGeraete.neu()   ## Geräteverwaltung (geraete.wolke365.de)   ## Cloud-Mandant kanzlei-berg.de (admin.wolke365.de)   ## Zone kanzlei-berg.local auf SRV-DC01 (dnsmgmt.msc, nslookup)
 var protokoll: Array = []        ## [Art, Anmeldename, Detail]
 var app: KundenAppServer = null  ## Anwendungsserver SRV-APP01 (Auftrag 4.13), sonst null
+var dateien: KundenDateien = null  ## Freigabe \\SRV-DC01\Ablage mit Schattenkopien (Auftrag 4.15), sonst null
 
 
 static func neu() -> Kundendomaene:

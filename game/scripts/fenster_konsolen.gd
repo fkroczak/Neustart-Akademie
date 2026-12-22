@@ -30,6 +30,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["intl"] = func(o): return _sprache(o)
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
 	FensterSpeicher.registrieren(os)
+	FensterDateien.registrieren(os)
 	FensterServer.registrieren(os)
 
 
