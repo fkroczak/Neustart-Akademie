@@ -17,6 +17,8 @@ extends OfficePC
 signal kurz_an
 ## POST bricht mit Speicherfehler ab (Signalton 1× lang, 2× kurz), Gerät bleibt an
 signal ram_fehler
+## POST findet keine Grafikausgabe (Zusatzstrom der Grafikkarte fehlt, Auftrag 2.5)
+signal vga_fehler
 ## Handgriff im Gehäuse (z. B. "eps"), damit der Fall Strom und ESD-Schutz prüfen kann
 signal eingriff(teil: String)
 ## Temperatur unter Last hat die Warnschwelle (90 °C) bzw. TJ_MAX erreicht (Auftrag 1.5)
@@ -54,6 +56,9 @@ var ram_ablage: Array = []     ## ausgebaute Riegel (Zustände), liegen auf der 
 var _ram_neu_benutzt := false
 var _riegel: Dictionary = {}
 var _ram_piep := false
+var _vga_piep := false
+## Zusatzstrom der Grafikkarte (12V-2x6, Auftrag 2.5)
+var gpu_strom: GpuStrom
 ## Kühlung (Auftrag 1.5)
 const STAUB := Color(0.42, 0.39, 0.34)
 const WLP_ALT := Color(0.5, 0.5, 0.46)
@@ -331,8 +336,10 @@ func _g_side() -> void:
 	gl.rotation_degrees.y = 90
 	for i in 3:
 		fans.append(_luefter(gpu, Vector3(0, -0.0205, -0.1 + i * 0.1), 0.042, Basis(Vector3.RIGHT, PI / 2)))
-	# Zusatzstrom PCIe 6+2-Pin (steckt)
-	Build.box(gpu, Vector3(0.02, 0.012, 0.008), Vector3(0.02, 0.026, -0.12), Color(0.05, 0.05, 0.05))
+	# Zusatzstrom 12V-2x6 an der Oberkante (Auftrag 2.5)
+	gpu_strom = GpuStrom.new()
+	gpu.add_child(gpu_strom)
+	gpu_strom.baue(self)
 	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
 	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
@@ -833,6 +840,16 @@ func _start_post() -> void:
 		_ram_signal()
 		ram_fehler.emit()
 		return
+	if eps_sitzt and not gpu_strom.sitzt:
+		# Karte ohne Zusatzstrom antwortet nicht: keine Grafikausgabe, POST bleibt hängen
+		state = S.POST
+		t = 0.0
+		beeped = true
+		_vga_piep = true
+		debug_led("VGA", true)
+		_vga_signal()
+		vga_fehler.emit()
+		return
 	if eps_sitzt:
 		post_logo = "VALTOR" + ("\n\nCPU Fan Error!" if cpu_luefter.fan_error() else "") + cmos.post_meldung()
 		super()
@@ -861,7 +878,7 @@ func screen_state() -> String:
 		return "bios"   # Werkzeug vom Stick bzw. Bluescreen: Textoberfläche
 	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
 		return "bios"   # kein Startlaufwerk
-	return "" if _kurz or _ram_piep or _kein_post else super()
+	return "" if _kurz or _ram_piep or _vga_piep or _kein_post else super()
 
 
 ## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
@@ -892,14 +909,14 @@ func bios_taste(code: int) -> void:
 	if bootmenue_offen:
 		_bootmenue_taste(code)
 		return
-	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep and not _kein_post:
+	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep and not _vga_piep and not _kein_post:
 		bootmenue_offen = true
 		boot_auswahl = 0
 		Game.add_time(3)
 		if Game.fall:
 			Game.fall.log_event("Bootmenü geöffnet (F12)")
 		return
-	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep and not _kein_post:
+	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep and not _vga_piep and not _kein_post:
 		bios_offen = true
 		if bios_seite == "main":
 			cmos.setup_oeffnen()
@@ -1100,6 +1117,21 @@ func laufwerke_text() -> String:
 	return speicher.laufwerke_text() + "\nRAM: %s\nUhr: %s" % [cmos.ram_text(), cmos.uhr_text()]
 
 
+func _vga_signal() -> void:
+	var c := BeepCodes.get_code(BIOS, "no_vga")
+	Game.msg("BIOS-Signalton: %s – Debug-LED VGA leuchtet." % c["text"])
+	beep(c["muster"])
+
+
+func _vga_aus(meldung: String) -> void:
+	_vga_piep = false
+	state = S.OFF
+	t = 0.0
+	debug_led("VGA", false)
+	if meldung != "":
+		Game.msg(meldung)
+
+
 func _ram_signal() -> void:
 	var c := BeepCodes.get_code(BIOS, "no_ram")
 	Game.msg("BIOS-Signalton: %s – Debug-LED DRAM leuchtet." % c["text"])
@@ -1136,6 +1168,11 @@ func press_power() -> void:
 		Game.add_time(2)
 		Game.msg("Kurzer Druck – keine Reaktion. Ohne laufende Firmware schaltet nur 4 s Halten das Gerät aus.")
 		return
+	if _vga_piep:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Kurzer Druck – keine Reaktion, der POST hängt. Ohne Betriebssystem schaltet nur 4 s Halten das Gerät aus.")
+		return
 	if _ram_piep:
 		_press_anim()
 		Game.add_time(2)
@@ -1149,6 +1186,10 @@ func force_off() -> void:
 		_press_anim(true)
 		_kein_post_aus("Power-Taste 4 s gehalten – Gerät aus.")
 		return
+	if _vga_piep:
+		_press_anim(true)
+		_vga_aus("Power-Taste 4 s gehalten – Gerät aus. Es lief noch kein Betriebssystem, also geht nichts verloren.")
+		return
 	if _ram_piep:
 		_press_anim(true)
 		_ram_aus("Power-Taste 4 s gehalten – Gerät aus. Es lief noch kein Betriebssystem, also geht nichts verloren.")
@@ -1158,6 +1199,7 @@ func force_off() -> void:
 
 func _process(real_delta: float) -> void:
 	_boot_pruefen(real_delta * Game.speed)
+	gpu_strom.led_aktualisieren()
 	if _kurz and state == S.POST:
 		if t > 0.8:
 			_kurz = false
@@ -1178,6 +1220,11 @@ func _process(real_delta: float) -> void:
 			# Der Speicherfehler wird wiederholt gemeldet; t bleibt unter POST_TIME, der POST kommt nie weiter
 			t = 0.0
 			beep(BeepCodes.get_code(BIOS, "no_ram")["muster"])
+	elif _vga_piep:
+		if not has_power():
+			_vga_aus("Strom getrennt – das Piepen hört auf.")
+		else:
+			t = 0.0   # der POST bleibt beim Grafiktest stehen
 	elif _kurz and state == S.OFF:
 		_kurz = false
 		debug_led("CPU", false)
