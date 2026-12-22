@@ -160,6 +160,8 @@ func _ready() -> void:
 		_run418.call_deferred()
 	elif Game.auftrag == "4.19":
 		_run419.call_deferred()
+	elif Game.auftrag == "4.20":
+		_run420.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
 	elif Game.auftrag == "6.7":
@@ -10251,3 +10253,124 @@ func _zugriff419(fos: FensterOS, freigabe: String) -> String:
 
 func _check_fortschritt419(medal: String) -> void:
 	check(Auftraege.medaille("4.19") == medal, "Fortschritt gespeichert: 4.19 = %s (%s)" % [medal, Auftraege.medaille("4.19")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.20 „Bildschirme sollen sich automatisch sperren“
+
+func _run420() -> void:
+	await wait(0.3)
+	var f: Fall420 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	const NAME := "Kanzlei – Bildschirmsperre"
+	check(f is Fall420 and f._gpo() == "" and d.finde("s.lorenz")["pc"] == "KB-PC03", "Auftrag 4.20: noch keine Bildschirmsperre")
+	f.ask_question("was")
+	if gm:
+		f.ask_question("zeit")
+		f.ask_question("wer")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var gp: FensterOSFenster = fos.starten("gpmc")
+	check(gp != null and gp.has_meta("baum"), "gpmc.msc: Gruppenrichtlinienverwaltung")
+	if mode == "keine":
+		f.ask_question("ddp")
+		check(_gp_waehlen420(gp, "gpo:" + Fall420.DDP), "Default Domain Policy markiert")
+		_finde(gp, Button, "Bearbeiten …").pressed.emit()
+		var ed0: FensterOSFenster = fos.oberstes()
+		var e0: Dictionary = ed0.get_meta("felder")
+		(e0["aktiv"] as CheckBox).button_pressed = true
+		(e0["zeit"] as LineEdit).text = "600"
+		(e0["ok"] as Button).pressed.emit()
+		check(f.ddp_bearbeitet and f._gpo() == "", "Default Domain Policy verändert, ohne Kennwortschutz keine Sperre")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "gpo": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 2, "DDP ohne Kennwortschutz: keine Medaille (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt420("keine")
+		_finish()
+		return
+	var ziel := "ou:" if mode == "bronze" else "ou:" + Kundendomaene.OU_MA
+	check(_gp_waehlen420(gp, ziel), "Verknüpfungsziel markiert")
+	_finde(gp, Button, "GPO hier erstellen und verknüpfen …").pressed.emit()
+	var nd: FensterOSFenster = fos.oberstes()
+	check(nd.id == "gpo_neu", "Dialog „Neues Gruppenrichtlinienobjekt“")
+	(nd.get_meta("felder")["name"] as LineEdit).text = NAME
+	(nd.get_meta("felder")["ok"] as Button).pressed.emit()
+	check(d.gpos.has(NAME) and d.gpos[NAME]["ou"] == ziel.substr(3), "GPO erstellt und verknüpft")
+	check(_gp_waehlen420(gp, "gpo:" + NAME), "Neue GPO in der Baumansicht")
+	_finde(gp, Button, "Bearbeiten …").pressed.emit()
+	var ed: FensterOSFenster = fos.oberstes()
+	check(ed.id == "gpo_editor", "Gruppenrichtlinienverwaltungs-Editor")
+	var e: Dictionary = ed.get_meta("felder")
+	(e["aktiv"] as CheckBox).button_pressed = true
+	(e["kennwort"] as CheckBox).button_pressed = true
+	(e["zeit"] as LineEdit).text = "300" if mode == "silber" else "600"
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_20_01_editor")
+	(e["ok"] as Button).pressed.emit()
+	check(f._gpo() == NAME and f._behoben(), "Bildschirmsperre in der Richtlinie")
+	if mode == "shot":
+		await _os_bild(fos, "4_20_02_gpmc")
+	if mode == "bronze":
+		check(f.an_domaene and f.malus.size() == 1, "Verknüpfung an der Domäne: Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "gpo": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Domäne statt OU, ohne Update: Bronze (%s, %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt420("bronze")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "gpresult /s KB-PC03 /user s.lorenz /r")
+	check("Kanzlei – Laufwerke" in t0 and not NAME in t0 and not f.gpresult_ok, "Vor dem Update: neue Richtlinie noch nicht angewendet")
+	await _fenster_schliessen32(fos)
+	gp = fos.starten("gpmc")
+	check(_gp_waehlen420(gp, "ou:" + Kundendomaene.OU_MA), "OU Mitarbeiter markiert")
+	_finde(gp, Button, "Gruppenrichtlinienupdate …").pressed.emit()
+	check(fos.oberstes().id == "gp_update" and f._aktualisiert(), "Gruppenrichtlinienupdate für 4 Computer")
+	await _fenster_schliessen32(fos)
+	var t1 := _cmd23(bs, fos, "gpresult /s KB-PC03 /user s.lorenz /r")
+	check(NAME in t1 and f.gpresult_ok, "gpresult zeigt die neue Richtlinie")
+	if mode == "shot":
+		_cmd23(bs, fos, "cls")
+		bs.tippen("gpresult /s KB-PC03 /user s.lorenz /r")
+		bs.taste(KEY_ENTER, true)
+		await _os_bild(fos, "4_20_03_gpresult")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "gpo": true, "upd": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.20: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt420(r["medal"])
+	if mode == "shot":
+		await _shot("4_20_04_ergebnis")
+	_finish()
+
+
+func _gp_waehlen420(gp: FensterOSFenster, meta: String) -> bool:
+	var baum: Tree = gp.get_meta("baum")
+	var stapel: Array = [baum.get_root()]
+	while not stapel.is_empty():
+		var it: TreeItem = stapel.pop_back()
+		if str(it.get_metadata(0)) == meta:
+			it.select(0)
+			return true
+		stapel.append_array(it.get_children())
+	return false
+
+
+func _check_fortschritt420(medal: String) -> void:
+	check(Auftraege.medaille("4.20") == medal, "Fortschritt gespeichert: 4.20 = %s (%s)" % [medal, Auftraege.medaille("4.20")])
