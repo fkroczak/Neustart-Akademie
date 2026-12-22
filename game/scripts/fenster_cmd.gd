@@ -105,6 +105,8 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 	var args: Array = z[1]
 	if prog == "":
 		return ""
+	if Game.fall and Game.fall.has_method("cmd_eingabe"):
+		Game.fall.cmd_eingabe(eingabe)
 	if prog in ["shutdown"] or FensterBefehle.finden(prog) != null:
 		return os.ausfuehren(eingabe, false)   # protokolliert selbst
 	if Game.fall:

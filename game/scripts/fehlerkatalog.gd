@@ -334,6 +334,22 @@ const FEHLER := [
 		"pruefweg": "Kabel und Strom, Monitormenü (Eingang), Anzeigeeinstellungen bzw. Win+P.",
 		"loesung": "Eingang auf HDMI bzw. Automatisch, Win+P „Erweitern“.",
 		"richtzeit": 15, "auftrag": "6.2", "status": "spielbar", "geraet": "Arbeitsplatz Werkbank 2"},
+	{"id": "net-scan-kennwort", "bereich": "netzwerk", "stufe": 2,
+		"titel": "„Scannen in den Ordner geht nicht“",
+		"ursache": "Kennwort des Scan-Dienstkontos am Server geändert, im Adressbuch des Multifunktionsgeräts noch das alte.",
+		"symptom": "Scan an Ordner bricht ab, Drucken geht.",
+		"signal": "Gerät: Fehler 0x2F, Scan-Protokoll STATUS_LOGON_FAILURE",
+		"pruefweg": "Scan-Protokoll am Gerät, Weboberfläche: Scan-Ziel und Konto, Verbindung testen.",
+		"loesung": "Kennwort im Scan-Ziel aktualisieren (aus dem Kennwort-Safe), Testscan.",
+		"richtzeit": 20, "auftrag": "6.3", "status": "spielbar", "geraet": "Multifunktionsgerät"},
+	{"id": "os-tastaturlayout", "bereich": "os", "stufe": 1,
+		"titel": "„Tastatur schreibt z statt y“",
+		"ursache": "Zweites Tastaturlayout Englisch (USA) installiert, versehentlich mit Alt+Umschalt aktiviert.",
+		"symptom": "y und z vertauscht, Umlaute fehlen, Sonderzeichen falsch.",
+		"signal": "Taskleiste zeigt „ENG“, „/“ wird zu „&“",
+		"pruefweg": "Taskleiste (Sprachanzeige), Sprache und Region (intl.cpl).",
+		"loesung": "Layout auf Deutsch, überflüssiges Layout entfernen.",
+		"richtzeit": 15, "auftrag": "6.4", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 2)"},
 ]
 
 

@@ -74,6 +74,14 @@ var _power: PanelContainer
 var _winx: PanelContainer
 var _winx_knoepfe: Array = [] ## [Button, befehl]
 var _uhr: Label
+var _sprache: Label
+## Tastaturlayouts wie unter Windows: Win+Leertaste bzw. Alt+Umschalt wechselt, Anzeige in der Taskleiste
+var layouts: Array = ["DEU"]
+var layout := "DEU"
+## Deutsche Tastatur, aber Layout „Englisch (USA)“: was auf dem Bildschirm ankommt
+const US_ZEICHEN := {"z": "y", "y": "z", "Z": "Y", "Y": "Z", "ö": ";", "Ö": ":", "ä": "'", "Ä": "\"", "ü": "[", "Ü": "{",
+	"ß": "-", "?": "_", "-": "/", "_": "?", "#": "\\", "'": "|", "+": "]", "*": "}", "/": "&", "(": "*", ")": "(", "=": ")",
+	"\"": "@", "§": "#", "&": "^", "<": "\\", ">": "|"}
 var _leiste_mitte: HBoxContainer
 var _netz_symbol: FensterSymbol
 var _meta := false
@@ -191,6 +199,12 @@ func _taskleiste() -> void:
 	var ls := FensterSymbol.neu("lautsprecher", 18)
 	ls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rechts.add_child(ls)
+	_sprache = Label.new()
+	_sprache.add_theme_font_size_override("font_size", 12)
+	_sprache.add_theme_color_override("font_color", TEXT)
+	_sprache.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_sprache.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rechts.add_child(_sprache)
 	_uhr = Label.new()
 	_uhr.add_theme_font_size_override("font_size", 12)
 	_uhr.add_theme_color_override("font_color", TEXT)
@@ -674,6 +688,10 @@ func taste_event(e: InputEventKey) -> void:
 		return
 	if not e.pressed:
 		return
+	# Alt+Umschalt wechselt das Eingabelayout (Windows-Standard)
+	if (code == KEY_SHIFT and e.alt_pressed) or (code == KEY_ALT and e.shift_pressed):
+		layout_wechseln()
+		return
 	if _meta:
 		_meta_genutzt = true
 		match code:
@@ -685,6 +703,8 @@ func taste_event(e: InputEventKey) -> void:
 				winx_umschalten()
 			KEY_P:
 				starten("projizieren")
+			KEY_SPACE:
+				layout_wechseln()
 			KEY_D:
 				ausfuehren("desktop")
 			KEY_S:
@@ -743,7 +763,10 @@ func _in_feld(feld: LineEdit, e: InputEventKey, code: int) -> void:
 			if e.unicode >= 32:
 				if feld.has_selection():
 					_auswahl_loeschen(feld)
-				feld.insert_text_at_caret(char(e.unicode))
+				var zeichen := char(e.unicode)
+				if layout == "ENG":
+					zeichen = US_ZEICHEN.get(zeichen, zeichen)
+				feld.insert_text_at_caret(zeichen)
 				feld.text_changed.emit(feld.text)
 
 
@@ -753,6 +776,18 @@ func _auswahl_loeschen(feld: LineEdit) -> void:
 	feld.deselect()
 	feld.delete_text(von, bis)
 	feld.caret_column = von
+
+
+## Nächstes Eingabelayout (nur wenn mehrere installiert sind).
+func layout_wechseln() -> void:
+	if layouts.size() < 2:
+		return
+	layout = layouts[(layouts.find(layout) + 1) % layouts.size()]
+	if Game.fall:
+		Game.fall.log_event("Eingabelayout: " + layout)
+		if Game.fall.has_method("layout_gewechselt"):
+			Game.fall.layout_gewechselt(layout)
+	_aktualisieren()
 
 
 ## Für Tests und den Bildschirmmodus: Text Zeichen für Zeichen tippen.
@@ -925,6 +960,8 @@ func _process(delta: float) -> void:
 	if _uhr == null:
 		return
 	_uhr.text = uhr_text()
+	_sprache.text = layout
+	_sprache.visible = layouts.size() > 1
 	var modus = pc.get("abgesichert") if pc != null else null
 	_abgesichert_ebene.visible = modus != null and str(modus) != ""
 	if pc and Game.net:

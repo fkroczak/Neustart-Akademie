@@ -1,6 +1,7 @@
 class_name Drucker
 extends Node3D
-## Netzwerk-Laserdrucker der Werkstatt („Werkstatt-Laser“, Kronwerk LaserPro 400dn, fiktiv) auf einem Unterschrank.
+## Netzwerk-Multifunktionsgerät der Werkstatt („Werkstatt-Laser“, Kronwerk LaserPro M400dn, fiktiv: Drucken und
+## Scannen in einen Netzwerkordner per SMB) auf einem Unterschrank.
 ## Im Netz abstrakt simuliert (Game.net.drucker): feste Adresse 10.20.0.20 im VLAN 20 oder DHCP-Adresse; der
 ## Druckeranschluss der Werkstatt-PCs (anschluss) zeigt auf eine IP. Bedienfeld [E] am Gerät: Status,
 ## Konfigurationsseite, TCP/IP-Einstellungen. Fall-Hooks: drucker_konfig(), drucker_ip_geaendert(), drucker_testseite().
@@ -15,6 +16,13 @@ var dhcp := false
 var anschluss := FEST          ## Standard-TCP/IP-Port der Werkstatt-PCs
 var warteschlange := 0         ## hängende Druckaufträge
 var seiten := 18342
+## Scan-Ziel im Adressbuch des Geräts (SMB) und das Kennwort des Dienstkontos auf dem Server fs01
+var scan_pfad := "\\\\fs01\\scans"
+var scan_benutzer := "WERKSTATT\\svc-scan"
+var scan_kennwort := "Scan#Werk-2024"
+var server_kennwort := "Scan#Werk-2024"
+var scan_protokoll: Array = []
+var scans := 0
 var _anzeige: Label3D
 var _led: MeshInstance3D
 
@@ -31,7 +39,7 @@ func _ready() -> void:
 	l.rotation_degrees.y = 180
 	# Drucker 40 × 28 × 38 cm
 	var g := Clickable.new()
-	g.display_name = "Laserdrucker „Werkstatt-Laser“"
+	g.display_name = "Multifunktionsgerät „Werkstatt-Laser“"
 	g.position = Vector3(0, SCHRANK_H, 0)
 	add_child(g)
 	Build.box(g, Vector3(0.4, 0.2, 0.38), Vector3(0, 0.1, 0), c)
@@ -39,6 +47,11 @@ func _ready() -> void:
 	# Ausgabefach (Mulde oben) mit einem Blatt
 	Build.box(g, Vector3(0.3, 0.004, 0.2), Vector3(0, 0.282, 0.04), Color(0.3, 0.31, 0.33))
 	Build.box(g, Vector3(0.21, 0.002, 0.15), Vector3(0, 0.285, 0.05), Color(0.98, 0.98, 0.97))
+	# Scanner mit Vorlageneinzug obendrauf (auf Stützen über dem Ausgabefach)
+	for x in [-0.19, 0.19]:
+		Build.box(g, Vector3(0.02, 0.06, 0.3), Vector3(x, 0.31, 0.04), c)
+	Build.box(g, Vector3(0.4, 0.05, 0.34), Vector3(0, 0.365, 0.03), c)
+	Build.box(g, Vector3(0.3, 0.03, 0.2), Vector3(0, 0.405, 0.05), Color(0.7, 0.71, 0.73))
 	# Papierkassette vorne
 	Build.box(g, Vector3(0.36, 0.07, 0.006), Vector3(0, 0.045, -0.192), Color(0.78, 0.79, 0.8))
 	Build.box(g, Vector3(0.1, 0.012, 0.01), Vector3(0, 0.07, -0.197), Color(0.3, 0.3, 0.32))
@@ -54,21 +67,21 @@ func _ready() -> void:
 	_led = Build.led(bf, Vector3(-0.06, 0.015, -0.006), 0.003)
 	for i in 3:
 		Build.box(bf, Vector3(0.012, 0.008, 0.004), Vector3(-0.065 + i * 0.016, -0.015, -0.006), Color(0.6, 0.6, 0.62))
-	var lg := Build.label(g, "KRONWERK  LaserPro 400dn", Vector3(0.08, 0.15, -0.191), 22, Color(0.25, 0.27, 0.3), 0.0007)
+	var lg := Build.label(g, "KRONWERK  LaserPro M400dn", Vector3(0.08, 0.15, -0.191), 22, Color(0.25, 0.27, 0.3), 0.0007)
 	lg.rotation_degrees.y = 180
 	# Rückseite: Netzwerk und Netzkabel zur Wand
 	Build.box(g, Vector3(0.016, 0.014, 0.004), Vector3(0.12, 0.06, 0.192), Color(0.05, 0.05, 0.05))
 	Build.box(self, Vector3(0.006, 0.006, 0.06), Vector3(0.12, SCHRANK_H + 0.06, 0.225), Color(0.15, 0.35, 0.8))
 	Build.box(self, Vector3(0.006, SCHRANK_H + 0.06, 0.006), Vector3(0.12, (SCHRANK_H + 0.06) / 2, 0.255), Color(0.15, 0.35, 0.8))
-	Build.collider(g, Vector3(0.4, 0.29, 0.38), Vector3(0, 0.145, 0))
-	g.prompt_cb = func(_p): return "Laserdrucker „Werkstatt-Laser“ – [E] Bedienfeld"
+	Build.collider(g, Vector3(0.4, 0.42, 0.38), Vector3(0, 0.21, 0))
+	g.prompt_cb = func(_p): return "Multifunktionsgerät „Werkstatt-Laser“ – [E] Bedienfeld"
 	g.on_interact = func(_p): bedienfeld()
 	g.inspect_cb = func(): return inspect_text()
 	_anzeige_setzen()
 
 
 func inspect_text() -> String:
-	return "Netzwerk-Laserdrucker der Werkstatt (Kronwerk LaserPro 400dn, fiktiv), angeschlossen per Netzwerkkabel im VLAN 20.\nNetzwerkdrucker brauchen eine feste Adresse (statisch am Gerät oder als DHCP-Reservierung): Die PCs drucken über einen Standard-TCP/IP-Port auf genau diese IP.\nDisplay: %s" % status_display()
+	return "Netzwerk-Laserdrucker der Werkstatt (Kronwerk LaserPro M400dn, fiktiv), angeschlossen per Netzwerkkabel im VLAN 20.\nNetzwerkdrucker brauchen eine feste Adresse (statisch am Gerät oder als DHCP-Reservierung): Die PCs drucken über einen Standard-TCP/IP-Port auf genau diese IP.\nDisplay: %s" % status_display()
 
 
 func status_display() -> String:
@@ -100,16 +113,18 @@ func bedienfeld() -> void:
 	Game.add_time(10)
 	var t := "Display:  %s\n\nTCP/IPv4:  %s\nAdresse:  %s\nSubnetzmaske:  255.255.255.0\nGateway:  10.20.0.1\n\nZähler: %d Seiten" % [status_display(), "DHCP (automatisch)" if dhcp else "Manuell", ip, seiten]
 	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, [
+		["Scannen > In Ordner (%s)" % scan_pfad, func(): scannen(); bedienfeld()],
 		["Berichte > Konfigurationsseite drucken", konfigseite],
+		["Berichte > Scan-Protokoll", protokoll_zeigen],
 		["Einstellungen > Netzwerk > TCP/IPv4", tcpip],
 		["Schließen", func(): Game.hud.close_dialog()],
-	], "", "Kronwerk LaserPro 400dn")
+	], "", "Kronwerk LaserPro M400dn")
 
 
 func konfigseite() -> void:
 	Game.add_time(40)
 	seiten += 1
-	var t := "KONFIGURATIONSSEITE · Kronwerk LaserPro 400dn\n\nFirmware: 2026.11.3 (Update am 20.12.2026, Netzwerk auf Werkseinstellungen)\nHostname: WERKSTATT-LASER\nMAC-Adresse: %s\nIPv4-Konfiguration: %s\nIPv4-Adresse: %s\nSubnetzmaske: 255.255.255.0\nStandardgateway: 10.20.0.1\n%s\nRAW-Port 9100: aktiv · IPP: aktiv\nGedruckte Seiten: %d" % [MAC, "DHCP" if dhcp else "Manuell", ip, "DHCP-Server: 10.20.0.1 · Lease: 8 Tage" if dhcp else "", seiten]
+	var t := "KONFIGURATIONSSEITE · Kronwerk LaserPro M400dn\n\nFirmware: 2026.11.3 (Update am 20.12.2026, Netzwerk auf Werkseinstellungen)\nHostname: WERKSTATT-LASER\nMAC-Adresse: %s\nIPv4-Konfiguration: %s\nIPv4-Adresse: %s\nSubnetzmaske: 255.255.255.0\nStandardgateway: 10.20.0.1\n%s\nRAW-Port 9100: aktiv · IPP: aktiv\nGedruckte Seiten: %d" % [MAC, "DHCP" if dhcp else "Manuell", ip, "DHCP-Server: 10.20.0.1 · Lease: 8 Tage" if dhcp else "", seiten]
 	if Game.fall and Game.fall.has_method("drucker_konfig"):
 		Game.fall.drucker_konfig(dhcp)
 	Game.hud.show_dialog("Werkstatt-Laser · Konfigurationsseite", t, [["Zurück zum Bedienfeld", bedienfeld], ["Schließen", func(): Game.hud.close_dialog()]], "", "ausgedruckt")
@@ -147,6 +162,37 @@ func _geaendert() -> void:
 		Game.fall.log_event("Drucker: TCP/IPv4 %s, %s" % ["DHCP" if dhcp else "manuell", ip])
 		if Game.fall.has_method("drucker_ip_geaendert"):
 			Game.fall.drucker_ip_geaendert(ip, dhcp)
+
+
+# ---------------------------------------------------------------- Scannen (SMB)
+
+## Ein Blatt in den Netzwerkordner scannen; true = Datei liegt auf dem Server.
+func scannen() -> bool:
+	Game.add_time(45)
+	var ok := scan_kennwort == server_kennwort
+	var uhr := "Nr. %03d" % (scan_protokoll.size() + 41)
+	if ok:
+		scans += 1
+		scan_protokoll.append("%s  Scan an %s  OK  (SCAN_%04d.pdf)" % [uhr, scan_pfad, scans])
+		Game.msg("Werkstatt-Laser: Scan gesendet – SCAN_%04d.pdf liegt in %s." % [scans, scan_pfad])
+	else:
+		scan_protokoll.append("%s  Scan an %s  FEHLER 0x2F  SMB: STATUS_LOGON_FAILURE (Benutzer %s)" % [uhr, scan_pfad, scan_benutzer])
+		Game.msg("Werkstatt-Laser: Senden fehlgeschlagen – Fehler 0x2F (Anmeldung am Zielordner).")
+	if Game.fall:
+		Game.fall.log_event("Scan an %s: %s" % [scan_pfad, "OK" if ok else "Fehler 0x2F"])
+		if Game.fall.has_method("drucker_scan"):
+			Game.fall.drucker_scan(ok)
+	return ok
+
+
+func protokoll_zeigen() -> void:
+	Game.add_time(15)
+	var t := "Scan-Protokoll (letzte Aufträge)\n\n"
+	t += "\n".join(scan_protokoll.slice(maxi(0, scan_protokoll.size() - 8))) if not scan_protokoll.is_empty() else "(leer)"
+	t += "\n\nFehler 0x2F = Anmeldung am SMB-Ziel abgelehnt: Benutzername oder Kennwort im Adressbuch stimmt nicht."
+	if Game.fall and Game.fall.has_method("scan_protokoll_gelesen"):
+		Game.fall.scan_protokoll_gelesen(scan_protokoll.any(func(z): return "0x2F" in z))
+	Game.hud.show_dialog("Werkstatt-Laser · Scan-Protokoll", t, [["Zurück zum Bedienfeld", bedienfeld], ["Schließen", func(): Game.hud.close_dialog()]], "", "Berichte")
 
 
 # ---------------------------------------------------------------- am PC
