@@ -64,6 +64,8 @@ func _ready() -> void:
 		_run31.call_deferred()
 	elif Game.auftrag == "3.2":
 		_run32.call_deferred()
+	elif Game.auftrag == "3.3":
+		_run33.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -4165,3 +4167,174 @@ func _run32() -> void:
 
 func _check_fortschritt32(medal: String) -> void:
 	check(Auftraege.medaille("3.2") == medal, "Fortschritt gespeichert: 3.2 = %s (%s)" % [medal, Auftraege.medaille("3.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.3 „Zufällige Bluescreens“
+
+func _memtest33(pc: GamingPC, f, m2: Monitor, bs: Bildschirmmodus, sek: float, shot := "") -> Dictionary:
+	var vorher: int = f.laeufe.size()
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	var t0 := 0.0
+	while not (pc.state == OfficePC.S.RUNNING and pc.von_stick) and t0 < 90.0:
+		await wait(0.2)
+		t0 += 0.2
+	bs.taste(KEY_ENTER, true)
+	check(pc.memtest != null, "MemTest86+ gestartet (%s)" % "+".join(pc.ram_slots_belegt()))
+	pc.memtest.vorspulen(sek)
+	await wait(0.2)
+	if shot != "":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot(shot)
+		Engine.time_scale = 4.0
+	bs.taste(KEY_ESCAPE, true)
+	bs.taste(KEY_ESCAPE, false)
+	bs.verlassen()
+	check(f.laeufe.size() == vorher + 1, "MemTest86+ beendet, Ergebnis erfasst")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0) and not pc.bsod, "Neustart bis zum Desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	return f.laeufe[-1] if f.laeufe.size() > vorher else {}
+
+
+func _bis_bsod33(pc: GamingPC) -> void:
+	var t0 := 0.0
+	while not pc.bsod and t0 < 120.0:
+		await wait(0.2)
+		t0 += 0.2
+
+
+func _nach_bsod33(pc: GamingPC) -> void:
+	var t0 := 0.0
+	while pc.bsod and t0 < 60.0:
+		await wait(0.2)
+		t0 += 0.2
+
+
+func _run33() -> void:
+	await wait(0.3)
+	var f: Fall33 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall33 and pc.cmos.ram_oc and not pc.ram_defekt_eingebaut(), "Auftrag 3.3: Speicher manuell übertaktet, Riegel in Ordnung")
+	for q in Fall33.FRAGEN_33:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await _bis_bsod33(pc)
+	check(pc.bsod and pc.bsod_code == "MEMORY_MANAGEMENT", "Erster Bluescreen: MEMORY_MANAGEMENT (%s)" % pc.bsod_code)
+	await _nach_bsod33(pc)
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Automatischer Neustart")
+	await _bis_bsod33(pc)
+	check(pc.bsod and pc.bsod_code == "IRQL_NOT_LESS_OR_EQUAL" and f.codes_gesehen.size() == 2, "Zweiter Bluescreen mit anderem Stoppcode (%s)" % pc.bsod_code)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_3_01_bluescreen")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	if mode == "keine":
+		pc.force_off()
+		f.ask_question("tausch")
+		f.save_doc({"fa": true, "ram": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„Riegel ersetzt“ und „neu installiert“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt33("keine")
+		_finish()
+		return
+	await _nach_bsod33(pc)
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Neustart bis zum Desktop")
+	if mode == "silber":
+		# sfc kostet 10 min – Gold verzichtet darauf (der Kunde hat es schon versucht)
+		f.on_monitor_click(m2)
+		var aus := _cmd23(bs, fos, "sfc /scannow")
+		check("keine Integritätsverletzungen" in aus and f.sfc_gelaufen, "sfc /scannow: keine Integritätsverletzungen")
+		while fos.oberstes() != null:
+			fos.oberstes().schliessen()
+		bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Boot-Stick eingesteckt")
+	if gm:
+		var e1: Dictionary = await _memtest33(pc, f, m2, bs, 400.0, "3_3_02_memtest" if mode == "shot" else "")
+		check(e1.get("fehler", 0) > 0 and e1.get("oc", false) and f._mt1(), "MemTest86+ mit DDR5-6800: Fehler")
+	# UEFI: Speicherprofil zurück auf XMP I
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F2, true)
+	check(pc.bios_offen and f.befund_uefi and "Manuell (DDR5-6800, 1,45 V)" in pc.bios_text(), "UEFI-Setup: Speicher manuell übertaktet (Befund)")
+	bs.taste(KEY_DOWN, true)
+	bs.taste(KEY_ENTER, true)
+	check("XMP I (DDR5-6000)" in pc.bios_text(), "Speicherprofil auf XMP I gestellt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("3_3_03_uefi")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_F10, true)
+	check(not pc.cmos.ram_oc and pc.cmos.xmp and f._behoben(), "Gespeichert (F10): XMP I")
+	bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Start bis zum Desktop")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode != "bronze":
+		var e2: Dictionary = await _memtest33(pc, f, m2, bs, MemTest.PASS_PRO_RIEGEL * 2.0 * 1.05)
+		check(e2.get("fehler", 1) == 0 and e2.get("passes", 0) >= 1 and f._mt2(), "MemTest86+ mit XMP I: voller Durchlauf, 0 Fehler")
+	pc.stick_abziehen()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Start bis zum Desktop")
+	await wait(3.0)
+	check(not pc.bsod and m2.shows_desktop() and "kaya" in m2.status_text(), "Desktop ohne Bluescreen (kaya)")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt33("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "sfc": mode == "silber", "mt1": gm, "befund": gm, "inst": true, "mt2": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt33(r["medal"])
+	if mode == "shot":
+		await _shot("3_3_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt33(medal: String) -> void:
+	check(Auftraege.medaille("3.3") == medal, "Fortschritt gespeichert: 3.3 = %s (%s)" % [medal, Auftraege.medaille("3.3")])

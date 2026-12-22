@@ -15,7 +15,8 @@ const TESTS := ["Address test, own address", "Moving inversions, 1s & 0s", "Movi
 
 var pc = null                    ## GamingPC
 var bestueckung := ""            ## z. B. "A2+B2" zum Startzeitpunkt
-var defekt := false              ## ein defekter Riegel steckt
+var defekt := false              ## ein defekter Riegel steckt oder der Speicher läuft außerhalb der Spezifikation
+var oc := false                  ## Speicher manuell übertaktet (Auftrag 3.3)
 var fortschritt := 0.0           ## Durchläufe (1.0 = ein voller Pass)
 var fehler := 0
 
@@ -23,7 +24,8 @@ var fehler := 0
 func _init(pc_) -> void:
 	pc = pc_
 	bestueckung = "+".join(pc.ram_slots_belegt())
-	defekt = pc.ram_defekt_eingebaut()
+	oc = pc.cmos.ram_oc
+	defekt = pc.ram_defekt_eingebaut() or oc
 	if Game.fall:
 		Game.fall.log_event("MemTest86+ gestartet (%s)" % bestueckung)
 
@@ -50,13 +52,14 @@ func vorspulen(sek: float) -> void:
 
 ## Beenden mit [Esc]: Ergebnis an den Fall melden.
 func ergebnis() -> Dictionary:
-	return {"bestueckung": bestueckung, "fehler": fehler, "passes": durchlaeufe(), "defekt": defekt}
+	return {"bestueckung": bestueckung, "fehler": fehler, "passes": durchlaeufe(), "defekt": defekt, "oc": oc}
 
 
 func text() -> String:
 	var anteil := fmod(fortschritt, 1.0)
 	var test_nr := mini(TESTS.size() - 1, int(anteil * TESTS.size()))
 	var s := "MemTest86+   |   DDR5 %d GB (%s)\n\n" % [16 * riegel(), bestueckung]
+	s += "Speicher: %s\n" % pc.cmos.ram_text()
 	s += "Pass %d   %d %%   Test %d: %s\n" % [durchlaeufe() + 1, int(anteil * 100), test_nr + 1, TESTS[test_nr]]
 	s += "Abgeschlossene Durchläufe: %d   Errors: %d\n" % [durchlaeufe(), fehler]
 	if fehler > 0:
