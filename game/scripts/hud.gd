@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Bildschirmanzeige: Fadenkreuz, Hinweise, Uhr, Meldungen, Dialoge, Ticket, Ergebnis.
 
 var root: Control
+var minispiel: Control = null   ## Vollbild-Minispiel (z. B. WaermeleitpasteAnsicht), solange offen
 var hinweis: TastenHinweis
 var bildschirm: Bildschirmmodus
 ## Feste Tastenleiste unten rechts (Tipp, Ticket, Zeitraffer); abschaltbar in den Einstellungen
@@ -339,7 +340,7 @@ func _center_panel(w: float) -> PanelContainer:
 # ---------------------------------------------------------------- API
 
 func is_modal() -> bool:
-	return dialog_panel.visible or ticket_panel.visible or result_panel.visible or (bildschirm != null and bildschirm.aktiv)
+	return dialog_panel.visible or ticket_panel.visible or result_panel.visible or (bildschirm != null and bildschirm.aktiv) or minispiel != null
 
 
 func _update_mouse() -> void:

@@ -177,10 +177,10 @@ func _tipp_text() -> String:
 		if pc.kuehler_montiert:
 			return "Sauber – aber die Paste ist alt. Schraubendreher aus der Schublade „Werkzeug“, dann Kühler abschrauben [R]."
 		if pc.wlp == "alt":
-			return "Alte Paste entfernen: Isopropanol aus der Schublade „Kleinteile“, dann [E] an der CPU."
+			return "Alte Paste entfernen: Isopropanol aus der Schublade „Kleinteile“, dann [E] an der CPU. Kühlerboden nicht vergessen."
 		if pc.wlp == "entfernt":
-			return "Neue Wärmeleitpaste aus der Schublade „Kleinteile“ holen und erbsengroß auftragen [E]."
-		return "Paste ist drauf. Kühler wieder montieren [E]."
+			return "Neue Wärmeleitpaste aus der Schublade „Kleinteile“ holen, [E] an der CPU: etwa 0,2 g als Punkt oder X, keine geschlossene Form."
+		return "Paste ist drauf. Kühler aufsetzen [E] und über Kreuz in halben Umdrehungen anziehen."
 	if pc.side_open:
 		return "Glas-Seitenteil anbringen, Netz und Monitor anschließen, starten und den Belastungstest laufen lassen."
 	if not last_ok:
@@ -240,7 +240,8 @@ func evaluate() -> Dictionary:
 	var sicher: bool = case_opened and esd_ok and strom_ok
 	var bronze: bool = pc.kuehlung_ok() and nach
 	var silver: bool = bronze and good >= 1 and last_ok and zu and doc_ok and doc.get("test1", false)
-	var gold: bool = silver and sicher and doc.get("esd", false) and vorher_gemessen and doc.get("mess1", false) and informed and in_time
+	var paste_gut: bool = pc.wlp_qualitaet >= 86.0
+	var gold: bool = silver and sicher and doc.get("esd", false) and vorher_gemessen and doc.get("mess1", false) and informed and in_time and paste_gut
 	var medal := "gold" if gold else ("silber" if silver else ("bronze" if bronze else "keine"))
 	var crit: Array = [
 		[bronze, "Fehler behoben: Kühler gereinigt, neue Wärmeleitpaste, Kühler montiert, Gerät gestartet"],
@@ -253,6 +254,7 @@ func evaluate() -> Dictionary:
 		[vorher_gemessen and doc.get("mess1", false), "Sonderleistung: Fehlerbild vorher mit Belastungstest gemessen und dokumentiert"],
 		[sicher and doc.get("esd", false), "Stromlos und mit ESD-Armband gearbeitet, im Ticket dokumentiert"],
 		[informed, "Kundin über die Ursache informiert"],
+		[paste_gut, "Wärmeleitpaste sauber verteilt (Wärmeableitung %d %%, mindestens 86 %%)" % roundi(pc.wlp_qualitaet)],
 		[in_time, "Innerhalb der Richtzeit (%s / %s)" % [mmss(game_time), mmss(richtzeit())]],
 	]
 	var points: int = {"gold": 100, "silber": 75, "bronze": 50, "keine": 0}[medal]
@@ -270,6 +272,6 @@ func _idealer_weg() -> String:
 	var s := "Fragen stellen: laut, dann Abschaltung nur unter Last, schleichend über Monate, Teppich und Katze, nie gereinigt – alles spricht für Überhitzung. "
 	s += "An der Werkbank anschließen (Monitor an die Grafikkarte), am Bildschirm den Belastungstest starten und den Hardware-Monitor beobachten: über 90 °C, Throttling, dann Notabschaltung. Messwert ins Ticket. "
 	s += "Netzstecker ziehen, ESD-Armband anlegen, Glas-Seitenteil abnehmen. Kühler und Frontlüfter mit Druckluft ausblasen (Lüfter festhalten). "
-	s += "Kühler abschrauben, alte Paste von CPU und Kühlerboden mit Isopropanol entfernen, erbsengroß neue Paste auftragen, Kühler über Kreuz verschrauben. "
+	s += "Kühler abschrauben, alte Paste von CPU und Kühlerboden mit Isopropanol entfernen, etwa 0,2 g neue Paste als Punkt oder X auftragen (kein Ring, der schließt Luft ein), Kühler über Kreuz in halben Umdrehungen verschrauben. "
 	s += "Gehäuse schließen, starten, Belastungstest 10 min: jetzt um 70 °C. Herunterfahren. Kein neuer Kühler, kein Netzteil nötig, Lüfterkurve bleibt. Ticket wahrheitsgemäß, Kundin zu Standort und Wartung beraten."
 	return s

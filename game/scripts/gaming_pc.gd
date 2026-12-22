@@ -84,6 +84,8 @@ const KUEHLER_AB := Vector3(GW / 2 + 0.12, 0.06, -0.05)   ## abgenommen: steht n
 var staub := false
 var wlp := "ok"         ## "ok", "alt" (eingetrocknet), "entfernt", "neu"
 var kuehler_montiert := true
+var paste: Waermeleitpaste = null   ## Minispiel-Stand der Paste, solange der Kühler ab ist
+var wlp_qualitaet := 92.0           ## Wärmeableitung der frischen Paste in % (Minispiel), ohne Minispiel ein Punkt nach Lehrbuch
 var cpu_temp := 24.0
 var last := false        ## Belastungstest läuft
 var last_zeit := 0.0     ## s Spielzeit im laufenden Belastungstest
@@ -471,7 +473,7 @@ func _g_kuehlung(ix: float) -> void:
 	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
 	_cpu_form.disabled = true
 	cpu.prompt_cb = func(_p): return _cpu_prompt()
-	cpu.on_interact = func(_p): wlp_bearbeiten()
+	cpu.on_interact = func(_p): paste_minispiel()
 	cpu.inspect_cb = func(): return ("CPU-Sockel AM5 (LGA 1718), leer. Die Pins sitzen im Sockel: nicht berühren. Goldenes Dreieck an der CPU auf das Dreieck am Rahmen.\n" if not cpu_da else "") + "CPU, Sockel AM5. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
 		"alt": "eingetrocknet, rissig, grau-krümelig – leitet kaum noch Wärme",
 		"entfernt": "entfernt, Heatspreader blank (so nicht betreiben!)",
@@ -494,6 +496,8 @@ func _g_kuehlung(ix: float) -> void:
 	k.on_interact = func(_p):
 		if kuehler_montiert:
 			ausblasen()
+		elif paste != null and wlp == "neu":
+			paste_minispiel()
 		else:
 			kuehler_montieren()
 	k.on_alt = func(_p):
@@ -507,7 +511,7 @@ func _g_kuehlung(ix: float) -> void:
 
 func _kuehler_prompt() -> String:
 	if not kuehler_montiert:
-		return "CPU-Kühler (abgenommen) – [E] wieder montieren (Schrauben über Kreuz)%s" % (" · [R] mit Druckluft ausblasen" if staub else "")
+		return "CPU-Kühler (abgenommen) – [E] %s%s" % ["aufsetzen und über Kreuz verschrauben (Minispiel)" if paste != null and wlp == "neu" else "wieder montieren (Schrauben über Kreuz)", " · [R] mit Druckluft ausblasen" if staub else ""]
 	return "CPU-Kühler – %s[R] abschrauben" % ("[E] mit Druckluft ausblasen · " if staub else "sauber · ")
 
 
@@ -516,10 +520,10 @@ func _cpu_prompt() -> String:
 		return "CPU-Sockel AM5 (leer) – [E] CPU einsetzen (Dreieck an Dreieck)"
 	match wlp:
 		"alt":
-			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen"
+			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen (Minispiel)"
 		"entfernt":
-			return "CPU – [E] neue Wärmeleitpaste auftragen (erbsengroß)"
-	return "CPU – frische Wärmeleitpaste aufgetragen"
+			return "CPU – [E] neue Wärmeleitpaste auftragen (Minispiel)"
+	return "CPU – frische Wärmeleitpaste · [E] Paste ansehen und Kühler montieren" if not kuehler_montiert else "CPU – frische Wärmeleitpaste aufgetragen"
 
 
 ## Kühlung (Fall-Vorbereitung, ohne Zeit/Meldung): Staub in Lüftern/Lamellen, Zustand der Paste.
@@ -611,12 +615,68 @@ func kuehler_montieren() -> void:
 	kuehler_montiert = true
 	_kuehler.position = KUEHLER_AN
 	_cpu_form.disabled = true
+	paste = null
 	Game.add_time(120)
 	Game.fall.log_event("CPU-Kühler montiert (%s)" % ("frische Paste" if wlp == "neu" else "OHNE frische Paste"))
 	if wlp == "entfernt":
 		Game.msg("Kühler montiert – aber ohne Wärmeleitpaste! Die CPU wird so in Sekunden heiß.")
 	else:
 		Game.msg("Kühler über Kreuz festgeschraubt, Lüfterkabel wieder an CPU_FAN.")
+
+
+## Minispiel Wärmeleitpaste öffnen (Kühler muss ab sein): reinigen, auftragen, Kühler verschrauben.
+func paste_minispiel() -> WaermeleitpasteAnsicht:
+	if not cpu_da:
+		if montage:
+			montage.cpu_einsetzen()
+		return null
+	if not _im_gehaeuse("cpu") or kuehler_montiert:
+		return null
+	if paste == null:
+		paste = Waermeleitpaste.new()
+		if wlp == "alt":
+			paste.alte_paste(11)
+			paste.boden_sauber = false
+		elif wlp in ["neu", "ok"]:
+			paste.muster_auftragen("punkt", 0.2)
+	var start := WaermeleitpasteAnsicht.REINIGEN
+	if wlp == "alt" or paste.rueckstand() > 0.3:
+		if not _hat("Isopropanol 99,9 %", "Kleinteile"):
+			return null
+	elif paste.volumen() >= 3.0:
+		start = WaermeleitpasteAnsicht.MONTIEREN
+	else:
+		if not _hat("Wärmeleitpaste", "Kleinteile"):
+			return null
+		start = WaermeleitpasteAnsicht.AUFTRAGEN
+	return WaermeleitpasteAnsicht.oeffnen(self, start)
+
+
+## Stand des Minispiels in den Zustand der Paste übernehmen (ohne Zeit).
+func paste_uebernehmen() -> void:
+	if paste == null:
+		return
+	var z := wlp
+	if paste.volumen() >= 3.0:
+		z = "neu"
+	elif paste.rueckstand() < 0.3:
+		z = "entfernt"
+	else:
+		z = "alt" if wlp == "alt" else "entfernt"
+	set_kuehlung(staub, z)
+
+
+## Minispiel fertig: Kühler sitzt über Kreuz verschraubt, Ergebnis bestimmt die Wärmeableitung.
+func paste_montiert(r: Dictionary) -> void:
+	wlp_qualitaet = r.qualitaet
+	set_kuehlung(staub, "neu")
+	kuehler_montiert = true
+	_kuehler.position = KUEHLER_AN
+	_cpu_form.disabled = true
+	Game.add_time(120)
+	Game.fall.log_event("CPU-Kühler über Kreuz montiert, Wärmeableitung %d %% (%s)" % [roundi(r.qualitaet), Waermeleitpaste.stufe(r.qualitaet)])
+	Game.msg("Kühler montiert – Wärmeableitung %d %%. Lüfterkabel wieder an CPU_FAN." % roundi(r.qualitaet))
+	paste = null
 
 
 func wlp_bearbeiten() -> void:
@@ -638,6 +698,8 @@ func wlp_bearbeiten() -> void:
 			if not _hat("Wärmeleitpaste", "Kleinteile"):
 				return
 			set_kuehlung(staub, "neu")
+			paste = null
+			wlp_qualitaet = 92.0
 			Game.add_time(30)
 			Game.fall.log_event("Neue Wärmeleitpaste aufgetragen")
 			Game.msg("Erbsengroßer Punkt Wärmeleitpaste in die Mitte – der Anpressdruck des Kühlers verteilt sie.")
@@ -673,6 +735,8 @@ func _ziel_temp() -> float:
 		z += 70.0
 	elif wlp == "alt":
 		z += 20.0
+	elif wlp == "neu":
+		z += maxf(0.0, 95.0 - wlp_qualitaet) * (0.6 if last else 0.2)   # schlecht verteilte Paste: Hitzenester
 	if cpu_luefter and not cpu_luefter.kuehlt():
 		z += 25.0
 	return z
