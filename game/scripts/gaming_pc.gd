@@ -102,6 +102,8 @@ var netzteil: Netzteil
 var speicher: Datentraeger
 ## Netzteil- und SATA-Kabel als echte Stränge (Stecker einzeln ab- und ansteckbar)
 var verkabelung: NetzteilKabel
+## Schrauben an Netzteil, Slotblende, Laufwerken (lösen/festziehen mit Drehmomentanzeige)
+var schrauben: PcSchrauben
 ## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
 var bios_offen := false
 ## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
@@ -203,6 +205,11 @@ func _build() -> void:
 	flashback = BiosFlashback.new()
 	add_child(flashback)
 	flashback.baue(self)
+	schrauben = PcSchrauben.new()
+	add_child(schrauben)
+	schrauben.baue(self)
+	# Statische Aufladung springt beim Anfassen ohne Armband auf das Bauteil über
+	eingriff.connect(func(t: String): EsdLadung.beruehrt(t, self))
 	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
@@ -546,6 +553,8 @@ func kuehler_bereitlegen() -> void:
 
 ## Grafikkarte samt Ausgängen in den Slotblenden ein-/ausblenden (Barebone-Montage).
 func gpu_eingebaut(da: bool) -> void:
+	if da and not gpu_da and schrauben:
+		schrauben.eingesetzt("gpu")    # frisch eingesetzte Karte: Slotschrauben noch nicht drin
 	gpu_da = da
 	_gpu_knoten.visible = da
 	for n in _gpu_rueck:
@@ -806,6 +815,8 @@ func debug_led(name: String, an: bool) -> void:
 ## Fehler einbauen: EPS-Stecker nur aufgesteckt (Fall-Vorbereitung, ohne Zeit/Meldung).
 func set_eps(sitzt: bool) -> void:
 	eps_sitzt = sitzt
+	if sitzt and verkabelung:
+		verkabelung.eps_ab = false
 	if _eps_mesh:
 		_eps_mesh.position.x = 0.0 if sitzt else 0.004
 		_eps_mesh.rotation_degrees.y = 0.0 if sitzt else 8.0
@@ -1361,7 +1372,27 @@ func _kein_post_aus(meldung: String) -> void:
 		Game.msg(meldung)
 
 
+## Netzkabel steckt, Schalter auf I (unabhängig vom Zustand des Netzteils).
+func super_strom() -> bool:
+	return super.has_power()
+
+
+## Durchgebranntes Netzteil liefert auch keinen Standby-Strom mehr.
+func has_power() -> bool:
+	return super() and not netzteil.durchgebrannt
+
+
 func press_power() -> void:
+	if state == S.OFF and has_power() and netzteil.kurzschluss:
+		_press_anim()
+		Game.add_time(2)
+		netzteil.abrauchen()
+		return
+	if state == S.OFF and netzteil.durchgebrannt and super_strom():
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Es riecht verbrannt: Das Netzteil ist hin.")
+		return
 	if montage and not montage.frontpanel and state == S.OFF:
 		_press_anim()
 		Game.add_time(2)
@@ -1739,6 +1770,7 @@ func toggle_side() -> void:
 	_seite_platzieren()
 	_deckel.disabled = side_open
 	Game.add_time(40)
+	EsdLadung.entladen()   # Rändelschrauben und blanker Gehäuserahmen: Ladung fließt gefahrlos ab
 	if side_open:
 		Game.fall.on_case_opened()
 	else:

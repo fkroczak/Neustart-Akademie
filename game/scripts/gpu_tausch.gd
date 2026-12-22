@@ -57,8 +57,8 @@ func ausbauen() -> void:
 	if pc.state != OfficePC.S.OFF:
 		Game.msg("Der PC läuft noch. Erst herunterfahren und den Netzstecker ziehen.")
 		return
-	if Game.fall and not Game.fall.werkzeug.has("Schraubendreher"):
-		Game.msg("Für die Slotschrauben brauchst du einen Schraubendreher (Schublade „Werkzeug“).")
+	if not pc.schrauben.alle_lose("gpu"):
+		Game.msg("Die Karte ist noch an der Slotblende verschraubt: erst die zwei Slotschrauben hinten lösen.")
 		return
 	for n in ["gpu_dp1", "gpu_dp2", "gpu_dp3", "gpu_hdmi"]:
 		if pc.ports.has(n) and pc.ports[n].plug != null:
@@ -69,7 +69,7 @@ func ausbauen() -> void:
 	pc.gpu_strom.set_sitzt(false)
 	pc.gpu_eingebaut(false)
 	ausgebaut = true
-	Game.msg("Grafikkarte ausgebaut: 12V-2x6 ab, Slotschrauben gelöst, Rastnase gedrückt. Ohne Karte liefert jetzt das Mainboard Bild.")
+	Game.msg("Grafikkarte ausgebaut: 12V-2x6 ab, Rastnase am Slot gedrückt, Karte gerade herausgezogen. Ohne Karte liefert jetzt das Mainboard Bild.")
 	if Game.fall:
 		Game.fall.log_event("Grafikkarte ausgebaut%s" % (" (defekte Karte, Garantie)" if pc.gpu_vram_defekt else ""))
 		if Game.fall.has_method("gpu_ausgebaut"):
@@ -96,7 +96,7 @@ func einsetzen() -> void:
 		neu = true
 	pc.gpu_eingebaut(true)
 	pc.gpu_strom.set_sitzt(false)
-	Game.msg("%s eingesetzt, Rastnase am Slot hat geklickt, Slotschrauben fest. Jetzt den 12V-2x6-Stecker aufstecken – bis es klickt." % ("Austauschkarte" if hat_ersatz else "Alte Karte wieder"))
+	Game.msg("%s eingesetzt, Rastnase am Slot hat geklickt. Jetzt die zwei Slotschrauben festziehen und den 12V-2x6-Stecker aufstecken – bis es klickt." % ("Austauschkarte" if hat_ersatz else "Alte Karte wieder"))
 	if Game.fall:
 		Game.fall.log_event("%s eingesetzt" % ("Austauschkarte" if hat_ersatz else "Defekte Karte wieder"))
 		if Game.fall.has_method("gpu_eingesetzt"):

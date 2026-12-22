@@ -2457,6 +2457,11 @@ func _run17() -> void:
 	f.werkzeug_nehmen("Schraubendreher")
 	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
 	nt.tauschen()
+	check(nt.defekt and not nt.getauscht, "Netzteil noch verschraubt: kein Tausch")
+	for sc in pc.schrauben.schrauben["netzteil"]:
+		sc.benutzen()
+	check(pc.schrauben.alle_lose("netzteil"), "Vier Netzteilschrauben hinten gelöst")
+	nt.tauschen()
 	check(nt.defekt and not nt.getauscht, "Mit gesteckten Kabeln kein Netzteiltausch")
 	var vk: NetzteilKabel = pc.verkabelung
 	nt._atx_r()
@@ -2470,6 +2475,27 @@ func _run17() -> void:
 	check(vk.gesteckt().is_empty() and not pc.eps_sitzt and not pc.gpu_strom.sitzt and not pc.speicher.hdd_erkannt(), "Alle Netzteilstecker abgezogen")
 	nt.tauschen()
 	check(not nt.defekt and nt.getauscht and nt.zwoelf_ok() and vk.offen().size() == 4, "Netzteil getauscht, Kabel des neuen Netzteils noch offen (%s)" % ", ".join(vk.offen()))
+	check(pc.schrauben.alle_lose("netzteil") and "Netzteil" in pc.schrauben.nicht_fest(), "Neues Netzteil noch nicht verschraubt")
+	if mode == "shot":
+		await _shot_schrauben(pc)
+	pc.schrauben.alle_anziehen("netzteil")
+	check(pc.schrauben.alle_fest("netzteil"), "Neues Netzteil festgeschraubt")
+	var s0: Schraube = pc.schrauben.schrauben["netzteil"][0]
+	f.werkzeug["Magnetmatte"] = true
+	var zeit_matte: float = f.game_time
+	var verloren := false
+	for i in 20:
+		s0.loesen()
+		verloren = verloren or s0.zustand == "fehlt"
+	check(not verloren, "Mit Magnetmatte rollt keine Schraube weg")
+	s0.anziehen(0.3)
+	check(s0.zustand == "locker" and not s0.ruetteln(100.0), "Handfest angezogen: sitzt erst noch")
+	check(s0.ruetteln(Schraube.LOCKER_FAELLT) and s0.zustand == "fehlt", "Lockere Schraube fällt durch Vibration heraus")
+	s0.anziehen(0.65)
+	check(pc.schrauben.alle_fest("netzteil"), "Schraube neu festgezogen")
+	f.game_time = zeit_matte   # Prüfschleife zählt nicht zur Richtzeit
+	if mode == "silber" or mode == "shot":
+		await _pannen17(f, pc, nt, esd)
 	pc.press_power()
 	check(pc.state == OfficePC.S.OFF, "Ohne Stecker startet nichts")
 	nt._atx_e()
@@ -2581,6 +2607,145 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	cam.current = false
 	cam.queue_free()
 	Game.hud.root.visible = true
+	Engine.time_scale = 4.0
+
+
+## Pannen am offenen Gaming-PC (1.7, silber/shot): ESD, falsche und zu lange Schrauben, abgerissene Schraube,
+## abgerutschter Schraubendreher, abrauchendes Netzteil, Schadenskasse. Stellt danach den Ausgangszustand wieder her.
+func _pannen17(f: Fall17, pc: GamingPC, nt: Netzteil, esd: EsdArmband) -> void:
+	Schadenskasse.zuruecksetzen()
+	var zeit_vorher: float = f.game_time
+	var band: bool = EsdArmband.angelegt
+	if band:
+		esd.umschalten()
+	await wait(0.1)
+	check(EsdLadung.holen() != null and EsdLadung.holen().visible, "Ohne Armband: Leiste der statischen Aufladung sichtbar")
+	EsdLadung.volt = 1500.0
+	EsdLadung.beruehrt("ram", pc)
+	check(EsdLadung.volt == 0.0 and not pc.ram_defekt_eingebaut() and Schadenskasse.eintraege().is_empty(), "Unter 2 kV: entladen, kein Schaden")
+	if mode == "shot":
+		EsdLadung.volt = 7000.0
+		await wait(0.1)
+		await _shot("1_7_13_esd")
+	EsdLadung.volt = 3400.0
+	EsdLadung.beruehrt("ram", pc)
+	check(pc.ram_defekt_eingebaut() and Schadenskasse.eintraege().size() == 1, "Über 2 kV: RAM-Riegel durch ESD beschädigt")
+	for sl in pc.ram_zustand:
+		pc.ram_zustand[sl] = "ok"
+	esd.umschalten()
+	EsdLadung.volt = 5000.0
+	EsdLadung.beruehrt("gpu", pc)
+	check(not pc.gpu_vram_defekt and Schadenskasse.eintraege().size() == 1, "Mit Armband: keine Entladung über das Bauteil")
+	if not band:
+		esd.umschalten()
+	# Abgerutschter Schraubendreher (6-32, bis zum Anschlag)
+	var g: Schraube = pc.schrauben.schrauben["gpu"][0]
+	g.loesen()
+	g.anziehen(0.97)
+	check(g.zustand == "fest" and g.ueberdreht and Schadenskasse.eintraege().size() == 2, "6-32 bis zum Anschlag: Bit rutscht ab, Mainboard zerkratzt")
+	# Abgerissene M3-Schraube, Ausdreher, zu lange Ersatzschraube
+	var m: Schraube = pc.schrauben.schrauben["ssd"][0]
+	m.loesen()
+	m.anziehen(0.97)
+	check(m.zustand == "abgebrochen" and not pc.schrauben.alle_lose("ssd"), "M3 bis zum Anschlag: Kopf abgerissen, Stumpf hält das Bauteil")
+	f.werkzeug.erase("Schraubenausdreher")
+	m.benutzen()
+	check(m.zustand == "abgebrochen", "Ohne Schraubenausdreher bleibt der Stumpf stecken")
+	f.werkzeug["Schraubenausdreher"] = true
+	m.benutzen()
+	check(m.zustand == "fehlt", "Stumpf mit Schraubenausdreher entfernt")
+	f.werkzeug["Schraubensortiment"] = true
+	check(not m.ersatz_waehlen("6-32 UNC × 6 mm") and m.zustand == "fehlt", "Falsches Gewinde greift nicht")
+	check(m.ersatz_waehlen("M3 × 10 mm") and m.zu_lang, "Zu lange M3 aus dem Sortiment")
+	m.anziehen(0.65)
+	check(Schadenskasse.eintraege().size() == 3 and Schadenskasse.eintraege()[2]["teil"] == "SSD", "Zu lange Schraube beschädigt die SSD")
+	m.loesen()
+	check(m.ersatz_waehlen("M3 × 4 mm") and not m.zu_lang, "Passende M3 × 4 mm")
+	m.anziehen(0.65)
+	# Zu lange Schraube ins Netzteil: Kurzschluss beim Einschalten
+	var n: Schraube = pc.schrauben.schrauben["netzteil"][2]
+	n.loesen()
+	check(n.ersatz_waehlen("6-32 UNC × 12 mm"), "Lange 6-32 greift")
+	n.anziehen(0.65)
+	check(nt.kurzschluss and not nt.durchgebrannt, "Zu lange Schraube ragt ins Netzteil")
+	nt.abrauchen()
+	check(nt.durchgebrannt and not pc.has_power() and Schadenskasse.eintraege().size() == 4, "Netzteil abgeraucht, kein Strom mehr")
+	if mode == "shot":
+		await _shot_rauch(pc)
+	pc.schrauben.alle_loesen("netzteil")
+	nt.tauschen()
+	check(not nt.durchgebrannt and not nt.kurzschluss and vk_offen(pc) == 4, "Durchgebranntes Netzteil getauscht")
+	pc.schrauben.alle_anziehen("netzteil")
+	# Abrechnung: ehrlich gemeldet = kleiner Abzug, Werkstatt zahlt
+	var kasse := Tagesauftraege.kasse()
+	var summe := Schadenskasse.summe()
+	var dummy := Fall1.new()
+	var n_schaden := Schadenskasse.abrechnen(dummy, true)
+	check(n_schaden == 4 and summe == 189 + 59 + 109 + 49 and Tagesauftraege.kasse() == kasse - summe, "Schadenskasse: %d € aus der Werkstattkasse" % summe)
+	var ehrlich := 0
+	for e in dummy.malus:
+		ehrlich += int(e[0])
+	dummy.malus.clear()
+	Schadenskasse.abrechnen(dummy, false)
+	var verschwiegen := 0
+	for e in dummy.malus:
+		verschwiegen += int(e[0])
+	check(ehrlich == -20 and verschwiegen == -60, "Verschwiegene Schäden kosten mehr Punkte (%d statt %d)" % [verschwiegen, ehrlich])
+	Tagesauftraege.einzahlen(2 * summe)
+	dummy.free()
+	Schadenskasse.zuruecksetzen()
+	pc.gpu_vram_defekt = false
+	f.game_time = zeit_vorher   # Pannen-Prüfung zählt nicht zur Richtzeit
+
+
+func vk_offen(pc: GamingPC) -> int:
+	return pc.verkabelung.offen().size()
+
+
+func _shot_rauch(pc: GamingPC) -> void:
+	var ts := Engine.time_scale
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 45
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var t: Transform3D = pc.interior.global_transform
+	await wait(2.0)
+	await _nah(cam, "1_7_14_rauch", t * Vector3(0.45, 0.3, -0.05), t * Vector3(0.0, 0.12, 0.08))
+	cam.current = false
+	cam.queue_free()
+	Game.hud.root.visible = true
+	Engine.time_scale = ts
+
+
+## Rückseite mit Netzteilschrauben und Drehmomentanzeige beim Festziehen.
+func _shot_schrauben(pc: GamingPC) -> void:
+	Engine.time_scale = 1.0
+	var sc: Schraube = pc.schrauben.schrauben["netzteil"][1]
+	sc.anziehen(0.65)
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	pc.drehen_90()
+	pc.drehen_90()
+	await wait(1.2)
+	var t: Transform3D = pc.global_transform
+	sc = pc.schrauben.schrauben["netzteil"][0]
+	sc._drehen_start()
+	sc._drehen = false
+	DrehmomentAnzeige.holen().setzen(0.62)
+	await get_tree().process_frame
+	await _nah(cam, "1_7_12_schrauben", t * Vector3(-0.02, 0.2, 0.55), t * Vector3(-0.04, 0.06, 0.225))
+	DrehmomentAnzeige.holen().verbergen()
+	cam.current = false
+	cam.queue_free()
+	pc.drehen_90()
+	pc.drehen_90()
+	await wait(1.2)
 	Engine.time_scale = 4.0
 
 
@@ -3174,19 +3339,25 @@ func _run21() -> void:
 	f.werkzeug_nehmen("2,5\"-SATA-SSD 500 GB")
 	f.werkzeug_nehmen("SATA-Datenkabel")
 	sp._ssd_einbauen()
-	check(sp.ssd and not sp.ssd_erkannt() and "SATA2:   Nicht" in sp.bios_text(), "SSD verschraubt, ohne Kabel nicht erkannt")
+	check(sp.ssd and not sp.ssd_erkannt() and "SATA2:   Nicht" in sp.bios_text(), "SSD eingesetzt, ohne Kabel nicht erkannt")
+	check(pc.schrauben.alle_lose("ssd"), "SSD-Schrauben noch nicht drin")
+	pc.schrauben.alle_anziehen("ssd")
 	pc.verkabelung._sata_e("sata_ssd")
 	check(not sp.ssd_erkannt(), "Nur mit SATA-Strom: SSD nicht erkannt")
 	sp._ssd_daten_e()
 	check(sp.ssd_erkannt() and "SATA2:   SSD" in sp.bios_text(), "SSD an SATA-Strom und SATA2 angeschlossen")
-	if mode == "gold":
+	if mode == "silber":   # Gold braucht die Richtzeit: Aus- und Wiedereinbau nur in Silber prüfen
 		sp._ssd_ausbauen()
 		check(sp.ssd, "Angeschlossene SSD lässt sich nicht ausbauen")
 		sp._ssd_daten_r()
 		pc.verkabelung._sata_r("sata_ssd")
 		sp._ssd_ausbauen()
+		check(sp.ssd, "Verschraubte SSD lässt sich nicht ausbauen")
+		pc.schrauben.alle_loesen("ssd")
+		sp._ssd_ausbauen()
 		check(not sp.ssd, "SSD abgeklemmt und ausgebaut")
 		sp._ssd_einbauen()
+		pc.schrauben.alle_anziehen("ssd")
 		pc.verkabelung._sata_e("sata_ssd")
 		sp._ssd_daten_e()
 		check(sp.ssd_erkannt(), "SSD wieder eingebaut und angeschlossen")
@@ -3264,6 +3435,9 @@ func _run21() -> void:
 	pc.verkabelung._sata_r("sata_hdd")
 	sp._taste_r()
 	check(not sp.hdd_erkannt() and sp.kabel == "ab", "SATA-Strom und Datenkabel an der HDD abgezogen")
+	sp._hdd_ausbauen()
+	check(sp.hdd_da, "HDD noch im Käfig verschraubt")
+	pc.schrauben.alle_loesen("hdd")
 	sp._hdd_ausbauen()
 	check(not sp.hdd_da and sp.boot_quelle() == "ssd" and f.werkzeug.has("Altplatte"), "Alte HDD ausgebaut, Start von der SSD")
 	if mode == "bronze":
@@ -4373,6 +4547,9 @@ func _run26() -> void:
 	f.werkzeug_nehmen("Schraubendreher")
 	mo.gpu_einsetzen()
 	check(mo.gpu and pc.gpu_da and pc.port("gpu_dp1").visible, "Grafikkarte eingesetzt, Ausgänge hinten")
+	check(pc.schrauben.alle_lose("gpu"), "Slotschrauben der neuen Karte noch nicht drin")
+	pc.schrauben.alle_anziehen("gpu")
+	check(pc.schrauben.alle_fest("gpu"), "Slotschrauben festgezogen")
 	pc.gpu_strom.einrasten()
 	mo.frontpanel_stecken()
 	if mode != "silber":
@@ -9270,6 +9447,12 @@ func _run27() -> void:
 	check(pc.gpu_da, "Ohne Schraubendreher kein Ausbau")
 	f.werkzeug["Schraubendreher"] = true
 	gt.ausbauen()
+	check(pc.gpu_da, "Slotschrauben noch fest: kein Ausbau")
+	var gs: Array = pc.schrauben.schrauben["gpu"]
+	gs[0].benutzen()
+	gs[1].benutzen()
+	check(pc.schrauben.alle_lose("gpu"), "Zwei Slotschrauben mit dem Schraubendreher gelöst")
+	gt.ausbauen()
 	check(pc.gpu_da, "Monitorkabel steckt noch an der Karte: kein Ausbau")
 	kab["dp"].plug_a.pull_out(null)
 	if mode == "bronze":
@@ -9307,6 +9490,13 @@ func _run27() -> void:
 	check(f.werkzeug.has(GpuTausch.ERSATZ), "Austauschkarte aus dem Karton")
 	gt.einsetzen()
 	check(pc.gpu_da and gt.neu and not pc.gpu_vram_defekt and not pc.gpu_strom.sitzt, "Austauschkarte steckt, 12V-2x6 noch offen")
+	check(pc.schrauben.alle_lose("gpu") and "Slotblende Grafikkarte" in pc.schrauben.nicht_fest(), "Neue Karte: Slotschrauben noch nicht drin")
+	gs[0].anziehen(0.3)
+	check(gs[0].zustand == "locker", "Zu früh losgelassen: Schraube nur handfest")
+	gs[0].loesen()
+	gs[0].anziehen(0.65)
+	gs[1].anziehen(0.7)
+	check(pc.schrauben.alle_fest("gpu"), "Slotschrauben im grünen Bereich festgezogen")
 	if mode == "shot":
 		await _shot27_karte()
 	pc.gpu_strom.einrasten()
