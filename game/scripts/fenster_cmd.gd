@@ -224,6 +224,8 @@ static func _mac(pc) -> String:
 
 static func ipconfig(pc, alles: bool) -> String:
 	var d := ip_daten(pc)
+	if Game.fall and Game.fall.has_method("ipconfig_ausgefuehrt"):
+		Game.fall.ipconfig_ausgefuehrt(d)
 	var t := "\nFenster-OS-IP-Konfiguration\n\n"
 	if alles:
 		t += "   Hostname  . . . . . . . . . . . . : %s\n   Knotentyp . . . . . . . . . . . . : Hybrid\n\n" % hostname(pc)

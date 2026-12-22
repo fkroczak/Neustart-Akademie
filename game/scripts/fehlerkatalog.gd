@@ -293,7 +293,7 @@ const FEHLER := [
 		"signal": "IP-Adresse aus dem Gäste-Netz",
 		"pruefweg": "IP-Adresse ablesen, VLAN des Switch-Ports prüfen.",
 		"loesung": "Auf einen Port im Werkstatt-VLAN umpatchen.",
-		"richtzeit": 15, "auftrag": "", "status": "mechanik"},
+		"richtzeit": 15, "auftrag": "5.1", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 3)"},
 ]
 
 
