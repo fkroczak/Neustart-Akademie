@@ -8,6 +8,11 @@ extends Node3D
 ## (kein NVMe); eine 2,5"-SATA-SSD wird an SATA2 nachgerüstet, per Clonezilla geklont, die Altplatte ausgebaut.
 ## Lokal: Kind des Innenlebens (interior), gleiche Achsen wie der PC; Glasseite bei +X, Front bei -Z.
 
+## Startkonfiguration (BCD) auf der EFI-Partition defekt (Auftrag 3.6): Startfehler 0xc000000f
+var bcd_defekt := false
+## Laufwerksbuchstabe der EFI-Partition in der Wiederherstellung (diskpart assign), "" = keiner
+var esp_buchstabe := ""
+var volumes_gelistet := false
 var pc = null                  ## GamingPC
 var kabel := "ok"              ## "ok", "defekt", "ab", "neu"
 var system_hdd := false        ## System (C:) auf der HDD, kein NVMe (Auftrag 2.1)

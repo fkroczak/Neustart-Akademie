@@ -12,6 +12,7 @@ var pc = null          ## GamingPC
 var seite := 0         ## 0 Sprache, 1 Laufwerk, 2 Installation, 3 fertig
 var fortschritt := 0.0
 var _fertig_t := 0.0
+var auswahl := 0       ## Startseite: 0 Jetzt installieren, 1 Computerreparaturoptionen
 
 
 func _init(pc_) -> void:
@@ -21,10 +22,17 @@ func _init(pc_) -> void:
 
 
 func taste(code: int) -> void:
+	if seite == 0 and code in [KEY_UP, KEY_DOWN]:
+		auswahl = 1 - auswahl
+		Game.add_time(1)
+		return
 	if code != KEY_ENTER and code != KEY_KP_ENTER:
 		return
 	match seite:
 		0:
+			if auswahl == 1:
+				pc.setup_reparatur()
+				return
 			seite = 1
 			Game.add_time(Peripherie.eingabe_zeit(20))
 		1:
@@ -62,7 +70,7 @@ func vorspulen() -> void:
 func text() -> String:
 	match seite:
 		0:
-			return "Fenster OS Setup\n\nSprache:   Deutsch (Deutschland)\nUhrzeit und Währung:   Deutsch (Deutschland)\nTastatur:   Deutsch\n\n[Enter] Weiter"
+			return "Fenster OS Setup\n\nSprache:   Deutsch (Deutschland)\nUhrzeit und Währung:   Deutsch (Deutschland)\nTastatur:   Deutsch\n\n%s Jetzt installieren\n%s Computerreparaturoptionen" % [">" if auswahl == 0 else " ", ">" if auswahl == 1 else " "]
 		1:
 			var s := "Fenster OS Setup – Wo möchten Sie Fenster OS installieren?\n\n"
 			if pc.speicher.nvme_da:

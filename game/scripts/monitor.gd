@@ -268,6 +268,11 @@ func _set_screen(st: String, inp: String) -> void:
 		_screen_mat.albedo_color = Color.WHITE
 	_screen_label.visible = not bild
 	_screen_label.modulate = Color(0.75, 0.75, 0.78) if st in ["nocable", "nosignal"] else Color.WHITE
+	# Konsolen (Eingabeaufforderung der Wiederherstellung) linksbündig wie ein echtes Textterminal
+	var links: bool = st == "bios" and _pc != null and _pc.has_method("bios_linksbuendig") and _pc.bios_linksbuendig()
+	_screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if links else HORIZONTAL_ALIGNMENT_CENTER
+	# Label3D richtet links am Ursprung aus: Ursprung an den linken Rand des Textfelds (aus Sicht des Betrachters lokal +X)
+	_screen_label.position.x = _screen_label.width * _screen_label.pixel_size * 0.5 if links else 0.0
 
 
 func status_text() -> String:
