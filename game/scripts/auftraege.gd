@@ -25,6 +25,7 @@ const KATALOG := [
 	{"id": "2.7", "kapitel": 2, "titel": "„Bunte Streifen auf dem Bild“", "richtzeit": 45, "spielbar": true},
 	{"id": "2.8", "kapitel": 2, "titel": "„Kein Startlaufwerk gefunden“", "richtzeit": 90, "spielbar": true},
 	{"id": "2.9", "kapitel": 2, "titel": "„USB-Buchsen vorne gehen nicht mehr“", "richtzeit": 25, "spielbar": true},
+	{"id": "2.10", "kapitel": 2, "titel": "„Nach dem Umzug kein Bild“", "richtzeit": 40, "spielbar": true},
 	{"id": "3.1", "kapitel": 3, "titel": "„Bluescreen nach SSD-Tausch“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.2", "kapitel": 3, "titel": "„Bluescreen beim Spielen“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.3", "kapitel": 3, "titel": "„Zufällige Bluescreens“", "richtzeit": 60, "spielbar": true},

@@ -150,6 +150,8 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
+	elif Game.auftrag == "2.10":
+		_run210.call_deferred()
 	elif Game.auftrag == "6.6":
 		_run66.call_deferred()
 	elif Game.auftrag == "4.16":
@@ -10582,3 +10584,155 @@ func _sync421(fos: FensterOS, gf: FensterOSFenster, k: KundenGeraete) -> void:
 
 func _check_fortschritt421(medal: String) -> void:
 	check(Auftraege.medaille("4.21") == medal, "Fortschritt gespeichert: 4.21 = %s (%s)" % [medal, Auftraege.medaille("4.21")])
+
+
+# ---------------------------------------------------------------- Auftrag 2.10 „Nach dem Umzug kein Bild“
+
+func _run210() -> void:
+	await wait(0.3)
+	var f: Fall210 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall210 and not pc.gpu_slot_ok and not pc.gpu_sitz.sitzt, "Auftrag 2.10: Grafikkarte aus dem Slot gerutscht")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall210.FRAGEN_210:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet (POST 1× kurz)")
+	await wait(1.0)
+	check(not m2.shows_desktop(), "Monitor an der Karte: kein Signal")
+	if mode == "keine":
+		f.ask_question("neu")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "karte": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Neue Karte behauptet: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt210("keine")
+		_finish()
+		return
+	if gm:
+		kab["dp"].plug_a.pull_out(null)
+		kab["dp"].plug_b.pull_out(null)
+		check(kab.has("hdmi") and pc.port("hdmi").try_insert(kab["hdmi"].plug_a) and m2.port_by_type("hdmi").try_insert(kab["hdmi"].plug_b), "Gegenprobe: Monitor an HDMI des Mainboards")
+		await wait(1.5)
+		check(m2.shows_desktop() and f.gegenprobe, "Bild über die Prozessorgrafik")
+		f.on_monitor_click(m2)
+		await wait(0.4)
+		var fos: FensterOS = Game.hud.bildschirm.os
+		var dm: FensterOSFenster = fos.starten("devmgmt")
+		check(dm != null and f.gm_gelesen, "Geräte-Manager: nur integrierte Grafik")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "2_10_01_geraetemanager")
+			Engine.time_scale = 4.0
+		dm.schliessen()
+		Game.hud.bildschirm.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	pc.gpu_sitz._inspect()
+	check(pc.gpu_sitz.befund, "Sichtprüfung: Karte vorne angehoben, Klammer offen")
+	if mode == "shot":
+		await _shot210_slot("2_10_02_slot_schief")
+	pc.gpu_sitz.eindruecken()
+	check(f._behoben() and pc.gpu_sitz.sitzt, "Karte sitzt im Slot")
+	if mode == "shot":
+		await _shot210_slot("2_10_03_slot_ok")
+	check(f.strom_ok == (mode != "bronze") and f.esd_ok == gm, "Stromlos %s, ESD %s" % [f.strom_ok, f.esd_ok])
+	if mode != "bronze":
+		pc.toggle_side()
+	if pw.plug_a.state != "plugged":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	if gm:
+		kab["hdmi"].plug_a.pull_out(null)
+		kab["hdmi"].plug_b.pull_out(null)
+		check(m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "DP am Monitor")
+	check(pc.port("gpu_dp1").plug != null or pc.port("gpu_dp1").try_insert(kab["dp"].plug_a), "Monitor an der Grafikkarte")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop(), "Bild über die Grafikkarte")
+	if mode == "bronze":
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gehäuse offen, unter Strom: Bronze (%s)" % rb["medal"])
+		_check_fortschritt210("bronze")
+		_finish()
+		return
+	if gm:
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min")
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "gegen": gm, "esd": gm, "sicht": true, "inst": true, "test1": true, "last": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt210(r["medal"])
+	if mode == "shot":
+		await _shot("2_10_04_ergebnis")
+	_finish()
+
+
+func _shot210_slot(name: String) -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var c: Node3D = pc.gpu_sitz.get_child(0)
+	var k: Vector3 = c.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.35, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("PCIe-x16-Steckplatz"), "Slot lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	pc.gpu_sitz._inspect()
+	await wait(0.3)
+	await _shot(name)
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _check_fortschritt210(medal: String) -> void:
+	check(Auftraege.medaille("2.10") == medal, "Fortschritt gespeichert: 2.10 = %s (%s)" % [medal, Auftraege.medaille("2.10")])
