@@ -7,6 +7,7 @@ extends Node
 const UPDATE := 0.2
 
 var rack: ServerRack
+var dhcp: WerkstattDHCP = null   ## DHCP-Server der Firewall für VLAN 20, nur in Fällen, die ihn simulieren (5.3)
 var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 var _t := 0.0
 
@@ -114,6 +115,13 @@ static func nic_ports(pc) -> Array:
 	return pc.nic_ports() if pc.has_method("nic_ports") else [pc.port("rj45")]
 
 
+## Adresse im Werkstatt-VLAN: fest 10.20.0.57, mit simuliertem DHCP-Server (5.3) die Lease oder APIPA.
+func _ip20() -> String:
+	if dhcp == null:
+		return "10.20.0.57"
+	return dhcp.ip_text(dhcp.meine) if dhcp.meine >= 0 else "169.254.81.23 (keine DHCP-Antwort)"
+
+
 ## Status des Anschlusses, über den das OS arbeitet: {link, vlan, text}.
 func pc_status(pc) -> Dictionary:
 	return port_status(pc, pc.nic_aktiv() if pc.has_method("nic_aktiv") else pc.port("rj45"))
@@ -143,7 +151,7 @@ func port_status(pc, nic: Port) -> Dictionary:
 		return {"link": false, "vlan": 0, "mbit": 0, "text": "kein Link (Kabel defekt)"}
 	match int(v[0]):
 		20:
-			return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden%s · VLAN 20 Werkstatt · 10.20.0.57 · %s" % [" (100 Mbit/s)" if m == 100 else "", "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
+			return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden%s · VLAN 20 Werkstatt · %s · %s" % [" (100 Mbit/s)" if m == 100 else "", _ip20(), "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
 		30:
 			return {"link": true, "vlan": 30, "text": "verbunden · VLAN 30 Gäste · 10.30.0.112 · %s, kein Zugriff auf Werkstatt-Server" % ("Internet OK" if net_ok else "kein Internet")}
 		99:

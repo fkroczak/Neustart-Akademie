@@ -302,6 +302,14 @@ const FEHLER := [
 		"pruefweg": "Übertragungsrate in den Netzwerkverbindungen, Kabeltester.",
 		"loesung": "Patchkabel tauschen, Rate und Kopiergeschwindigkeit prüfen.",
 		"richtzeit": 25, "auftrag": "5.2", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 2)"},
+	{"id": "net-dhcp-voll", "bereich": "netzwerk", "stufe": 2,
+		"titel": "„Keine IP-Adresse (169.254…)“",
+		"ursache": "DHCP-Bereich des Werkstatt-VLANs mit Leases alter Kundengeräte voll belegt.",
+		"symptom": "Neues Gerät hat Link, aber kein Netz; vorhandene Geräte laufen.",
+		"signal": "APIPA-Adresse 169.254.x.x, ipconfig /renew: Zeitlimit",
+		"pruefweg": "ipconfig, Link/VLAN, DHCP-Seite der Firewall.",
+		"loesung": "Bereich erweitern (feste Adressen außerhalb), ipconfig /renew, ping.",
+		"richtzeit": 25, "auftrag": "5.3", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 3)"},
 ]
 
 

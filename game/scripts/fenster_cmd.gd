@@ -142,6 +142,12 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				if Game.fall and Game.fall.has_method("dns_geleert"):
 					Game.fall.dns_geleert()
 				return "\nFenster-OS-IP-Konfiguration\n\nDer DNS-Auflösungscache wurde geleert."
+			if "/renew" in args:
+				Game.add_time(10)
+				if Game.net and Game.net.dhcp and int(Game.net.pc_status(os.pc).get("vlan", 0)) == 20:
+					if not Game.net.dhcp.anfordern(hostname(os.pc), _mac(os.pc)):
+						return "\nFenster-OS-IP-Konfiguration\n\nBeim Erneuern der Schnittstelle Ethernet ist folgender Fehler aufgetreten:\nDas Zeitlimit für die Semaphore wurde erreicht."
+				return ipconfig(os.pc, false)
 			if "/displaydns" in args:
 				if Kundendomaene.aktiv:
 					return Kundendomaene.aktiv.dns.displaydns()
@@ -203,6 +209,12 @@ static func ip_daten(pc) -> Dictionary:
 		return {"art": "getrennt"}
 	match int(st["vlan"]):
 		20:
+			if Game.net.dhcp != null:
+				var dh: WerkstattDHCP = Game.net.dhcp
+				dh.automatisch(hostname(pc), _mac(pc))
+				if dh.meine < 0:
+					return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": "", "vlan": 20}
+				return {"art": "dhcp", "ip": dh.ip_text(dh.meine), "maske": "255.255.255.0", "gateway": "10.20.0.1", "dns": "10.20.0.1", "suffix": "werkstatt.local", "vlan": 20}
 			return {"art": "dhcp", "ip": "10.20.0.57", "maske": "255.255.255.0", "gateway": "10.20.0.1", "dns": "10.20.0.1", "suffix": "werkstatt.local", "vlan": 20}
 		30:
 			return {"art": "dhcp", "ip": "10.30.0.112", "maske": "255.255.255.0", "gateway": "10.30.0.1", "dns": "10.30.0.1", "suffix": "gast.local", "vlan": 30}
