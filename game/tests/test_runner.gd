@@ -62,6 +62,8 @@ func _ready() -> void:
 		_run26.call_deferred()
 	elif Game.auftrag == "2.7":
 		_run27.call_deferred()
+	elif Game.auftrag == "2.8":
+		_run28.call_deferred()
 	elif Game.auftrag == "3.1":
 		_run31.call_deferred()
 	elif Game.auftrag == "3.2":
@@ -7589,6 +7591,174 @@ func _shot27_karte() -> void:
 	await wait(0.3)
 	await _shot("2_7_04_austauschkarte")
 	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 2.8 „Kein Startlaufwerk gefunden“
+
+func _run28() -> void:
+	await wait(0.3)
+	var f: Fall28 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var nt: NvmeTausch = f.tausch
+	check(f is Fall28 and nt != null and not pc.speicher.nvme_da and pc.speicher.boot_quelle() == "", "Auftrag 2.8: NVMe-SSD nicht erkannt, kein Startlaufwerk")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall28.FRAGEN_28:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "sicherung"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(nt.karton != null and nt.karton.get_parent() == wb and f.werkzeug.has(Fall28.PLATTE), "Ersatzteilkarton auf der Werkbank, externe Platte des Kunden dabei")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	if mode != "keine":
+		await wait(0.3)
+		f.on_monitor_click(m2)
+		bs.taste(KEY_F2, true)
+		await wait(0.3)
+		check(pc.bios_offen and f.bios_vorher and "M.2_1 (PCIe 4.0 x4):   Nicht vorhanden" in pc.bios_text(), "UEFI: M.2_1 nicht vorhanden")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await _shot("2_8_02_uefi")
+			Engine.time_scale = 4.0
+		bs.taste(KEY_ESCAPE, true)
+		bs.taste(KEY_ESCAPE, false)
+		bs.verlassen()
+	check(await _warte34(func(): return "Reboot and Select proper Boot device" in pc.bios_text(), 60.0), "„Reboot and Select proper Boot device“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		var ziel: Vector3 = m2.bildschirm_pose()[0]
+		var n: Vector3 = m2.bildschirm_pose()[1]
+		aim(Vector3(ziel.x, 0, ziel.z) + Vector3(n.x, 0, n.z).normalized() * 0.75, ziel)
+		await get_tree().physics_frame
+		aim(Game.player.global_position, ziel)
+		Game.hud.show_help(false)
+		await _shot("2_8_01_boot_device")
+		Engine.time_scale = 4.0
+	pc.force_off()
+	await wait(0.2)
+	if mode == "keine":
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "SATA-Kabel behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt28("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	nt.benutzen()
+	check(nt.zustand == "defekt", "Ohne Schraubendreher kein Ausbau")
+	f.werkzeug["Schraubendreher"] = true
+	if gm:
+		nt.benutzen()
+		check(nt.zustand == "ab", "Alte SSD ausgebaut")
+		nt.benutzen()
+		check(nt.zustand == "defekt" and nt.neu_gesteckt and not pc.speicher.nvme_da, "Gegenprobe: neu gesteckt, weiterhin nicht erkannt")
+	nt.benutzen()
+	nt.entnehmen()
+	check(f.werkzeug.has(NvmeTausch.ERSATZ), "Ersatz-SSD aus dem Karton")
+	nt.benutzen()
+	check(nt.zustand == "neu" and pc.speicher.nvme_da and not pc.speicher.nvme_os, "Ersatz-SSD eingesetzt: erkannt, aber leer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		var k: Vector3 = nt._ssd.global_position
+		var cam := Camera3D.new()
+		cam.fov = 45
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		Game.hud.root.visible = false
+		cam.global_position = k + pc.global_transform.basis.x.normalized() * 0.2 + Vector3(0, 0.012, 0)
+		cam.look_at(k, Vector3.UP)
+		await wait(0.4)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("2_8_03_ssd.png"))
+		cam.queue_free()
+		Game.player.camera.current = true
+		Game.hud.root.visible = true
+		Engine.time_scale = 4.0
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	check(pc.port_frei_aktion(pc.port("usb3_2")) and f.platte.angeschlossen(), "Externe Platte an USB")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Setup-Stick eingesteckt")
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(await _warte34(func(): return pc.state == OfficePC.S.RUNNING and pc.von_stick, 60.0), "Vom Stick gestartet")
+	_klon_tasten(bs, [KEY_DOWN, KEY_DOWN, KEY_ENTER])
+	check(pc.os_setup != null, "Fenster OS Setup")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	await wait(0.2)
+	check(pc.winre != null and pc.winre.seite == "optionen", "Computerreparaturoptionen")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER])
+	check(pc.winre.seite == "erweitert" and "Systemimage-Wiederherstellung" in pc.bios_text(), "Erweiterte Optionen mit Systemimage-Wiederherstellung")
+	_klon_tasten(bs, [KEY_UP, KEY_ENTER])
+	check(pc.winre.seite == "image", "Systemimage-Wiederherstellung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("2_8_04_image")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_ENTER, true)
+	check(f.wiederhergestellt and pc.speicher.nvme_os, "Systemabbild vom 18.12. zurückgespielt")
+	bs.verlassen()
+	pc.stick_abziehen()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.von_stick, "Startet von der Ersatz-SSD")
+	await wait(1.0)
+	check(m2.shows_desktop() and "vogt" in m2.status_text() and f._behoben(), "Desktop von Herrn Vogt (Stand Freitag)")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt28("bronze")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+	await wait(1.0)
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"], " ", r["criteria"].filter(func(c): return not c[0]), " ", f.malus)
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt28(r["medal"])
+	if mode == "shot":
+		await _shot("2_8_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt28(medal: String) -> void:
+	check(Auftraege.medaille("2.8") == medal, "Fortschritt gespeichert: 2.8 = %s (%s)" % [medal, Auftraege.medaille("2.8")])
 
 
 # ---------------------------------------------------------------- Auftrag 4.10 „Ordner für das neue Projektteam“
