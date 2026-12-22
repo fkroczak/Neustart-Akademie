@@ -119,6 +119,7 @@ SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- 
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 7.5
 ```
 
+- **Release:** `.github/workflows/release.yml` baut bei jedem Push auf `main` Windows-, Linux- und Web-Export (Godot 4.4.1, Presets in `game/export_presets.cfg`, Ausgabe nach `export/`) und legt ein GitHub-Release an; es bleiben nur die fünf neuesten. Ein anderer Stand als `main` nur auf ausdrückliche Anfrage (Run workflow mit `ref`).
 - **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages, frei sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1` bis `2.10` sowie `3.1` bis `3.12` sowie `4.1` bis `4.25` sowie `5.1` bis `5.10` sowie `6.1` bis `6.7` und `6.9`, `6.10` sowie `7.1` bis `7.6`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.

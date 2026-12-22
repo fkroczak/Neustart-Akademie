@@ -20,6 +20,7 @@ func _ready() -> void:
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	Praktikum.pfad = "user://test_praktikum.cfg"
+	Feedbackbogen.pfad = "user://test_feedback.cfg"
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
 		return
@@ -912,6 +913,48 @@ func _praktikum_test() -> void:
 	cs.schliessen()
 	await get_tree().process_frame
 	Praktikum.wiederholen(17)
+	# Lernkarten (Stationen 4/6/12): Fragensätze und UI-Durchlauf
+	check(Lernkarten.SETS.has("raid") and Lernkarten.SETS.has("ssd") and Lernkarten.SETS.has("tcpudp"), "Lernkarten: drei Fragensätze vorhanden")
+	for sid in Lernkarten.SETS:
+		for k in Lernkarten.SETS[sid]:
+			check(int(k["richtig"]) >= 0 and int(k["richtig"]) < k["optionen"].size(), "Lernkarte %s: richtige Antwort gültig" % sid)
+	check(Praktikum.station(6).get("set", "") == "raid", "RAID-Station nutzt den raid-Fragensatz")
+	pm.app_oeffnen(6, "lernkarten")
+	await get_tree().process_frame
+	var lk: Lernkarten = pm.app_screen
+	check(lk != null and lk.fragen.size() == Lernkarten.SETS["raid"].size(), "Lernkarten mit allen RAID-Fragen")
+	await _shot("30e_lernkarten")
+	# Erst eine falsche Antwort, dann die richtigen durch
+	var falsch := 1 if lk.richtige_antwort() != 1 else 0
+	lk._antwort(falsch)
+	check(lk.richtige_antwort() == Lernkarten.SETS["raid"][0]["richtig"], "Falsche Antwort bleibt bei der Frage")
+	var schutz := 0
+	while lk.richtige_antwort() != -1 and schutz < 20:
+		await lk._antwort(lk.richtige_antwort())
+		schutz += 1
+	check(Praktikum.erledigt(6), "Lernkarten-Station nach allen Fragen erledigt")
+	lk.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(6)
+	# Feedbackbogen (Station 18): Skalen ausfüllen, absenden, Antworten gespeichert
+	check(Praktikum.station(18).get("app", "") == "feedback", "Station 18 hat den Feedbackbogen")
+	pm.app_oeffnen(18, "feedback")
+	await get_tree().process_frame
+	var fb: Feedbackbogen = pm.app_screen
+	check(fb != null and fb.zeilen.size() == Feedbackbogen.FRAGEN.size(), "Feedbackbogen mit allen Skalen")
+	fb._absenden()
+	check(not Praktikum.erledigt(18), "Unvollständiges Feedback wird nicht angenommen")
+	for f in Feedbackbogen.FRAGEN:
+		fb._waehlen(f["key"], 4)
+	fb.text_feld.text = "Hat Spaß gemacht."
+	await _shot("30f_feedback")
+	fb._absenden()
+	check(Praktikum.erledigt(18), "Feedback-Station nach vollständigem Absenden erledigt")
+	var fcfg := ConfigFile.new()
+	check(fcfg.load(Feedbackbogen.pfad) == OK and int(fcfg.get_value("skala", "kenntnisse", 0)) == 4, "Feedback-Antworten gespeichert")
+	fb.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(18)
 	pm._fill()
 	await get_tree().process_frame
 	# Erledigt/Wiederholen mit gespeichertem Fortschritt
@@ -2039,13 +2082,17 @@ func _run15() -> void:
 		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
 		if not EsdArmband.angelegt:
 			esd.umschalten()
+	check(pc.paste_minispiel() == null and not Game.hud.is_modal(), "Ohne Isopropanol öffnet das Minispiel nicht")
 	f.werkzeug_nehmen("Isopropanol 99,9 %")
 	f.werkzeug_nehmen("Wärmeleitpaste")
-	pc.wlp_bearbeiten()
-	check(pc.wlp == "entfernt", "Alte Paste entfernt")
-	pc.wlp_bearbeiten()
-	check(pc.wlp == "neu", "Neue Paste aufgetragen")
-	pc.kuehler_montieren()
+	if gm:
+		await _paste_minispiel15(pc)
+	else:
+		pc.wlp_bearbeiten()
+		check(pc.wlp == "entfernt", "Alte Paste entfernt")
+		pc.wlp_bearbeiten()
+		check(pc.wlp == "neu", "Neue Paste aufgetragen")
+		pc.kuehler_montieren()
 	check(pc.kuehlung_ok(), "Kühler montiert, Kühlung in Ordnung")
 	if mode == "bronze":
 		pc.press_power()
@@ -2099,6 +2146,63 @@ func _run15() -> void:
 func _check_fortschritt15(medal: String) -> void:
 	check(Auftraege.medaille("1.5") == medal, "Fortschritt gespeichert: 1.5 = %s (%s)" % [medal, Auftraege.medaille("1.5")])
 	check(Auftraege.freigeschaltet("1.6") == (medal != "keine"), "Auftrag 1.6 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
+
+
+## Minispiel Wärmeleitpaste (Auftrag 1.5): Ring schließt Luft ein, X über Kreuz angezogen deckt die Chips.
+func _paste_minispiel15(pc: GamingPC) -> void:
+	var ring := Waermeleitpaste.new()
+	ring.muster_auftragen("ring", 0.2)
+	ring.ueber_kreuz_anziehen()
+	var rr := ring.auswerten()
+	check(rr.luft > 5.0 and rr.qualitaet < 86.0, "Minispiel: Ring schließt Luft ein (%d mm², %d %%)" % [roundi(rr.luft), roundi(rr.qualitaet)])
+	var a := pc.paste_minispiel()
+	check(a != null and Game.hud.is_modal() and a.schritt == WaermeleitpasteAnsicht.REINIGEN, "Minispiel öffnet beim Reinigen")
+	var s := a.sim
+	check(s.rueckstand() > 0.3 and not s.boden_sauber, "Alte Paste auf Deckel und Kühlerboden (%d %%)" % roundi(s.rueckstand() * 100))
+	for y in range(-21, 22, 2):
+		s.wischen(-21, y, 0.0, false)
+		for x in range(-21, 22, 1):
+			s.wischen(x, y, 1.0, false)
+	check(s.rueckstand() > 0.1, "Trockenes Tuch lässt angetrocknete Paste liegen (%d %%)" % roundi(s.rueckstand() * 100))
+	for r in 3:
+		for y in range(-21, 22, 2):
+			for x in range(-21, 22, 1):
+				s.wischen(x, y, 1.0, true)
+	a._boden()
+	check(s.rueckstand() < 0.02 and s.boden_sauber, "Mit Isopropanol sauber (%.1f %%), Kühlerboden abgewischt" % (s.rueckstand() * 100))
+	if mode == "shot":
+		a.muster("x")
+		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		await wait(0.3)
+		await _shot("1_5_05_paste_x")
+		a._abwischen()
+	else:
+		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+	a.menge = 0.2
+	a.muster("x")
+	check(absf(s.gramm() - 0.2) < 0.005, "X mit 0,2 g aufgetragen (%.3f g)" % s.gramm())
+	a.schritt_waehlen(WaermeleitpasteAnsicht.MONTIEREN)
+	a._aufsetzen()
+	check(s.aufgesetzt and not s.alle_fest(), "Kühler aufgesetzt, Schrauben lose")
+	for k in [0, 2, 1, 3]:
+		a.schraube(k)
+	for t in 600:
+		if not s.aktiv and not a._bewegt():
+			break
+		await get_tree().process_frame
+	if mode == "shot":
+		await _shot("1_5_06_montage")
+	s.ueber_kreuz_anziehen()
+	check(s.alle_fest() and s.max_schief < 4, "Über Kreuz in halben Umdrehungen angezogen")
+	a.schritt_waehlen(WaermeleitpasteAnsicht.ERGEBNIS)
+	check(a.ergebnis.qualitaet >= 94.0 and a.ergebnis.luft < 5.0, "X sauber verteilt: Wärmeableitung %d %%" % roundi(a.ergebnis.qualitaet))
+	if mode == "shot":
+		await wait(0.3)
+		await _shot("1_5_07_paste_ergebnis")
+	a.fertig()
+	await get_tree().process_frame
+	check(not Game.hud.is_modal() and pc.kuehler_montiert and pc.wlp == "neu" and pc.paste == null, "Minispiel zu, Kühler montiert, frische Paste")
+	check(pc.wlp_qualitaet >= 94.0, "Wärmeableitung am PC übernommen (%d %%)" % roundi(pc.wlp_qualitaet))
 
 
 func _shot15_cpu() -> void:
