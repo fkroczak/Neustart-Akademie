@@ -142,6 +142,8 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 			if not "/scannow" in args:
 				return "Syntax: sfc /scannow\n  /scannow  Überprüft alle geschützten Systemdateien und repariert sie, wenn möglich."
 			Game.add_time(600)   # sfc /scannow dauert real etwa 10 Minuten
+			if Game.fall and Game.fall.has_method("sfc_ausgefuehrt"):
+				Game.fall.sfc_ausgefuehrt()
 			return sfc()
 	return "Der Befehl \"%s\" ist entweder falsch geschrieben oder\nkonnte nicht gefunden werden." % eingabe.strip_edges().split(" ")[0]
 

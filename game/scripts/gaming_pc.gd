@@ -123,6 +123,9 @@ var bsod := false
 var bsod_code := "MEMORY_MANAGEMENT"
 var _bsod_t := 0.0
 var _absturz_t := 0.0
+var _oc_abstuerze := 0
+## Wechselnde Stoppcodes bei instabilem Arbeitsspeicher (Auftrag 3.3)
+const OC_STOPPCODES := ["MEMORY_MANAGEMENT", "IRQL_NOT_LESS_OR_EQUAL", "PAGE_FAULT_IN_NONPAGED_AREA"]
 signal absturz
 ## Grafiktreiber mit Version und Treiberspeicher (Auftrag 3.2); null = stabiler Standardtreiber
 var gpu_treiber: Grafiktreiber = null
@@ -1401,17 +1404,20 @@ func _boot_pruefen(delta: float) -> void:
 			_start_post()
 	elif state == S.RUNNING and last and gpu_treiber != null and gpu_treiber.instabil():
 		_grafik_last(delta)
-	elif state == S.RUNNING and ram_defekt_eingebaut():
+	elif state == S.RUNNING and (ram_defekt_eingebaut() or cmos.ram_oc):
 		_absturz_t += delta * (4.0 if last else 1.0)
 		if _absturz_t > 150.0:
 			bsod = true
 			bsod_code = "MEMORY_MANAGEMENT"
+			if cmos.ram_oc and not ram_defekt_eingebaut():
+				bsod_code = OC_STOPPCODES[_oc_abstuerze % OC_STOPPCODES.size()]
+				_oc_abstuerze += 1
 			_bsod_t = 0.0
 			last = false
 			smart_offen = false
-			Game.msg("Bluescreen! Stoppcode: MEMORY_MANAGEMENT. Das Gerät startet gleich neu.")
+			Game.msg("Bluescreen! Stoppcode: %s. Das Gerät startet gleich neu." % bsod_code)
 			if Game.fall:
-				Game.fall.log_event("Bluescreen: Stoppcode MEMORY_MANAGEMENT (0x0000001A)")
+				Game.fall.log_event("Bluescreen: Stoppcode %s (%s)" % [bsod_code, FensterOS.STOPPCODES.get(bsod_code, "")])
 			absturz.emit()
 	elif state == S.BOOT:
 		var q := speicher.boot_quelle()

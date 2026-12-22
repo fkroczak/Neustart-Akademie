@@ -51,7 +51,8 @@ var dienste: Array = [
 ## Ereignisprotokoll System (Ebene, Datum und Uhrzeit, Quelle, Ereignis-ID, Beschreibung)
 var ereignisse: Array = []
 ## Hexadezimale Stoppcodes zu den Namen (Microsoft Bug Check Code Reference)
-const STOPPCODES := {"MEMORY_MANAGEMENT": "0x0000001A", "INACCESSIBLE_BOOT_DEVICE": "0x0000007B", "VIDEO_TDR_FAILURE": "0x00000116"}
+const STOPPCODES := {"MEMORY_MANAGEMENT": "0x0000001A", "INACCESSIBLE_BOOT_DEVICE": "0x0000007B", "VIDEO_TDR_FAILURE": "0x00000116",
+	"IRQL_NOT_LESS_OR_EQUAL": "0x0000000A", "PAGE_FAULT_IN_NONPAGED_AREA": "0x00000050"}
 var neuer_computername := ""
 var energieplan := "Ausbalanciert (empfohlen)"
 var schnellstart := true
