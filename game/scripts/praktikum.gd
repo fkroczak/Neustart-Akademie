@@ -45,7 +45,7 @@ const STATIONEN := [
 	{"nr": 12, "gruppe": "Netzwerk", "titel": "TCP und UDP", "ort": "spiel", "pflicht": true, "uebung": "",
 		"kurz": "Funktionsweise und Einsatzzwecke von TCP und UDP.",
 		"lern": "TCP baut eine Verbindung auf, bestätigt und sortiert Pakete (sicher, für Dateien, Web, Mail). UDP schickt ohne Bestätigung los (schnell, für Streaming, Spiele, DNS), kann aber Pakete verlieren."},
-	{"nr": 13, "gruppe": "Netzwerk", "titel": "IP-Adressen und Subnetting", "ort": "spiel", "pflicht": true, "uebung": "",
+	{"nr": 13, "gruppe": "Netzwerk", "titel": "IP-Adressen und Subnetting", "ort": "spiel", "pflicht": true, "uebung": "", "app": "subnetz",
 		"kurz": "Netzadresse, erste/letzte IP, Broadcast und Hostzahl berechnen.",
 		"lern": "Die IP wird mit der Subnetzmaske per UND verknüpft: das ergibt die Netzadresse. Die letzte Adresse im Bereich ist der Broadcast, dazwischen liegen die Hosts (2 hoch Host-Bits, minus Netz und Broadcast)."},
 	{"nr": 14, "gruppe": "Netzwerk", "titel": "Server-/Client-Netzwerk aufbauen", "ort": "pc", "pflicht": true, "uebung": "5.1",

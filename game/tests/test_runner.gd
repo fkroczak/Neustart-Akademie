@@ -799,6 +799,40 @@ func _praktikum_test() -> void:
 	pm._fill()
 	await get_tree().process_frame
 	check(not pm.zeilen[2]["ueben"].disabled, "Üben frei, sobald der Auftrag freigeschaltet ist")
+	# Subnetz-Rechner: Logik gegen die Mappe (nutzbare Hosts = 2^Hostbits - 2)
+	var l1 := Subnetz.loesung("10.168.12.0", 24)
+	check(l1["netz"] == "10.168.12.0" and l1["broadcast"] == "10.168.12.255" and l1["hosts"] == 254, "Subnetz /24 korrekt")
+	var l4 := Subnetz.loesung("11.4.11.0", 22)
+	check(l4["netz"] == "11.4.8.0" and l4["letzte"] == "11.4.11.254" and l4["hosts"] == 1022, "Subnetz /22 korrekt")
+	var l6 := Subnetz.loesung("192.168.11.192", 25)
+	check(l6["netz"] == "192.168.11.128" and l6["broadcast"] == "192.168.11.255" and l6["hosts"] == 126, "Subnetz /25 korrekt (126 nutzbare Hosts)")
+	# Rechner öffnen, eine falsche und dann alle richtigen Antworten
+	check(Praktikum.station(13).get("app", "") == "subnetz", "Station 13 hat die Subnetz-App")
+	pm.app_oeffnen(13, "subnetz")
+	await get_tree().process_frame
+	var sr: SubnetzRechner = pm.app_screen
+	check(sr != null and sr.index == 0, "Subnetz-Rechner geöffnet")
+	await _shot("30b_subnetz")
+	sr.felder["netz"]["edit"].text = "10.168.12.99"
+	sr._pruefen()
+	check(sr.weiter_btn.disabled, "Falsche Netzadresse: Weiter bleibt gesperrt")
+	for i in Subnetz.AUFGABEN.size():
+		var a: Dictionary = Subnetz.AUFGABEN[sr.index]
+		var lo := Subnetz.loesung(a["ip"], a["praefix"])
+		sr.felder["netz"]["edit"].text = lo["netz"]
+		sr.felder["erste"]["edit"].text = lo["erste"]
+		sr.felder["letzte"]["edit"].text = lo["letzte"]
+		sr.felder["broadcast"]["edit"].text = lo["broadcast"]
+		sr.felder["hosts"]["edit"].text = str(lo["hosts"])
+		sr._pruefen()
+		check(not sr.weiter_btn.disabled, "Subnetz-Aufgabe %d richtig gelöst" % (i + 1))
+		sr._weiter()
+	check(Praktikum.erledigt(13), "Subnetz-Station nach allen Aufgaben automatisch erledigt")
+	sr.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(13)
+	pm._fill()
+	await get_tree().process_frame
 	# Erledigt/Wiederholen mit gespeichertem Fortschritt
 	check(not Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Erledigt", "Station zu Beginn offen")
 	pm.umschalten(3)

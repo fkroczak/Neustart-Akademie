@@ -164,6 +164,14 @@ func _row(s: Dictionary) -> PanelContainer:
 	lern_btn.custom_minimum_size = Vector2(120, 36)
 	lern_btn.pressed.connect(reinschauen.bind(nr))
 
+	# Stationen mit eigener Übungs-App (z. B. Subnetz-Rechner) direkt öffnen
+	var app: String = s.get("app", "")
+	if app != "":
+		var app_btn := _button("Öffnen", h)
+		app_btn.custom_minimum_size = Vector2(90, 36)
+		app_btn.tooltip_text = "Aufgabe im Spiel lösen"
+		app_btn.pressed.connect(app_oeffnen.bind(nr, app))
+
 	var ueben_btn: Button = null
 	var uid: String = s["uebung"]
 	if uid != "":
@@ -188,6 +196,27 @@ func _row(s: Dictionary) -> PanelContainer:
 func _auftrag_spielbar(id: String) -> bool:
 	var i := Auftraege.index_von(id)
 	return i >= 0 and Auftraege.KATALOG[i]["spielbar"]
+
+
+## Offene Übungs-App (für Tests zugänglich).
+var app_screen: CanvasLayer
+
+
+## Übungs-App einer Station öffnen; schließt sie erfolgreich ab, wird die Station erledigt.
+func app_oeffnen(nr: int, app: String) -> void:
+	if is_instance_valid(app_screen):
+		return
+	var screen: CanvasLayer = null
+	match app:
+		"subnetz":
+			var sr := SubnetzRechner.new()
+			sr.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
+			screen = sr
+	if screen == null:
+		return
+	screen.set("beim_schliessen", func(): app_screen = null)
+	add_child(screen)
+	app_screen = screen
 
 
 ## Erledigt umschalten: offen -> erledigt bzw. erledigt -> offen (Wiederholen).
