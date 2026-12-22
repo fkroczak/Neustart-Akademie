@@ -45,7 +45,7 @@ func _ready() -> void:
 		Game.auftrag = "tag"
 		Game.tagesauftrag = {"datum": "2026-12-21", "nr": 2, "kunde": "Frau Okafor", "art": "Steuerbüro",
 			"geraet": "Büro-PC", "titel": "„Geht nicht an“", "fehler": ["hw-netzteilschalter-aus"], "richtzeit": 10, "lohn": 15}
-	elif mode != "" and mode != "menu" and mode != "frei":
+	elif mode != "" and mode != "menu" and mode != "frei" and mode != "praktikum":
 		Game.auftrag = "1.1"
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--auftrag="):

@@ -28,6 +28,8 @@ var leiste_box: CheckBox
 var grafik_wahl: OptionButton
 var _seiten: Dictionary = {}
 var _untertitel: Label
+## Offene Praktikumsmappe (Oberfläche über dem Menü), für Tests zugänglich.
+var praktikum_screen: PraktikumMappe
 
 
 ## Zurück ins Hauptmenü (vom Ergebnisfenster).
@@ -120,6 +122,7 @@ func _seite_start(sv: VBoxContainer) -> void:
 	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
 			["frei", "Freies Spiel", "Laufende Kundschaft aus allen bestandenen Aufträgen"],
 			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
+			["praktikum", "Praktikum", "Begleitende Aufgaben zur Praktikumsmappe"],
 			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Grafik"],
 			["beenden", "Beenden", ""]]:
 		var b := _button(e[1], sv)
@@ -134,6 +137,7 @@ func _seite_start(sv: VBoxContainer) -> void:
 		menue_buttons["frei"].disabled = true
 		menue_buttons["frei"].text = "Freies Spiel (ab Bronze in 1.1)"
 	menue_buttons["tages"].pressed.connect(zeige.bind("tages"))
+	menue_buttons["praktikum"].pressed.connect(praktikum_oeffnen)
 	menue_buttons["einstellungen"].pressed.connect(zeige.bind("einstellungen"))
 	menue_buttons["beenden"].pressed.connect(func(): get_tree().quit())
 	var fill := Control.new()
@@ -383,6 +387,16 @@ func _row(a: Dictionary) -> PanelContainer:
 	b.pressed.connect(starten.bind(self, id))
 	start_buttons[id] = b
 	return p
+
+
+## Praktikumsmappe über dem Hauptmenü öffnen (nur einmal).
+func praktikum_oeffnen() -> void:
+	if is_instance_valid(praktikum_screen):
+		return
+	var pm := PraktikumMappe.new()
+	pm.beim_schliessen = func(): praktikum_screen = null
+	add_child(pm)
+	praktikum_screen = pm
 
 
 func _reset() -> void:

@@ -19,6 +19,10 @@ func _ready() -> void:
 	Einstellungen.pfad = "user://test_einstellungen.cfg"
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
+	Praktikum.pfad = "user://test_praktikum.cfg"
+	if mode == "praktikum":
+		_praktikum_test.call_deferred()
+		return
 	if mode == "tages":
 		Tagesauftraege.zuruecksetzen()
 		_tages_test.call_deferred()
@@ -784,6 +788,145 @@ func _menu_test() -> void:
 			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
 			Auftraege.zuruecksetzen()
 			_finish()
+
+
+## Praktikums-Modus: Mappe über dem Hauptmenü, Stationen, Reinschauen, Üben-Verknüpfung,
+## Erledigt/Wiederholen mit gespeichertem Fortschritt, Bescheinigung erst nach allen Pflichtstationen.
+func _praktikum_test() -> void:
+	await wait(0.3)
+	Auftraege.zuruecksetzen()
+	Praktikum.zuruecksetzen()
+	var m := _menu()
+	check(m != null and m.menue_buttons.has("praktikum"), "Hauptmenü hat den Punkt „Praktikum“")
+	m.praktikum_oeffnen()
+	await get_tree().process_frame
+	var pm: PraktikumMappe = m.praktikum_screen
+	check(pm != null and pm.zeilen.size() == Praktikum.STATIONEN.size(),
+		"Praktikumsmappe listet alle %d Stationen" % Praktikum.STATIONEN.size())
+	check(Praktikum.station(1)["ort"] == "pc" and Praktikum.station(3)["ort"] == "spiel",
+		"Stationen haben ihren Ort (echter PC bzw. Spiel)")
+	await _shot("30a_praktikum_frisch")
+	# Reinschauen füllt die Detailspalte mit dem Auffrischungstext
+	pm.reinschauen(6)
+	check(pm.detail_titel.text == "RAID verstehen" and pm.detail_text.text.contains("Parität"),
+		"Reinschauen zeigt den Lerntext der Station")
+	# Üben: Station 2 verweist auf Auftrag 1.3, vor Freischaltung gesperrt
+	check(pm.zeilen[2]["ueben"] != null and pm.zeilen[2]["ueben"].disabled, "Üben gesperrt, solange der Auftrag gesperrt ist")
+	Auftraege.eintragen("1.1", "bronze")
+	Auftraege.eintragen("1.2", "bronze")
+	pm._fill()
+	await get_tree().process_frame
+	check(not pm.zeilen[2]["ueben"].disabled, "Üben frei, sobald der Auftrag freigeschaltet ist")
+	# Subnetz-Rechner: Logik gegen die Mappe (nutzbare Hosts = 2^Hostbits - 2)
+	var l1 := Subnetz.loesung("10.168.12.0", 24)
+	check(l1["netz"] == "10.168.12.0" and l1["broadcast"] == "10.168.12.255" and l1["hosts"] == 254, "Subnetz /24 korrekt")
+	var l4 := Subnetz.loesung("11.4.11.0", 22)
+	check(l4["netz"] == "11.4.8.0" and l4["letzte"] == "11.4.11.254" and l4["hosts"] == 1022, "Subnetz /22 korrekt")
+	var l6 := Subnetz.loesung("192.168.11.192", 25)
+	check(l6["netz"] == "192.168.11.128" and l6["broadcast"] == "192.168.11.255" and l6["hosts"] == 126, "Subnetz /25 korrekt (126 nutzbare Hosts)")
+	# Rechner öffnen, eine falsche und dann alle richtigen Antworten
+	check(Praktikum.station(13).get("app", "") == "subnetz", "Station 13 hat die Subnetz-App")
+	pm.app_oeffnen(13, "subnetz")
+	await get_tree().process_frame
+	var sr: SubnetzRechner = pm.app_screen
+	check(sr != null and sr.index == 0, "Subnetz-Rechner geöffnet")
+	await _shot("30b_subnetz")
+	sr.felder["netz"]["edit"].text = "10.168.12.99"
+	sr._pruefen()
+	check(sr.weiter_btn.disabled, "Falsche Netzadresse: Weiter bleibt gesperrt")
+	for i in Subnetz.AUFGABEN.size():
+		var a: Dictionary = Subnetz.AUFGABEN[sr.index]
+		var lo := Subnetz.loesung(a["ip"], a["praefix"])
+		sr.felder["netz"]["edit"].text = lo["netz"]
+		sr.felder["erste"]["edit"].text = lo["erste"]
+		sr.felder["letzte"]["edit"].text = lo["letzte"]
+		sr.felder["broadcast"]["edit"].text = lo["broadcast"]
+		sr.felder["hosts"]["edit"].text = str(lo["hosts"])
+		sr._pruefen()
+		check(not sr.weiter_btn.disabled, "Subnetz-Aufgabe %d richtig gelöst" % (i + 1))
+		sr._weiter()
+	check(Praktikum.erledigt(13), "Subnetz-Station nach allen Aufgaben automatisch erledigt")
+	sr.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(13)
+	pm._fill()
+	await get_tree().process_frame
+	# Passwort-Prüfer (Station 8): Regeln und UI-Durchlauf
+	check(PasswortPruefer.pruefen_regeln("Stefan46", "Lock&678", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: gültiges Beispiel erkannt")
+	check(not PasswortPruefer.pruefen_regeln("Dowg123", "Wind_74", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: zu kurz = ungültig")
+	check(not PasswortPruefer.pruefen_regeln("Dennis01", "HiddenPwd12!", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: doppelter Benutzername = ungültig")
+	pm.app_oeffnen(8, "passwort")
+	await get_tree().process_frame
+	var pp: PasswortPruefer = pm.app_screen
+	check(pp != null and pp.zeilen.size() == PasswortPruefer.EINTRAEGE.size(), "Passwort-Prüfer mit allen Zeilen")
+	for i in PasswortPruefer.EINTRAEGE.size():
+		var e: Dictionary = PasswortPruefer.EINTRAEGE[i]
+		var g: bool = PasswortPruefer.pruefen_regeln(e["user"], e["pw"], PasswortPruefer.VORHANDEN)["gueltig"]
+		pp._waehlen(i, 1 if g else 0)
+	pp._pruefen()
+	check(Praktikum.erledigt(8), "Passwort-Station nach richtiger Beurteilung erledigt")
+	await _shot("30c_passwort")
+	pp.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(8)
+	# Buchstabieralphabet (Station 7)
+	var buch := Buchstabiertafel.buchstabieren("Filip")
+	check(buch.size() == 5 and buch[0][1] == "Friedrich" and buch[1][1] == "Ida", "Buchstabieren: Name korrekt zerlegt")
+	pm.app_oeffnen(7, "buchstabieren")
+	await get_tree().process_frame
+	var bt: Buchstabiertafel = pm.app_screen
+	check(bt != null and bt.aktueller_buchstabe() != "", "Buchstabier-Quiz gestartet")
+	var runde := 0
+	while bt.aktueller_buchstabe() != "" and runde < 20:
+		var b: String = bt.aktueller_buchstabe()
+		bt.quiz_feld.text = Buchstabiertafel.TAFEL[b]
+		bt._quiz_pruefen()
+		runde += 1
+	check(Praktikum.erledigt(7), "Buchstabier-Station nach dem Quiz erledigt")
+	bt.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(7)
+	# Caesar (Station 17)
+	check(Caesar.verschieben("abc", 3) == "def" and Caesar.verschieben("XYZ", 3) == "ABC", "Caesar verschiebt zyklisch")
+	var klar := Caesar.entschluesseln(Caesar.GEHEIM_B, Caesar.SHIFT_B)
+	check(klar.contains("Caesar") and klar.to_lower().contains("verstanden"), "Caesar entschlüsselt den Satz aus der Mappe")
+	pm.app_oeffnen(17, "caesar")
+	await get_tree().process_frame
+	var cs: Caesar = pm.app_screen
+	check(cs != null, "Caesar-App geöffnet")
+	cs.feld_a.text = Caesar.verschieben(Caesar.KLARTEXT_A, Caesar.SHIFT_A)
+	cs.feld_b.text = Caesar.entschluesseln(Caesar.GEHEIM_B, Caesar.SHIFT_B)
+	cs._pruefen()
+	check(Praktikum.erledigt(17), "Caesar-Station nach beiden Sätzen erledigt")
+	await _shot("30d_caesar")
+	cs.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(17)
+	pm._fill()
+	await get_tree().process_frame
+	# Erledigt/Wiederholen mit gespeichertem Fortschritt
+	check(not Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Erledigt", "Station zu Beginn offen")
+	pm.umschalten(3)
+	await get_tree().process_frame
+	check(Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Wiederholen", "Station erledigt und gespeichert")
+	pm.umschalten(3)
+	await get_tree().process_frame
+	check(not Praktikum.erledigt(3), "Wiederholen setzt die Station wieder offen")
+	# Bescheinigung erst, wenn alle Pflichtstationen erledigt sind
+	check(pm.bescheinigung_btn.disabled and not Praktikum.bescheinigung_bereit(), "Bescheinigung gesperrt bei offenen Pflichtstationen")
+	for s in Praktikum.STATIONEN:
+		if s["pflicht"]:
+			Praktikum.abschliessen(s["nr"])
+	pm._fill()
+	await get_tree().process_frame
+	check(Praktikum.bescheinigung_bereit() and not pm.bescheinigung_btn.disabled, "Bescheinigung frei, wenn alle Pflichtstationen erledigt sind")
+	var freiwillig := Praktikum.STATIONEN.filter(func(s): return not s["pflicht"]).size()
+	check(not Praktikum.erledigt(5) and Praktikum.anzahl_erledigt() == Praktikum.STATIONEN.size() - freiwillig,
+		"Freiwillige Stationen bleiben offen und zählen nicht für die Bescheinigung")
+	await _shot("30_praktikum")
+	Praktikum.zuruecksetzen()
+	Auftraege.zuruecksetzen()
+	_finish()
 
 
 ## Freies Spiel: Freischaltung, Kundenwahl, Abrechnung, nächster Kunde, Schicht beenden.
