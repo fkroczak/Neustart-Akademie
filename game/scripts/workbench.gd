@@ -134,7 +134,9 @@ func _fill_drawers() -> void:
 		"ATX-Netzteiltester: misst +12 V, +5 V, +3,3 V, +5 V Standby und Power Good. Wird statt des Mainboards an den ATX-24-Pin gesteckt.", _nehmen("Netzteiltester"))
 	w.add_item("Multimeter", Vector3(0.08, 0.035, 0.15), Vector3(0.16, 0, 0.32), Color(0.95, 0.75, 0.1),
 		"Digitalmultimeter: Gleichspannung (DC), Wechselspannung, Widerstand, Durchgang. Knopfzelle messen: DC 20 V, rot an Plus, schwarz an Minus.", _nehmen("Multimeter"))
-	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
+	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper, kleine Schrauben und verbogene Sockel-Pins (nur unter der Lupe).", _nehmen("Pinzette"))
+	w.add_item("Lupe", Vector3(0.06, 0.02, 0.06), Vector3(0.1, 0, 0.21), Color(0.2, 0.22, 0.25),
+		"Lupe mit LED-Ring (5-fach): Sockel-Pins, Lötstellen und Kondensatoren prüfen. Licht schräg einfallen lassen, dann fallen verbogene Pins als Glanzfleck auf.", _nehmen("Lupe"))
 	w.add_item("ESD-Armband (gesperrt)", Vector3(0.08, 0.01, 0.08), Vector3(0.18, 0, 0.12), Color(0.15, 0.3, 0.6),
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
 	w.add_item("Magnetmatte", Vector3(0.12, 0.004, 0.09), Vector3(-0.16, 0, 0.32), Color(0.12, 0.14, 0.18),

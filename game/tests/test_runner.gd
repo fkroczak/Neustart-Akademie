@@ -20,6 +20,7 @@ func _ready() -> void:
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	Praktikum.pfad = "user://test_praktikum.cfg"
+	Annahmeprotokoll.zufall = false   # Vorschäden nur gezielt im Tages-Test
 	Feedbackbogen.pfad = "user://test_feedback.cfg"
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
@@ -1148,9 +1149,27 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	_annahmeprotokoll_test()
 	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
 	_finish()
+
+
+## Vorschaden ohne Foto im Annahmeprotokoll: Kunde reklamiert, Kulanz aus der Kasse; mit Foto abgesichert.
+func _annahmeprotokoll_test() -> void:
+	var kasse := Tagesauftraege.kasse()
+	Annahmeprotokoll.erzwingen = Annahmeprotokoll.VORSCHAEDEN[0]
+	Annahmeprotokoll._fall_id = -1
+	check(Annahmeprotokoll.vorschaden()["teil"] == "Gehäusedeckel" and Game.pc.get_node_or_null("Vorschaden") != null, "Vorschaden am Gerät sichtbar")
+	var d := Fall1.new()
+	check(Annahmeprotokoll.abrechnen(d) and d.malus.size() == 1 and d.malus[0][0] == -10 and Tagesauftraege.kasse() == kasse - 25, "Nicht fotografiert: Kunde reklamiert, 25 € Kulanz")
+	d.malus.clear()
+	Annahmeprotokoll.fotografieren(d)
+	check(not Annahmeprotokoll.abrechnen(d) and d.malus.is_empty(), "Fotografiert: Vorschaden steht im Protokoll, keine Reklamation")
+	d.free()
+	Annahmeprotokoll.erzwingen = {}
+	Annahmeprotokoll._fall_id = -1
+	Tagesauftraege.einzahlen(25)
 
 
 ## Kunden-PCs mit VGA/DVI (Werkbank 1) und nur USB-C (Werkbank 3); Laufkunden bekommen sie gelegentlich.
@@ -2096,6 +2115,8 @@ func _run15() -> void:
 		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
 		if not EsdArmband.angelegt:
 			esd.umschalten()
+	if mode == "silber" or mode == "shot":
+		await _sockel15(f, pc)
 	check(pc.paste_minispiel() == null and not Game.hud.is_modal(), "Ohne Isopropanol öffnet das Minispiel nicht")
 	f.werkzeug_nehmen("Isopropanol 99,9 %")
 	f.werkzeug_nehmen("Wärmeleitpaste")
@@ -2608,6 +2629,49 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	cam.queue_free()
 	Game.hud.root.visible = true
 	Engine.time_scale = 4.0
+
+
+## CPU aus- und einbauen, verbogene Sockel-Pins prüfen und richten (1.5 silber). Zeit zählt nicht zur Richtzeit.
+func _sockel15(f: Fall15, pc: GamingPC) -> void:
+	var zeit: float = f.game_time
+	Schadenskasse.zuruecksetzen()
+	var so: CpuSockel = pc.sockel
+	check(so.prompt().contains("[R] CPU ausbauen"), "Kühler ab: CPU lässt sich ausbauen")
+	so.ausbauen()
+	check(not pc.cpu_da and f.werkzeug.has("CPU (ausgebaut)") and so.visible, "CPU ausgebaut, Sockel mit Pins sichtbar")
+	so.einsetzen("schraeg")
+	check(pc.cpu_da and so.pins_verbogen and Schadenskasse.summe() == 189, "CPU schräg eingesetzt: Sockel-Pins verbogen, Schaden gemeldet")
+	so.ausbauen()
+	if mode == "shot":
+		var cam := Camera3D.new()
+		cam.near = 0.002
+		cam.fov = 35
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		Game.hud.root.visible = false
+		var t: Transform3D = pc.interior.global_transform
+		var z: Vector3 = so.global_position
+		await get_tree().process_frame
+		await _nah(cam, "1_5_09_sockel_pins", z + t.basis * Vector3(0.16, 0.05, -0.04), z)
+		cam.current = false
+		cam.queue_free()
+		Game.hud.root.visible = true
+	f.werkzeug.erase("Lupe")
+	so.pruefen()
+	check(not so.gesehen, "Ohne Lupe sieht man die Pins nicht")
+	f.werkzeug["Lupe"] = true
+	so.pruefen()
+	check(so.gesehen and so.befund() != "", "Mit der Lupe: verbogene Pins entdeckt")
+	f.werkzeug.erase("Pinzette")
+	so.richten()
+	check(so.pins_verbogen, "Ohne Pinzette lässt sich nichts richten")
+	f.werkzeug["Pinzette"] = true
+	so.e()
+	check(not so.pins_verbogen and Schadenskasse.summe() == 0 and Schadenskasse.eintraege().size() == 1, "Pins gerichtet: Vorfall bleibt, kostet nichts mehr")
+	so.einsetzen("richtig")
+	check(pc.cpu_da and not so.pins_verbogen and not f.werkzeug.has("CPU (ausgebaut)"), "CPU richtig eingesetzt")
+	Schadenskasse.zuruecksetzen()
+	f.game_time = zeit
 
 
 ## Pannen am offenen Gaming-PC (1.7, silber/shot): ESD, falsche und zu lange Schrauben, abgerissene Schraube,
