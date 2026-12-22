@@ -23,7 +23,7 @@ const KATALOG := [
 	{"id": "2.5", "kapitel": 2, "titel": "„Neue Grafikkarte, kein Bild“", "richtzeit": 30, "spielbar": true},
 	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": true},
 	{"id": "3.1", "kapitel": 3, "titel": "„Bluescreen nach SSD-Tausch“", "richtzeit": 30, "spielbar": true},
-	{"id": "3.2", "kapitel": 3, "titel": "„Bluescreen beim Spielen“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.2", "kapitel": 3, "titel": "„Bluescreen beim Spielen“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.3", "kapitel": 3, "titel": "„Zufällige Bluescreens“", "richtzeit": 60, "spielbar": false},
 	{"id": "3.4", "kapitel": 3, "titel": "„Bluescreen nach Treiber-Update“", "richtzeit": 45, "spielbar": false},
 	{"id": "3.5", "kapitel": 3, "titel": "„Bluescreen unter Last“", "richtzeit": 45, "spielbar": false},
