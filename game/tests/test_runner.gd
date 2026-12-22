@@ -12351,7 +12351,8 @@ func _run511() -> void:
 	for i in 8:
 		check(d.druecken(pins[i]), "Ader %s eingedrückt" % d.ader_name(i))
 	if mode == "silber":
-		check(d.herausnehmen(1) and d.neu_aufgelegt == 1 and d.nehmen(2) and d.einlegen(1) and d.druecken(1), "Ader herausgezogen und neu aufgelegt")
+		var a1 := d.ader_in(1)
+		check(d.herausnehmen(1) and d.neu_aufgelegt == 1 and d.nehmen(a1) and d.einlegen(1) and d.druecken(1), "Ader herausgezogen und neu aufgelegt")
 	if mode != "silber":
 		d.binder()
 	if mode == "shot":
