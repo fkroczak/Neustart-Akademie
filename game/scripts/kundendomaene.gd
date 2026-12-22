@@ -30,6 +30,9 @@ const FREIGABEN := [
 	["Sekretariat", "D:\\Daten\\Sekretariat", "Vorlagen, Termine", [["Sekretariat", "Ändern"], ["Anwälte", "Lesen"], ["Domänen-Admins", "Vollzugriff"], ["SYSTEM", "Vollzugriff"]]],
 ]
 const RANG := {"Kein Zugriff": 0, "Lesen": 1, "Ändern": 2, "Vollzugriff": 3}
+## Freigabeberechtigungen (Registerkarte „Freigabe“): wirken zusätzlich zu NTFS, es gilt das strengere Recht.
+const FREIGABE_RECHTE := {"Authentifizierte Benutzer: Ändern": "Ändern", "Jeder: Lesen": "Lesen", "Jeder: Vollzugriff": "Vollzugriff"}
+const FREIGABE_STANDARD := "Authentifizierte Benutzer: Ändern"
 
 ## Gruppenrichtlinienobjekte (gpmc.msc, gpresult): Name -> {ou (Verknüpfung, "" = Domäne), teil, einstellungen}
 const GPOS := {
@@ -44,6 +47,9 @@ const GPOS := {
 static var aktiv: Kundendomaene = null
 
 var benutzer: Array = []         ## Dictionaries, siehe _b()
+var gruppen: Dictionary = GRUPPEN.duplicate()   ## Name -> Beschreibung (neue Gruppen über gruppe_anlegen())
+## Freigaben: [Name, Pfad, Beschreibung, NTFS [[Konto, Recht, geerbt?]], Freigabeberechtigung]
+var freigaben: Array = []
 var dns: KundenDNS = KundenDNS.neu()
 var wolke: KundenWolke = KundenWolke.neu()
 var geraete: KundenGeraete = KundenGeraete.neu()   ## Geräteverwaltung (geraete.wolke365.de)   ## Cloud-Mandant kanzlei-berg.de (admin.wolke365.de)   ## Zone kanzlei-berg.local auf SRV-DC01 (dnsmgmt.msc, nslookup)
@@ -61,6 +67,11 @@ static func neu() -> Kundendomaene:
 		_b("Systemhaus", "Admin", "adm.systemhaus", "Users", ["Domänen-Admins"], "IT-Dienstleister (Neustart-Akademie)"),
 	]
 	d.benutzer[4]["aktiviert"] = false
+	for fr in FREIGABEN:
+		var ntfs: Array = []
+		for e in fr[3]:
+			ntfs.append([e[0], e[1], false])
+		d.freigaben.append([fr[0], fr[1], fr[2], ntfs, FREIGABE_STANDARD])
 	return d
 
 
@@ -191,20 +202,115 @@ func loeschen(sam: String) -> void:
 		_log("Gelöscht", sam)
 
 
-## Effektiver Zugriff eines Benutzers auf eine Freigabe (höchstes Recht über seine Gruppen; deaktivierte Konten: keiner).
+## Effektiver Zugriff eines Benutzers auf eine Freigabe: höchstes NTFS-Recht über das Konto selbst, seine Gruppen
+## und „Domänen-Benutzer“, begrenzt durch die Freigabeberechtigung (das strengere gilt); deaktiviert: keiner.
 func zugriff(sam: String, freigabe: String) -> String:
 	var b = finde(sam)
-	if b == null or not b["aktiviert"]:
+	var fr = freigabe_daten(freigabe)
+	if b == null or not b["aktiviert"] or fr == null:
 		return "Kein Zugriff"
-	var gruppen: Array = b["gruppen"]
+	var wer: Array = b["gruppen"] + ["Domänen-Benutzer", sam]
 	var best := "Kein Zugriff"
-	for fr in FREIGABEN:
-		if fr[0] != freigabe:
-			continue
-		for e in fr[3]:
-			if e[0] in gruppen and RANG[e[1]] > RANG[best]:
-				best = e[1]
-	return best
+	for e in fr[3]:
+		if e[0] in wer and RANG[e[1]] > RANG[best]:
+			best = e[1]
+	var grenze: String = FREIGABE_RECHTE[fr[4]]
+	return grenze if RANG[grenze] < RANG[best] else best
+
+
+func freigabe_daten(name: String) -> Variant:
+	for fr in freigaben:
+		if fr[0].to_lower() == name.to_lower():
+			return fr
+	return null
+
+
+## Neue globale Sicherheitsgruppe. Liefert "" oder den Fehlertext.
+func gruppe_anlegen(name: String, beschreibung: String) -> String:
+	name = name.strip_edges()
+	if name == "":
+		return "Geben Sie einen Gruppennamen ein."
+	for g in gruppen:
+		if g.to_lower() == name.to_lower():
+			return "Die Gruppe „%s“ ist bereits vorhanden." % g
+	if finde(name) != null:
+		return "Der Name „%s“ wird bereits von einem Benutzer verwendet." % name
+	gruppen[name] = "Sicherheitsgruppe – Global" + ((" · " + beschreibung.strip_edges()) if beschreibung.strip_edges() != "" else "")
+	Game.add_time(30)
+	_log("Gruppe erstellt", name, beschreibung)
+	return ""
+
+
+func mitglieder(gruppe: String) -> Array:
+	var m: Array = []
+	for b in benutzer:
+		if gruppe in b["gruppen"]:
+			m.append(b["sam"])
+	return m
+
+
+## Neuer freigegebener Ordner unter D:\Daten: erbt NTFS vom übergeordneten Ordner (Admins, SYSTEM, Domänen-Benutzer: Lesen).
+func freigabe_anlegen(name: String, beschreibung: String, recht: String) -> String:
+	name = name.strip_edges()
+	if name == "" or name.contains("\\") or name.contains("/"):
+		return "Geben Sie einen gültigen Freigabenamen ein."
+	if freigabe_daten(name) != null:
+		return "Die Freigabe „%s“ ist bereits vorhanden." % name
+	var ntfs: Array = [["Domänen-Admins", "Vollzugriff", true], ["SYSTEM", "Vollzugriff", true], ["Domänen-Benutzer", "Lesen", true]]
+	freigaben.append([name, "D:\\Daten\\" + name, beschreibung.strip_edges(), ntfs, recht])
+	Game.add_time(60)
+	_log("Freigabe erstellt", name, recht)
+	return ""
+
+
+func freigabe_recht_setzen(name: String, recht: String) -> void:
+	var fr = freigabe_daten(name)
+	if fr != null and fr[4] != recht:
+		fr[4] = recht
+		Game.add_time(15)
+		_log("Freigabeberechtigung", name, recht)
+
+
+## NTFS-Eintrag setzen (vorhandener expliziter Eintrag wird ersetzt).
+func ntfs_setzen(name: String, konto: String, recht: String) -> void:
+	var fr = freigabe_daten(name)
+	if fr == null:
+		return
+	for e in fr[3]:
+		if e[0] == konto and not e[2]:
+			e[1] = recht
+			Game.add_time(20)
+			_log("NTFS", name, "%s: %s" % [konto, recht])
+			return
+	fr[3].append([konto, recht, false])
+	Game.add_time(20)
+	_log("NTFS", name, "%s: %s" % [konto, recht])
+
+
+## Entfernt einen Eintrag. Geerbte Einträge lassen sich erst nach „Vererbung deaktivieren“ entfernen.
+func ntfs_entfernen(name: String, konto: String) -> String:
+	var fr = freigabe_daten(name)
+	if fr == null:
+		return ""
+	for e in fr[3]:
+		if e[0] == konto:
+			if e[2]:
+				return "Der Eintrag „%s“ ist vom übergeordneten Ordner geerbt. Deaktivieren Sie zuerst die Vererbung (geerbte Berechtigungen in explizite umwandeln)." % konto
+			fr[3].erase(e)
+			Game.add_time(15)
+			_log("NTFS entfernt", name, konto)
+			return ""
+	return ""
+
+
+func vererbung_deaktivieren(name: String) -> void:
+	var fr = freigabe_daten(name)
+	if fr == null:
+		return
+	for e in fr[3]:
+		e[2] = false
+	Game.add_time(15)
+	_log("Vererbung deaktiviert", name)
 
 
 ## Status für Listen und Eigenschaften.
