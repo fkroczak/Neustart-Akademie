@@ -310,6 +310,14 @@ const FEHLER := [
 		"pruefweg": "ipconfig, Link/VLAN, DHCP-Seite der Firewall.",
 		"loesung": "Bereich erweitern (feste Adressen außerhalb), ipconfig /renew, ping.",
 		"richtzeit": 25, "auftrag": "5.3", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 3)"},
+	{"id": "net-schleife", "bereich": "netzwerk", "stufe": 2,
+		"titel": "„Das ganze Netz steht“",
+		"ursache": "Patchkabel von Dose zu Dose: Schleife über zwei Switch-Ports, Spanning Tree abgeschaltet.",
+		"symptom": "Totalausfall im Werkstattnetz auf allen Plätzen, alle Switch-LEDs flackern.",
+		"signal": "ping: Zeitüberschreitung überall; Switch: 99 % Broadcast, MAC-Flapping zwischen zwei Ports",
+		"pruefweg": "ping, Switch-LEDs, Switch-Konsole, Ports über Patchpanel zu den Dosen verfolgen.",
+		"loesung": "Schleifenkabel ziehen, Spanning Tree (RSTP) aktivieren, ping.",
+		"richtzeit": 30, "auftrag": "5.4", "status": "spielbar", "geraet": "Switch / Werkbank 1"},
 ]
 
 

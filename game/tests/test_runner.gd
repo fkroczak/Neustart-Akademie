@@ -96,6 +96,8 @@ func _ready() -> void:
 		_run52.call_deferred()
 	elif Game.auftrag == "5.3":
 		_run53.call_deferred()
+	elif Game.auftrag == "5.4":
+		_run54.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6257,3 +6259,116 @@ func _run53() -> void:
 
 func _check_fortschritt53(medal: String) -> void:
 	check(Auftraege.medaille("5.3") == medal, "Fortschritt gespeichert: 5.3 = %s (%s)" % [medal, Auftraege.medaille("5.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.4 „Das ganze Netz steht“
+
+func _run54() -> void:
+	await wait(0.3)
+	var f: Fall54 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var net: Netzwerk = Game.net
+	check(f is Fall54 and net.schleife() == [2, 3] and net.sturm(), "Auftrag 5.4: Schleife Switch-Port 2/3, Broadcast-Sturm")
+	for q in Fall54.FRAGEN_54:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	if mode == "shot":
+		await _shot_rack54()
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var t0 := _cmd23(bs, fos, "ping fs01")
+	check(f.nachgestellt and "Zeitüberschreitung" in t0 and not "Antwort von" in t0, "ping im Sturm: Zeitüberschreitung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_4_02_ping")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "keine":
+		f.ask_question("neustart")
+		f.switch_neustart()
+		check(net.sturm() and f.malus.size() >= 1, "Switch-Neustart: Sturm bleibt, Abzug")
+		f.save_doc({"fa": true, "neustart": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Neustart statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt54("keine")
+		_finish()
+		return
+	if gm:
+		f.switch_konsole()
+		check(f.konsole_gelesen, "Switch-Konsole: Sturm und MAC-Flapping gelesen")
+		if mode == "shot":
+			await _shot("5_4_03_konsole")
+		Game.hud.close_dialog()
+	f.schleifen_kabel.plug_b.pull_out(null)
+	await wait(0.4)
+	check(net.schleife().is_empty() and not net.sturm(), "Schleifenkabel gezogen: Sturm vorbei")
+	if gm:
+		f.rstp_aktivieren()
+		Game.hud.close_dialog()
+		check(net.stp and f.rstp_an, "Spanning Tree (RSTP) aktiviert")
+		# Schutz greift: dieselbe Schleife erneut gesteckt, kein Sturm
+		Game.benches[0].duct.jacks[2].try_insert(f.schleifen_kabel.plug_b)
+		check(net.schleife() == [2, 3] and not net.sturm(), "Mit RSTP: Schleife wird blockiert, kein Sturm")
+		f.schleifen_kabel.plug_b.pull_out(null)
+	if mode != "bronze":
+		f.on_monitor_click(wb.monitor)
+		var t1 := _cmd23(bs, fos, "ping fs01")
+		check(f.nachher and "Antwort von 10.20.0.10" in t1, "ping fs01: Antwort")
+		if mode == "shot":
+			bs.tippen("ping fs01")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_4_04_ping_ok")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt54("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "stp": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt54(r["medal"])
+	if mode == "shot":
+		await _shot("5_4_05_ergebnis")
+	_finish()
+
+
+## Nahaufnahme Switch im Sturm und Dosen an Werkbank 1
+func _shot_rack54() -> void:
+	var rk: ServerRack = Game.net.rack
+	var ziel: Vector3 = rk.switch_ports[3].global_position + Vector3(0, -0.04, 0)
+	var stand := Vector3(-3.8, 0, ziel.z)
+	Game.hud.show_help(false)
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot("5_4_01_switch")
+	var j: Port = Game.benches[0].duct.jacks[1]
+	var stand2 := Vector3(j.global_position.x - 0.1, 0, 2.6)
+	aim(stand2, j.global_position)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand2, j.global_position)
+	await _shot("5_4_06_dosen")
+
+
+func _check_fortschritt54(medal: String) -> void:
+	check(Auftraege.medaille("5.4") == medal, "Fortschritt gespeichert: 5.4 = %s (%s)" % [medal, Auftraege.medaille("5.4")])

@@ -40,7 +40,7 @@ const KATALOG := [
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
-	{"id": "5.4", "kapitel": 5, "titel": "„Das ganze Netz steht“", "richtzeit": 30, "spielbar": false},
+	{"id": "5.4", "kapitel": 5, "titel": "„Das ganze Netz steht“", "richtzeit": 30, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",
