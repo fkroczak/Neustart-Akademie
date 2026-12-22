@@ -54,6 +54,8 @@ var dns: KundenDNS = KundenDNS.neu()
 var wolke: KundenWolke = KundenWolke.neu()
 var geraete: KundenGeraete = KundenGeraete.neu()   ## Geräteverwaltung (geraete.wolke365.de)   ## Cloud-Mandant kanzlei-berg.de (admin.wolke365.de)   ## Zone kanzlei-berg.local auf SRV-DC01 (dnsmgmt.msc, nslookup)
 var protokoll: Array = []        ## [Art, Anmeldename, Detail]
+## Gruppenrichtlinienobjekte (veränderbar, ab 4.20): Name -> {ou, teil, einstellungen, sperre ({} oder aktiv/kennwort/sekunden)}
+var gpos: Dictionary = {}
 var app: KundenAppServer = null  ## Anwendungsserver SRV-APP01 (Auftrag 4.13), sonst null
 var dateien: KundenDateien = null  ## Freigabe \\SRV-DC01\Ablage mit Schattenkopien (Auftrag 4.15), sonst null
 
@@ -69,6 +71,9 @@ static func neu() -> Kundendomaene:
 		_b("Systemhaus", "Admin", "adm.systemhaus", "Users", ["Domänen-Admins"], "IT-Dienstleister (Neustart-Akademie)"),
 	]
 	d.benutzer[4]["aktiviert"] = false
+	for n in GPOS:
+		d.gpos[n] = GPOS[n].duplicate(true)
+		d.gpos[n]["sperre"] = {}
 	for fr in FREIGABEN:
 		var ntfs: Array = []
 		for e in fr[3]:
@@ -108,6 +113,60 @@ func umbenennen(sam: String, vorname: String, nachname: String, sam_neu: String)
 	Game.add_time(Peripherie.eingabe_zeit(45))
 	_log("Umbenannt", sam_neu, "vorher %s, Anzeigename „%s“" % [alt, b["anzeige"]])
 	return ""
+
+
+# ---------------------------------------------------------------- Gruppenrichtlinien (4.20)
+
+## Benutzer-GPOs, die nach aktuellem Stand für eine OU gelten (Domäne und OU).
+func gpos_fuer(ou: String) -> Array:
+	var l: Array = []
+	for n in gpos:
+		var g: Dictionary = gpos[n]
+		if g["teil"] in ["Benutzer", "Benutzer und Computer"] and (g["ou"] == "" or g["ou"] == ou):
+			l.append(n)
+	return l
+
+
+## Neues GPO erstellen und mit einer OU verknüpfen ("" = Domäne). Liefert "" oder den Fehlertext.
+func gpo_erstellen(name: String, ou: String) -> String:
+	name = name.strip_edges()
+	if name == "":
+		return "Bitte einen Namen für das Gruppenrichtlinienobjekt eingeben."
+	if gpos.has(name):
+		return "Ein Gruppenrichtlinienobjekt mit dem Namen „%s“ ist bereits vorhanden." % name
+	gpos[name] = {"ou": ou, "teil": "Benutzer", "einstellungen": "Keine Einstellungen definiert.", "sperre": {}}
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("GPO erstellt", name, "verknüpft mit %s" % (DOMAENE if ou == "" else ou))
+	return ""
+
+
+## Benutzerkonfiguration › Administrative Vorlagen › Systemsteuerung › Anpassung (Bildschirmschoner).
+func gpo_bildschirmsperre(name: String, aktiv: bool, kennwort: bool, sekunden: int) -> void:
+	var g: Dictionary = gpos[name]
+	g["sperre"] = {"aktiv": aktiv, "kennwort": kennwort, "sekunden": sekunden}
+	var teil := "Benutzerkonfiguration › Richtlinien › Administrative Vorlagen › Systemsteuerung › Anpassung:\n  Bildschirmschoner aktivieren: %s\n  Kennwortschutz des Bildschirmschoners verwenden: %s\n  Zeitlimit für Bildschirmschoner: %d Sekunden" % [
+		"Aktiviert" if aktiv else "Deaktiviert", "Aktiviert" if kennwort else "Deaktiviert", sekunden]
+	if g["teil"] == "Computer":
+		g["teil"] = "Benutzer und Computer"
+		g["einstellungen"] = str(g["einstellungen"]) + "\n\n" + teil
+	else:
+		g["einstellungen"] = teil
+	Game.add_time(Peripherie.eingabe_zeit(60))
+	_log("GPO bearbeitet", name, "Bildschirmschoner %s, Kennwort %s, %d s" % ["an" if aktiv else "aus", "ja" if kennwort else "nein", sekunden])
+
+
+## Gruppenrichtlinienupdate aus der Konsole (Remote, wie „gpupdate /force“) für alle angemeldeten Benutzer einer OU.
+func gp_update(ou: String) -> int:
+	var n := 0
+	for b in benutzer:
+		if b["ou"] == ou and b.has("gp_gpos") and b["aktiviert"]:
+			b["gp_ou"] = b["ou"]
+			b["gp_gpos"] = gpos_fuer(b["ou"])
+			b["gp_zeit"] = "22.12.2026 um 09:%02d:40" % ((int(Game.fall.game_time / 60.0) % 60) if Game.fall else 0)
+			n += 1
+	Game.add_time(30)
+	_log("Gruppenrichtlinienupdate", ou, "%d Computer aktualisiert" % n)
+	return n
 
 
 func in_ou(ou: String) -> Array:

@@ -6,7 +6,7 @@ extends RefCounted
 ## Daten: Kundendomaene.aktiv.geraete. Keine Koordinaten; Fenster im SubViewport von Fenster OS.
 
 const AKZENT := Color(0.0, 0.37, 0.72)
-const SEITEN := ["Geräte", "Gruppen", "Richtlinien"]
+const SEITEN := ["Geräte", "Gruppen", "Richtlinien", "Apps"]
 
 
 static func oeffnen(os) -> FensterOSFenster:
@@ -41,6 +41,8 @@ static func oeffnen(os) -> FensterOSFenster:
 				_gruppen(os, f, seite, k, z)
 			"Richtlinien":
 				_richtlinien(os, f, seite, k, z)
+			"Apps":
+				_apps(os, f, seite, k, z)
 	zustand["zeigen"] = zeigen
 	for s in SEITEN:
 		var b := FensterOSFenster.knopf(s)
@@ -200,3 +202,67 @@ static func _richtlinien(os, f: FensterOSFenster, seite: VBoxContainer, k: Kunde
 			k.richtlinie_aktiv(n, not k.richtlinie(n)["aktiv"])
 			zeigen.call())
 	seite.add_child(FensterKonsolen._knopfleiste([b]))
+
+
+static func _apps(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGeraete, zeigen: Callable) -> void:
+	seite.add_child(FensterKonsolen._label("Apps", 16))
+	var z: Array = []
+	for a in k.apps:
+		var zw: Array = []
+		for gr in a["zuweisungen"]:
+			zw.append("%s: %s" % [gr, a["zuweisungen"][gr]])
+		z.append([a["name"], a["herausgeber"], a["version"], ", ".join(zw) if not zw.is_empty() else "nicht zugewiesen"])
+	var t := _tabelle(["Name", "Herausgeber", "Version", "Zuweisungen"], z, [170, 140, 80, 320], 200.0)
+	seite.add_child(t)
+	f.set_meta("liste", t)
+	var k_z := FensterOSFenster.knopf("Zuweisungen bearbeiten")
+	k_z.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			zuweisung_dialog(os, n, zeigen))
+	var k_s := FensterOSFenster.knopf("Installationsstatus")
+	k_s.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n == "":
+			return
+		var txt := ""
+		for g in k.geraete:
+			txt += "%s (%s): %s\n" % [g["name"], g["benutzer"], k.app_status(n, g)]
+		Game.add_time(15)
+		if Game.fall and Game.fall.has_method("app_status_gelesen"):
+			Game.fall.app_status_gelesen(n)
+		var m: FensterOSFenster = os.meldung("Installationsstatus – %s" % n, txt.strip_edges(), "info")
+		m.id = "app_status")
+	seite.add_child(FensterKonsolen._knopfleiste([k_z, k_s]))
+	seite.add_child(FensterKonsolen._label("Erforderlich = wird automatisch installiert · Verfügbar = Benutzer installiert selbst im Unternehmensportal · Deinstallieren = wird entfernt. Wirkt nach der Synchronisierung.", 11, FensterAD.TEXT, 700))
+
+
+static func zuweisung_dialog(os, app_name: String, fertig: Callable) -> FensterOSFenster:
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	var a: Dictionary = k.app(app_name)
+	var f := FensterAD._dialog(os, "Zuweisungen – %s" % app_name, 460.0)
+	f.id = "app_zuweisung"
+	var v := f.inhalt
+	var wahl: Dictionary = {}
+	for gr in KundenGeraete.GRUPPEN:
+		v.add_child(FensterKonsolen._label("Gruppe %s:" % gr, 12, AKZENT))
+		var ob := OptionButton.new()
+		for x in KundenGeraete.ABSICHTEN:
+			ob.add_item(x)
+		ob.select(KundenGeraete.ABSICHTEN.find(a["zuweisungen"].get(gr, "Keine")))
+		v.add_child(ob)
+		wahl[gr] = ob
+	var ok := FensterOSFenster.knopf("Speichern")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		for gr in wahl:
+			var neu: String = KundenGeraete.ABSICHTEN[wahl[gr].selected]
+			if neu != a["zuweisungen"].get(gr, "Keine"):
+				k.app_zuweisen(app_name, gr, neu)
+		f.schliessen()
+		fertig.call())
+	v.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"wahl": wahl, "ok": ok})
+	FensterAD._zeigen(os, f)
+	return f

@@ -178,6 +178,8 @@ static func hardware(pc) -> Dictionary:
 	if _gaming(pc):
 		var hw := {"modell": "Aerion X5 (Eigenbau)", "hersteller": "Eigenbau", "board": "Valtor B650 Pro", "cpu": "Arkon X8 7800, 8 Kerne, 4,2 GHz",
 			"gpu": "Nordlicht GX 7700", "ram": "32,0 GB", "ssd": "Kronwerk NVMe SSD 1 TB", "gb": 931.51, "bios": "Valtor UEFI 1.42, 12.03.2025"}
+		if pc.get("gpu_slot_ok") == false:
+			hw["gpu"] = "Arkon Grafik (integriert)"
 		var sp = pc.get("speicher")
 		if sp != null and sp.system_hdd:
 			# Auftrag 2.1: System auf einer 500-GB-HDD (bzw. nach dem Klonen auf der SSD)
@@ -372,6 +374,12 @@ static func _geraete_baum(os) -> Tree:
 			if k[0] == "Netzwerkadapter":
 				k[1] = []
 		pc.nic.geraete_angezeigt()
+	if pc != null and pc.get("gpu_slot_ok") == false:
+		for k in kats:
+			if k[0] == "Bildschirmadapter":
+				k[1] = ["Arkon Grafik (integriert)"]
+	if Game.fall and Game.fall.has_method("geraete_manager_gelesen"):
+		Game.fall.geraete_manager_gelesen()
 	if pc != null and pc.get("gpu_treiber") != null:
 		for k in kats:
 			if k[0] == "Bildschirmadapter":

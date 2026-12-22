@@ -14,6 +14,8 @@ var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 ## Port Security (5.7): Switch-Port -> {aktiv, sticky (gelernte MAC, "" = lernt die nächste), errdisabled, verstoesse, gespeichert}.
 ## Wie bei verwalteten Switches: höchstens eine MAC je Port, Verstoß = Port wird abgeschaltet (err-disabled).
 var port_security: Dictionary = {}
+## Geschwindigkeit/Duplex je Switch-Port (5.10): n -> "auto" (Standard), "100-voll" (fest), "1000-voll" (fest, kein Link: 1000BASE-T braucht Autonegotiation)
+var port_modus: Dictionary = {}
 ## Fremder DHCP-Server (5.9): Ein Heimrouter mit LAN-Port im Werkstatt-VLAN verteilt 192.168.178.x. DHCP-Snooping
 ## lässt DHCP-Antworten nur vom vertrauenswürdigen Uplink (Port 24) durch. `fremd_lease`: der PC hält eine fremde Lease.
 var dhcp_snooping := false
@@ -205,11 +207,19 @@ func port_status(pc, nic: Port) -> Dictionary:
 	var m := mbit(nic)
 	if m == 0:
 		return {"link": false, "vlan": 0, "mbit": 0, "text": "kein Link (Kabel defekt)"}
+	var pm: String = port_modus.get(n, "auto")
+	if pm == "1000-voll":
+		return {"link": false, "vlan": 0, "mbit": 0, "text": "kein Link (Switch-Port %d fest auf 1000 Mbit/s – 1000BASE-T braucht Autonegotiation)" % n}
+	var duplex := "Voll"
+	if pm == "100-voll":
+		# Gegenstelle fest, PC auf Autonegotiation: Geschwindigkeit wird erkannt, Duplex fällt auf Halb zurück
+		m = mini(m, 100)
+		duplex = "Halb"
 	match int(v[0]):
 		20:
 			if sturm():
 				return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden · VLAN 20 Werkstatt · Netz überlastet (Broadcast-Sturm), keine Antworten"}
-			return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden%s · VLAN 20 Werkstatt · %s · %s" % [" (100 Mbit/s)" if m == 100 else "", _ip20(), "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
+			return {"link": true, "vlan": 20, "mbit": m, "duplex": duplex, "text": "verbunden%s · VLAN 20 Werkstatt · %s · %s" % [(" (100 Mbit/s%s)" % (", Halbduplex" if duplex == "Halb" else "")) if m == 100 else "", _ip20(), "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
 		30:
 			return {"link": true, "vlan": 30, "text": "verbunden · VLAN 30 Gäste · 10.30.0.112 · %s, kein Zugriff auf Werkstatt-Server" % ("Internet OK" if net_ok else "kein Internet")}
 		99:

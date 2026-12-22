@@ -66,6 +66,9 @@ var montage: Montage = null
 ## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
 var cpu_da := true
 var gpu_da := true
+## Grafikkarte sitzt im PCIe-Slot (2.10); sonst erkennt das Board sie nicht und nimmt die Prozessorgrafik
+var gpu_slot_ok := true
+var gpu_sitz: GpuSitz = null
 ## Grafikspeicher (VRAM) der Karte defekt: bunte Streifen schon im POST-Bild (Auftrag 2.7)
 var gpu_vram_defekt := false
 var _cpu_mesh: MeshInstance3D
@@ -385,6 +388,9 @@ func _g_side() -> void:
 	gpu_strom = GpuStrom.new()
 	gpu.add_child(gpu_strom)
 	gpu_strom.baue(self)
+	gpu_sitz = GpuSitz.new()
+	gpu.add_child(gpu_sitz)
+	gpu_sitz.baue(self)
 	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
 	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
@@ -905,12 +911,12 @@ func nic_aktiv() -> Port:
 
 func liefert_bild(p: Port) -> bool:
 	# Mit Grafikkarte schaltet das UEFI die iGPU ab; ohne Karte liefern die Mainboard-Ausgänge
-	return p.video and p.device == self and p.get_meta("gpu", false) == gpu_da
+	return p.video and p.device == self and p.get_meta("gpu", false) == (gpu_da and gpu_slot_ok)
 
 
 ## Bildfehler (Artefakte) am Ausgang: defekter Grafikspeicher betrifft nur die Ausgänge der Karte (2.7).
 func bild_artefakte(p: Port) -> bool:
-	return gpu_vram_defekt and gpu_da and p.get_meta("gpu", false)
+	return gpu_vram_defekt and gpu_da and gpu_slot_ok and p.get_meta("gpu", false)
 
 
 func _start_post() -> void:
