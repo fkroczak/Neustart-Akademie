@@ -21,6 +21,7 @@ var batterie := "ok"           ## "ok", "leer", "ab", "neu"
 var zeit_gesetzt := true       ## Echtzeituhr gestellt
 var xmp := true                ## Speicherprofil XMP I (DDR5-6000) statt Auto (DDR5-4800)
 var onboard_lan := true        ## Onboard-LAN-Controller aktiviert
+var sata_modus := "AHCI"       ## Controller-Modus SATA/NVMe: "AHCI" (Werkseinstellung) oder "RAID" (Auftrag 3.1)
 var fehler := false            ## CMOS-Prüfsumme falsch: POST hält mit „Press F1 to Run SETUP“
 var auswahl := 0               ## Zeile im UEFI-Setup
 var _entwurf := {}             ## ungespeicherte Änderungen im Setup
@@ -74,6 +75,7 @@ func loeschen() -> void:
 	zeit_gesetzt = false
 	xmp = false
 	onboard_lan = true
+	sata_modus = "AHCI"
 	fehler = true
 	_reset_zeit = _jetzt()
 	if Game.fall and Game.fall.ticket_created:
@@ -108,16 +110,16 @@ func post_meldung() -> String:
 
 func setup_oeffnen() -> void:
 	auswahl = 0
-	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp, "lan": onboard_lan}
+	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp, "lan": onboard_lan, "sata": sata_modus}
 
 
 func setup_taste(code: int) -> bool:
 	match code:
 		KEY_UP:
-			auswahl = (auswahl + 2) % 3
+			auswahl = (auswahl + 3) % 4
 			Game.add_time(1)
 		KEY_DOWN:
-			auswahl = (auswahl + 1) % 3
+			auswahl = (auswahl + 1) % 4
 			Game.add_time(1)
 		KEY_ENTER, KEY_KP_ENTER:
 			Game.add_time(Peripherie.eingabe_zeit(10) if auswahl == 0 else 3)
@@ -128,6 +130,8 @@ func setup_taste(code: int) -> bool:
 					_entwurf["xmp"] = not _entwurf["xmp"]
 				2:
 					_entwurf["lan"] = not _entwurf["lan"]
+				3:
+					_entwurf["sata"] = "RAID" if _entwurf.get("sata", sata_modus) == "AHCI" else "AHCI"
 		KEY_F10:
 			speichern()
 			return true
@@ -139,7 +143,9 @@ func speichern() -> void:
 		zeit_gesetzt = true
 	xmp = _entwurf["xmp"]
 	var lan_vorher := onboard_lan
+	var sata_vorher := sata_modus
 	onboard_lan = _entwurf.get("lan", onboard_lan)
+	sata_modus = _entwurf.get("sata", sata_modus)
 	fehler = false
 	strom_weg_seit_speichern = false
 	Game.add_time(5)
@@ -148,6 +154,8 @@ func speichern() -> void:
 			"gestellt" if zeit_gesetzt else "NICHT gestellt", "XMP I" if xmp else "Auto"])
 		if lan_vorher != onboard_lan:
 			Game.fall.log_event("UEFI: Onboard-LAN-Controller %s" % ("aktiviert" if onboard_lan else "deaktiviert"))
+		if sata_vorher != sata_modus:
+			Game.fall.log_event("UEFI: SATA-Modus %s statt %s" % [sata_modus, sata_vorher])
 	gespeichert.emit()
 
 
@@ -159,6 +167,7 @@ func bios_text() -> String:
 	s += "%s Systemdatum/-zeit:  %s\n" % ["  >" if auswahl == 0 else "   ", uhr]
 	s += "%s Speicherprofil:  %s\n" % ["  >" if auswahl == 1 else "   ", "XMP I (DDR5-6000)" if x else "Auto (DDR5-4800)"]
 	s += "%s Onboard-LAN-Controller:  %s\n" % ["  >" if auswahl == 2 else "   ", "Aktiviert" if _entwurf.get("lan", onboard_lan) else "Deaktiviert"]
+	s += "%s SATA-Modus:  %s\n" % ["  >" if auswahl == 3 else "   ", _entwurf.get("sata", sata_modus)]
 	if pc.get("flashback") != null:
 		s += "    BIOS-Version:  %s\n" % pc.flashback.version
 	s += "    CMOS-Batterie:  %s\n\n" % ("OK" if spannung() >= MIN_SPANNUNG else "Schwach")

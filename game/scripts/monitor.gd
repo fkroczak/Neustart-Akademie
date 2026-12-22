@@ -257,6 +257,9 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Wird heruntergefahren ..."
 	_screen_mat.albedo_color = bg
 	_screen_label.text = txt
+	# Lange Firmware-Seiten (UEFI-Setup mit vielen Zeilen) etwas kleiner setzen, damit sie auf den Schirm passen
+	var zeilen := txt.count("\n") + 1
+	_screen_label.font_size = 48 if st != "bios" or zeilen <= 8 else maxi(30, 48 * 8 / zeilen)
 	# Desktop: die Oberfläche von Fenster OS als Bild, der Text bleibt nur für status_text()
 	var os = Game.hud.bildschirm.os if Game.hud and Game.hud.bildschirm else null
 	var bild: bool = st == "desktop" and os != null
