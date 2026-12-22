@@ -90,6 +90,8 @@ func _ready() -> void:
 		_run46.call_deferred()
 	elif Game.auftrag == "4.7":
 		_run47.call_deferred()
+	elif Game.auftrag == "5.1":
+		_run51.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -5938,3 +5940,113 @@ func _run47() -> void:
 
 func _check_fortschritt47(medal: String) -> void:
 	check(Auftraege.medaille("4.7") == medal, "Fortschritt gespeichert: 4.7 = %s (%s)" % [medal, Auftraege.medaille("4.7")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.1 „Internet ja, Server nein“
+
+func _start51() -> Bildschirmmodus:
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[2]
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 3 startet bis zum Desktop")
+	await wait(1.5)
+	Game.fall.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(bs.aktiv, "Am PC auf Werkbank 3 Platz genommen")
+	return bs
+
+
+func _run51() -> void:
+	await wait(0.3)
+	var f: Fall51 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var rk: ServerRack = Game.net.rack
+	var wb: Workbench = Game.benches[2]
+	check(f is Fall51 and int(wb.duct.jacks[0].get_meta("panel")) == 9 and rk.panel[8].plug != null and rk.switch_ports[17].plug != null, "Auftrag 5.1: Patchpanel 9 (WB3-1) auf Switch-Port 18")
+	for q in Fall51.FRAGEN_51:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var bs: Bildschirmmodus = await _start51()
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	check(Game.net.pc_status(Game.pc)["vlan"] == 30, "PC landet im VLAN 30 Gäste")
+	if mode == "keine":
+		f.ask_question("fw")
+		bs.verlassen()
+		f.save_doc({"fa": true, "fw": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Firewall statt Port: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt51("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "ipconfig")
+		check(f.befund and "10.30.0.112" in t0, "ipconfig: 10.30.0.112 im Gästenetz")
+		var t1 := _cmd23(bs, fos, "ping fs01")
+		check("Zeitüberschreitung" in t1 and not f.nachher, "ping fs01: keine Antwort aus VLAN 30")
+		check("Antwort von" in _cmd23(bs, fos, "ping 9.9.9.9"), "ping ins Internet geht")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "ipconfig")
+			bs.tippen("ping fs01")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_1_01_ipconfig")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	# Im Schrank umstecken: Switch-Port 18 > Port 9
+	var pl: Plug = rk.switch_ports[17].plug
+	pl.pull_out(null)
+	check(rk.switch_ports[8].try_insert(pl), "Patchkabel von Switch-Port 18 auf Port 9 umgesteckt")
+	await wait(0.4)
+	check(f._behoben() and rk.switch_ports[8]._led_on, "PC jetzt im VLAN 20 Werkstatt, Port 9 leuchtet")
+	if mode == "shot":
+		await _shot_rack51()
+	if mode != "bronze":
+		Game.fall.on_monitor_click(wb.monitor)
+		var t2 := _cmd23(bs, fos, "ping fs01")
+		check(f.nachher and "Antwort von 10.20.0.10" in t2, "ping fs01: Antwort")
+		if mode == "shot":
+			_cmd23(bs, fos, "ipconfig")
+			bs.tippen("ping fs01")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_1_03_ping")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt51("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt51(r["medal"])
+	if mode == "shot":
+		await _shot("5_1_04_ergebnis")
+	_finish()
+
+
+## Nahaufnahme Switch im Serverschrank
+func _shot_rack51() -> void:
+	var rk: ServerRack = Game.net.rack
+	var ziel: Vector3 = rk.switch_ports[11].global_position + Vector3(0, -0.05, 0)
+	var stand := Vector3(-3.8, 0, ziel.z)
+	Game.hud.show_help(false)
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot("5_1_02_switch")
+
+
+func _check_fortschritt51(medal: String) -> void:
+	check(Auftraege.medaille("5.1") == medal, "Fortschritt gespeichert: 5.1 = %s (%s)" % [medal, Auftraege.medaille("5.1")])
