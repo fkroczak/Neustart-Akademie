@@ -144,7 +144,7 @@ func _fill_drawers() -> void:
 		"Zum Reinigen von CPU und Kühler. Fusselfreie Tücher verwenden.", _nehmen("Isopropanol 99,9 %"))
 	k.add_item("Schraubensortiment", Vector3(0.16, 0.03, 0.1), Vector3(0.05, 0, 0.1), Color(0.25, 0.45, 0.65),
 		"M3 (Laufwerke, M.2), 6-32 UNC (Netzteil, Gehäuse), Abstandshalter. Nicht mischen – 6-32 passt nicht in M3!")
-	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.")
+	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.", _nehmen("Kabelbinder"))
 	var pe: Drawer = by["Peripherie"]
 	pe.add_item("Ersatz-USB-Tastatur", Vector3(0.44, 0.022, 0.14), Vector3(0, 0, 0.1), Color(0.12, 0.12, 0.13), "Werkstatt-Tastatur (QWERTZ).")
 	_peripherie_lade = pe

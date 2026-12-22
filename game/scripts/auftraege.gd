@@ -21,7 +21,7 @@ const KATALOG := [
 	{"id": "2.3", "kapitel": 2, "titel": "„Kein Internet“", "richtzeit": 45, "spielbar": true},
 	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": true},
 	{"id": "2.5", "kapitel": 2, "titel": "„Neue Grafikkarte, kein Bild“", "richtzeit": 30, "spielbar": true},
-	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": false},
+	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch"}

@@ -14,6 +14,8 @@ var system_hdd := false        ## System (C:) auf der HDD, kein NVMe (Auftrag 2.
 var smart_defekt := false      ## HDD mit wachsenden SMART-Fehlern
 var smart_gelesen := 0         ## wie oft die SMART-Werte ausgelesen wurden
 var hdd_da := true             ## HDD eingebaut und angeschlossen
+var nvme_da := true            ## NVMe-SSD in M2_1 (Barebone-Montage 2.6: erst nach dem Einbau)
+var nvme_os := true            ## Fenster OS auf der NVMe-SSD installiert
 var ssd := false               ## 2,5"-SSD an SATA2 eingebaut
 var ssd_geklont := false       ## vollständiger Klon des Systems auf der SSD
 var hdd_geloescht := false     ## HDD vom (leeren) Ziel überschrieben – Kundendaten verloren
@@ -121,10 +123,20 @@ func _hdd_ausbauen() -> void:
 	Game.msg("Kabel abgezogen, vier Schrauben gelöst, alte HDD ausgebaut. Sie gehört dem Kunden – mit zurückgeben.")
 
 
+## Barebone ohne Datenplatte (Auftrag 2.6): HDD und SATA-Kabel nicht eingebaut.
+func hdd_ausblenden() -> void:
+	hdd_da = false
+	for n in [_hdd, _kabel_mesh.get_parent()]:
+		n.visible = false
+		for c in n.get_children():
+			if c is CollisionShape3D:
+				c.disabled = true
+
+
 ## Startlaufwerk nach Bootreihenfolge: "nvme", "hdd", "ssd" oder "" (kein Startlaufwerk).
 func boot_quelle() -> String:
 	if not system_hdd:
-		return "nvme"
+		return "nvme" if nvme_da and nvme_os else ""
 	if hdd_da and not hdd_geloescht:
 		return "hdd"
 	if ssd and ssd_geklont:
@@ -162,7 +174,7 @@ func hdd_erkannt() -> bool:
 ## Seite „Speicher“ im UEFI-Setup.
 func bios_text() -> String:
 	var s := "%s UEFI-Setup   Erweitert > Speicherkonfiguration\n\n" % pc.post_logo.split("\n")[0]
-	s += "M.2_1 (PCIe 4.0 x4):   %s\n" % ("Nicht vorhanden" if system_hdd else "NVMe-SSD 1 TB")
+	s += "M.2_1 (PCIe 4.0 x4):   %s\n" % ("Nicht vorhanden" if system_hdd or not nvme_da else "NVMe-SSD 1 TB")
 	s += "SATA1:   %s\n" % (("HDD %s (SATA 6Gb/s)" % ("500 GB" if system_hdd else "2 TB")) if hdd_erkannt() else "Nicht vorhanden")
 	s += "SATA2:   %s\n" % ("SSD 500 GB (SATA 6Gb/s)" if ssd else "Nicht vorhanden")
 	s += "SATA-Modus: AHCI    SATA1/SATA2: Aktiviert\n\n"

@@ -58,6 +58,8 @@ func _ready() -> void:
 		_run24.call_deferred()
 	elif Game.auftrag == "2.5":
 		_run25.call_deferred()
+	elif Game.auftrag == "2.6":
+		_run26.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -3646,6 +3648,216 @@ func _shot25_stecker() -> void:
 		ziel.inspect_cb.call()
 	await _shot("2_5_02_stecker")
 	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 2.6 „Neuen PC zusammenbauen“
+
+func _run26() -> void:
+	await wait(0.3)
+	var f: Fall26 = Game.fall
+	var pc: GamingPC = Game.pc
+	var mo: Montage = pc.montage
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall26 and mo != null and not pc.cpu_da and not pc.gpu_da and not pc.speicher.nvme_da and pc.ram_slots_belegt().is_empty(), "Auftrag 2.6: Barebone ohne CPU, RAM, SSD, Grafikkarte")
+	check(not pc.kuehler_montiert and pc.cpu_luefter.zustand == "neu_lose" and not pc.eps_sitzt and not pc.gpu_strom.sitzt and not mo.frontpanel, "Kühler daneben, Kabel offen")
+	check(pc.speicher.boot_quelle() == "" and not pc.speicher.hdd_da, "Kein Startlaufwerk, keine HDD")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall26.FRAGEN_26:
+		if (gm and not q.get("falle", false)) or q["id"] in ["teile", "os"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(f.karton != null and f.karton.get_parent() == wb, "Kundenkarton steht auf der Werkbank")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").plug == null and not pc.port("gpu_dp1").visible, "Ohne Grafikkarte keine Kartenausgänge")
+	if gm:
+		esd.umschalten()
+	mo.cpu_einsetzen()
+	check(not mo.cpu, "Bei geschlossenem Gehäuse: nichts einbauen")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot26_innen("2_6_01_barebone")
+	mo.cpu_einsetzen()
+	check(not mo.cpu, "Ohne Teil aus dem Karton: keine CPU")
+	for t in Montage.KARTON:
+		mo.nehmen(t[0])
+	check(f.werkzeug.has(Montage.CPU) and f.werkzeug.has(Montage.GPU), "Teile aus dem Karton genommen")
+	pc.kuehler_montieren()
+	check(not pc.kuehler_montiert, "Kühler ohne CPU: nein")
+	pc.wlp_bearbeiten()
+	check(mo.cpu and pc.cpu_da, "CPU eingesetzt (über den Sockel)")
+	f.werkzeug_nehmen("Wärmeleitpaste")
+	pc.wlp_bearbeiten()
+	check(pc.wlp == "neu", "Wärmeleitpaste aufgetragen")
+	pc.kuehler_montieren()
+	check(pc.kuehler_montiert, "Kühler montiert")
+	pc.cpu_luefter._taste_e()
+	check(pc.cpu_luefter.am_cpu_fan(), "Lüfter an CPU_FAN")
+	pc._ram_e("A2")
+	pc._ram_e("B2")
+	check(pc.ram_slots_belegt().size() == 2 and mo.ram_gesteckt == ["A2", "B2"], "RAM in A2 und B2")
+	mo.nvme_einsetzen()
+	check(pc.speicher.nvme_da, "NVMe-SSD eingesetzt")
+	mo.gpu_einsetzen()
+	check(not mo.gpu, "Grafikkarte ohne Schraubendreher: nein")
+	f.werkzeug_nehmen("Schraubendreher")
+	mo.gpu_einsetzen()
+	check(mo.gpu and pc.gpu_da and pc.port("gpu_dp1").visible, "Grafikkarte eingesetzt, Ausgänge hinten")
+	pc.gpu_strom.einrasten()
+	mo.frontpanel_stecken()
+	if mode != "silber":
+		pc.eps_einrasten()
+	if gm:
+		f.werkzeug_nehmen("Kabelbinder")
+		mo.kabel_binden()
+		check(mo.kabel_gebunden, "Kabel gebündelt")
+	if mode == "shot":
+		await _shot26_innen("2_6_02_montiert")
+	if mode == "keine":
+		mo.frontpanel = false
+		pc.toggle_side()
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netz")
+		pc.press_power()
+		check(pc.state == OfficePC.S.OFF, "Ohne F_PANEL: Power-Taste ohne Reaktion")
+		f.ask_question("oc")
+		f.save_doc({"fa": true, "oc": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne fertige Montage: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() >= 1, "„übertaktet“ falsch, Fangfrage kostet Punkte (%s, %s)" % [r0["false_claims"], f.malus])
+		_check_fortschritt26("keine")
+		_finish()
+		return
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kaltgerätekabel eingesteckt")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	if mode == "silber":
+		pc.press_power()
+		await wait(1.5)
+		check(f.kurz_gesehen and pc.state == OfficePC.S.OFF, "EPS vergessen: kurz an, sofort aus")
+		pw.plug_a.pull_out(null)
+		pc.toggle_side()
+		pc.eps_einrasten()
+		pc.toggle_side()
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netz wieder eingesteckt")
+	check(mo.komplett(), "Montage komplett")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("front_usb1")), "Boot-Stick vorn eingesteckt")
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	if gm:
+		bs.taste(KEY_F2, true)
+		bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+		check("XMP I" in pc.bios_text(), "XMP I eingeschaltet")
+		bs.taste(KEY_F10, true)
+		check(pc.cmos.xmp, "UEFI gespeichert (F10)")
+		await _bis_firmware(m2)
+	bs.taste(KEY_F12, true)
+	check(pc.bootmenue_offen and "USB-Stick" in pc.bios_text(), "Bootmenü: nur der USB-Stick")
+	bs.taste(KEY_ENTER, true)
+	var t0 := 0.0
+	while not (pc.state == OfficePC.S.RUNNING and pc.von_stick) and t0 < 90.0:
+		await wait(0.2)
+		t0 += 0.2
+	check("Fenster OS Setup" in pc.bios_text(), "Stick-Menü bietet das Setup an")
+	_klon_tasten(bs, [KEY_DOWN, KEY_DOWN, KEY_ENTER])
+	check(pc.os_setup != null and "Sprache" in pc.bios_text(), "Setup startet: Sprache")
+	bs.taste(KEY_ENTER, true)
+	check("Laufwerk 0" in pc.bios_text(), "Setup zeigt NVMe-Laufwerk 0")
+	bs.taste(KEY_ENTER, true)
+	if mode == "shot":
+		pc.os_setup.zeit(300.0)
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("2_6_03_setup")
+		Engine.time_scale = 4.0
+	pc.os_setup.vorspulen()
+	check(pc.speicher.nvme_os, "Fenster OS installiert")
+	bs.verlassen()
+	var t1 := 0.0
+	while pc.von_stick and t1 < 30.0:
+		await wait(0.2)
+		t1 += 0.2
+	check(not pc.von_stick and await wait_state(OfficePC.S.RUNNING, 90.0), "Neustart vom NVMe-Laufwerk bis zum Desktop")
+	pc.stick_abziehen()
+	await wait(1.0)
+	check(m2.shows_desktop() and "hoffmann" in m2.status_text(), "Desktop (hoffmann) über die Grafikkarte")
+	if gm:
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok, "Belastungstest 10 min unter 80 °C (max. %d °C)" % roundi(pc.max_temp_last))
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "cpu": true, "m2": true, "gpu": true, "os": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne dokumentierten Funktionstest: Bronze (%s)" % rb["medal"])
+		_check_fortschritt26("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "esd": gm, "cpu": true, "ram": gm, "m2": true, "gpu": true, "kabel": gm, "os": true, "test1": true, "last": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt26(r["medal"])
+	if mode == "shot":
+		await _shot("2_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt26(medal: String) -> void:
+	check(Auftraege.medaille("2.6") == medal, "Fortschritt gespeichert: 2.6 = %s (%s)" % [medal, Auftraege.medaille("2.6")])
+
+
+## Glasseite bei offenem Gehäuse: Innenraum (Barebone bzw. fertig montiert), Kundenkarton daneben.
+func _shot26_innen(name: String) -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc.global_transform * Vector3(-0.05, 0.3, 0.05)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	Game.player.inspecting = true
+	await wait(0.5)
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	await _shot(name)
+	Game.player.inspecting = false
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if not EsdArmband.angelegt:
+		for c in Game.benches[1].get_children():
+			if c is EsdArmband:
+				c.umschalten()
 	for i in 3:
 		pc.drehen_90()
 		await wait(0.6)
