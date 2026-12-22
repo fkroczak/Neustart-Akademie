@@ -122,6 +122,8 @@ func _ready() -> void:
 		_run55.call_deferred()
 	elif Game.auftrag == "5.6":
 		_run56.call_deferred()
+	elif Game.auftrag == "5.7":
+		_run57.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -8761,3 +8763,110 @@ func _run414() -> void:
 
 func _check_fortschritt414(medal: String) -> void:
 	check(Auftraege.medaille("4.14") == medal, "Fortschritt gespeichert: 4.14 = %s (%s)" % [medal, Auftraege.medaille("4.14")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.7 „Neuer PC, Dose tot“
+
+func _run57() -> void:
+	await wait(0.3)
+	var f: Fall57 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var net: Netzwerk = Game.net
+	check(f is Fall57 and f.port == 5 and net.gesperrt(5) and not net.gesperrt(9), "Auftrag 5.7: Switch-Port 5 err-disabled")
+	for q in Fall57.FRAGEN_57:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "geaendert"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.0)
+	check(not net.port_link(net.rack.switch_ports[4]) and not net.pc_status(pc)["link"], "Port-LED 5 aus, PC ohne Link")
+	if mode == "shot":
+		var rk: ServerRack = net.rack
+		var ziel: Vector3 = rk.switch_ports[3].global_position + Vector3(0, -0.04, 0)
+		var stand := Vector3(-3.8, 0, ziel.z)
+		Game.hud.show_help(false)
+		aim(stand, ziel)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		aim(stand, ziel)
+		await _shot("5_7_01_switch")
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var t0 := _cmd23(bs, fos, "ping fs01")
+	check(f.nachgestellt and not "Antwort von" in t0, "ping ohne Link: keine Antwort")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.switch_konsole()
+	check(f.konsole_gelesen and "err-disabled (psecure-violation)" in Game.hud.dialog_text.text and Fall57.ALTE_MAC in Game.hud.dialog_text.text, "Switch-Konsole: Port 5 err-disabled, alte MAC gelernt")
+	if mode == "shot":
+		await _shot("5_7_02_konsole")
+	if mode == "keine":
+		f.ask_question("abschalten")
+		f.abschalten()
+		await wait(0.4)
+		check(not net.gesperrt(5) and f._behoben() and not f._sicher() and f.malus.size() == 2, "Port Security abgeschaltet: Link, aber Abzug")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "kabel": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "bronze" and r0["false_claims"].size() == 1, "Abgeschaltet und Kabel-Behauptung: nur Bronze (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt57("bronze")
+		_finish()
+		return
+	# Reaktivieren ohne Löschen: sofort wieder zu
+	f.reaktivieren()
+	await wait(0.4)
+	check(net.gesperrt(5) and net.port_security[5]["verstoesse"] == 2, "Reaktivieren mit alter MAC: sofort wieder err-disabled")
+	f.mac_loeschen()
+	f.reaktivieren()
+	await wait(0.4)
+	check(not net.gesperrt(5) and f._behoben() and f._sicher() and f.gelernt == FensterCmd._mac(pc), "Adresse gelöscht, Port reaktiviert: neuer PC gelernt")
+	if mode == "silber":
+		f.switch_neustart()
+		await wait(0.4)
+		check(net.gesperrt(5) and not f._behoben(), "Neustart ohne Speichern: alte MAC zurück, Port wieder zu")
+		f.mac_loeschen()
+		f.reaktivieren()
+		await wait(0.4)
+		check(f._behoben(), "Erneut gelernt")
+	if gm:
+		f.speichern()
+		check(f.gespeichert and net.port_security[5]["gespeichert"] == FensterCmd._mac(pc), "Konfiguration gespeichert")
+		if mode == "shot":
+			await _shot("5_7_03_konsole_ok")
+	Game.hud.close_dialog()
+	await wait(0.4)
+	if mode != "bronze":
+		f.on_monitor_click(wb.monitor)
+		var t1 := _cmd23(bs, fos, "ping fs01")
+		check(f.nachher and "Antwort von 10.20.0.10" in t1, "ping fs01: Antwort")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt57("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "speichern": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt57(r["medal"])
+	if mode == "shot":
+		await _shot("5_7_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt57(medal: String) -> void:
+	check(Auftraege.medaille("5.7") == medal, "Fortschritt gespeichert: 5.7 = %s (%s)" % [medal, Auftraege.medaille("5.7")])
