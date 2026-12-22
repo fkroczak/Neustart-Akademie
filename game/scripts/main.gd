@@ -99,6 +99,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall21.new()
 		"2.2":
 			return Fall22.new()
+		"2.3":
+			return Fall23.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -306,6 +308,10 @@ func _benches() -> void:
 		var esd := EsdArmband.new()
 		esd.position = Vector3(0.8, Workbench.TOP, -0.15)
 		b.add_child(esd)
+		var kt := Kabeltester.new()
+		kt.position = Vector3(0.78, Workbench.TOP, 0.18)
+		b.add_child(kt)
+		b.kabeltester = kt
 
 
 func _network() -> void:

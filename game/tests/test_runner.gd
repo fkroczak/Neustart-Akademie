@@ -46,6 +46,8 @@ func _ready() -> void:
 		_run21.call_deferred()
 	elif Game.auftrag == "2.2":
 		_run22.call_deferred()
+	elif Game.auftrag == "2.3":
+		_run23.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -2892,4 +2894,253 @@ func _shot22_ram() -> void:
 	for i in 3:
 		pc.drehen_90()
 		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 2.3 „Kein Internet“
+
+## Text der Eingabeaufforderung nach einem Befehl.
+func _cmd23(bs: Bildschirmmodus, fos: FensterOS, befehl: String) -> String:
+	var cmd = fos.oberstes()
+	if cmd == null or cmd.id != "cmd":
+		cmd = fos.starten("cmd")
+	var aus: Label = cmd.get_meta("ausgabe")
+	bs.tippen("cls")
+	bs.taste(KEY_ENTER, true)
+	bs.tippen(befehl)
+	bs.taste(KEY_ENTER, true)
+	return aus.text
+
+
+## Geräte-Manager öffnen, Eintrag mit diesem Text wählen; liefert [Fenster, Baum, Eintrag oder null].
+func _devmgmt23(fos: FensterOS, text: String) -> Array:
+	var dm = fos.starten("devmgmt")
+	var v: Control = dm.inhalt.get_child(0)
+	var baum: Tree = v.get_child(0)
+	var gefunden: TreeItem = null
+	var stapel: Array = [baum.get_root()]
+	while not stapel.is_empty():
+		var it: TreeItem = stapel.pop_back()
+		if text in it.get_text(0):
+			gefunden = it
+		for c in it.get_children():
+			stapel.append(c)
+	if gefunden:
+		gefunden.select(0)
+	return [dm, baum, gefunden]
+
+
+func _treiber_knopf23(dm) -> void:
+	var v: Control = dm.inhalt.get_child(0)
+	var leiste: Control = v.get_child(v.get_child_count() - 1)
+	for b in leiste.get_children():
+		if b is Button and b.text == "Treiber aktualisieren":
+			b.pressed.emit()
+
+
+func _run23() -> void:
+	await wait(0.3)
+	var f: Fall23 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall23 and pc.nic.onboard_defekt and pc.nic.adapter_name() == "", "Auftrag 2.3: Onboard-LAN defekt, kein Adapter")
+	check(Game.net.rack.panel[4].plug != null, "Dose WB2-1 ist im Schrank rangiert")
+	var esd: EsdArmband = null
+	for ch in wb.get_children():
+		if ch is EsdArmband:
+			esd = ch
+	for q in Fall23.FRAGEN_23:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "freigabe"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	var patch: Cable = wb.spawn_patch(null)
+	var kt: Kabeltester = wb.kabeltester
+	if gm:
+		kt.pruefen()
+		check(not f.kabel_vorher, "Kabeltester ohne Kabel: keine Prüfung")
+		check(kt.master.try_insert(patch.plug_a) and kt.remote.try_insert(patch.plug_b), "Patchkabel in Kabeltester (Master + Remote)")
+		kt.pruefen()
+		check(f.kabel_vorher and kt.getestet == 1, "Kabeltester: Adern 1–8 in Ordnung")
+		if mode == "shot":
+			await _shot23_kabeltester(kt)
+		patch.plug_a.pull_out(null)
+		patch.plug_b.pull_out(null)
+	check(pc.port("rj45").try_insert(patch.plug_a) and wb.duct.jacks[0].try_insert(patch.plug_b), "Patchkabel: PC (Onboard) an Dose WB2-1")
+	if gm or mode == "keine":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+		await wait(0.5)
+		check(not Game.net.port_status(pc, pc.port("rj45"))["link"] and not Game.net.rack.switch_ports[4]._led_on, "Onboard: kein Link, Switch-Port 5 dunkel")
+		f.on_monitor_click(m2)
+		var t1 := _cmd23(bs, fos, "ipconfig")
+		check("Fenster-OS-IP-Konfiguration" in t1 and not "Ethernet-Adapter" in t1, "ipconfig: kein Adapter")
+		var t2 := _cmd23(bs, fos, "ping 10.20.0.1")
+		check("Allgemeiner Fehler" in t2 and f.nachgestellt, "ping: Allgemeiner Fehler")
+		fos.oberstes().schliessen()
+		var dm: Array = _devmgmt23(fos, "Valtor")
+		check(dm[2] != null and "(!)" in dm[2].get_text(0) and pc.nic.befund_code10, "Geräte-Manager: Onboard-Controller mit Warnsymbol")
+		check("Code 10" in str(dm[2].get_metadata(0)[1]), "Gerätestatus Code 10")
+		if mode == "shot":
+			await _os_bild(fos, "2_3_01_geraetemanager")
+		_treiber_knopf23(dm[0])
+		check(pc.nic.adapter_name() == "", "Treiber aktualisieren hilft beim defekten Chip nicht")
+		while fos.oberstes() != null:
+			fos.oberstes().schliessen()
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("router")
+		f.save_doc({"fa": true, "nach": true, "router": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„Router“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt23("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if gm:
+		esd.umschalten()
+	pc.nic.einbauen()
+	check(not pc.nic.pcie, "Bei geschlossenem Gehäuse kein Einbau")
+	pc.toggle_side()
+	pc.nic.einbauen()
+	check(not pc.nic.pcie, "Ohne Karte kein Einbau")
+	f.werkzeug_nehmen("PCIe-Netzwerkkarte 2,5 GbE")
+	f.werkzeug_nehmen("Schraubendreher")
+	pc.nic.einbauen()
+	check(pc.nic.pcie and pc.nic.pcie_port != null and pc.nic.ports().size() == 2, "Netzwerkkarte im PCIe-x1-Steckplatz")
+	if mode == "bronze":
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+	else:
+		check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	patch.plug_a.pull_out(null)
+	check(pc.nic.pcie_port.try_insert(patch.plug_a), "Patchkabel an die Netzwerkkarte")
+	if mode == "shot":
+		await _shot23_karte()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	if gm:
+		await _bis_firmware(m2)
+		f.on_monitor_click(m2)
+		bs.taste(KEY_F2, true)
+		check(pc.bios_offen and pc.bios_seite == "main", "UEFI-Setup (Main) geöffnet")
+		bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+		check("Onboard-LAN-Controller:  Deaktiviert" in pc.bios_text(), "Onboard-LAN auf Deaktiviert")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await wait(0.3)
+			await _shot("2_3_03_uefi")
+			Engine.time_scale = 4.0
+		bs.taste(KEY_F10, true)
+		check(not pc.cmos.onboard_lan and not pc.bios_offen, "Gespeichert (F10)")
+		bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "OS startet mit Netzwerkkarte")
+	f.on_monitor_click(m2)
+	var dm2: Array = _devmgmt23(fos, "Ethernet-Controller")
+	check(dm2[2] != null and "Code 28" in str(dm2[2].get_metadata(0)[1]), "Geräte-Manager: Ethernet-Controller ohne Treiber (Code 28)")
+	_treiber_knopf23(dm2[0])
+	check(not pc.nic.treiber, "Ohne Datenträger kein Treiber (kein Netz)")
+	while fos.oberstes() != null:
+		fos.oberstes().schliessen()
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("front_usb1")), "Werkstatt-Stick eingesteckt")
+	dm2 = _devmgmt23(fos, "Ethernet-Controller")
+	_treiber_knopf23(dm2[0])
+	check(pc.nic.treiber and pc.nic.adapter_name() == Netzwerkkarte.KARTE, "Treiber vom Stick installiert")
+	while fos.oberstes() != null:
+		fos.oberstes().schliessen()
+	await wait(0.5)
+	check(Game.net.port_status(pc, pc.nic.pcie_port)["link"] and Game.net.rack.switch_ports[4]._led_on, "Link über die Netzwerkkarte, Switch-Port 5 grün")
+	if mode != "bronze":
+		var t3 := _cmd23(bs, fos, "ipconfig /all")
+		check("10.20.0.57" in t3 and Netzwerkkarte.KARTE in t3, "ipconfig: DHCP-Adresse über die Netzwerkkarte")
+		if mode == "shot":
+			await _os_bild(fos, "2_3_04_ipconfig")
+		var t4 := _cmd23(bs, fos, "ping 10.20.0.1")
+		check("Verloren = 0" in t4 and f.ping_ok, "ping auf das Gateway erfolgreich")
+		check("Antwort von" in _cmd23(bs, fos, "ping 9.9.9.9"), "ping ins Internet erfolgreich")
+		while fos.oberstes() != null:
+			fos.oberstes().schliessen()
+	bs.verlassen()
+	pc.stick_abziehen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "einbau": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt23("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "nach": gm, "kabel": gm, "dm": gm, "esd": gm, "einbau": true, "uefi": gm, "ping": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	for c in r["criteria"]:
+		if not c[0]:
+			print("  offen: ", c[1])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt23(r["medal"])
+	if mode == "shot":
+		await _shot("2_3_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt23(medal: String) -> void:
+	check(Auftraege.medaille("2.3") == medal, "Fortschritt gespeichert: 2.3 = %s (%s)" % [medal, Auftraege.medaille("2.3")])
+
+
+func _shot23_kabeltester(kt: Kabeltester) -> void:
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	var k: Vector3 = kt.global_position
+	aim(Vector3(k.x - 0.05, 0, k.z - 0.75), k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k + Vector3(-0.045, 0, 0))
+	Game.player.inspecting = true
+	await _shot("2_3_00_kabeltester")
+	Game.player.inspecting = false
+	Engine.time_scale = 4.0
+
+
+func _shot23_karte() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.rotate_180()
+	await wait(0.8)
+	var p: Port = pc.nic.pcie_port
+	var back := p.global_transform.basis.z
+	var ziel := p.global_position.lerp(pc.port("rj45").global_position, 0.5)
+	aim(Vector3(ziel.x + back.x * 0.6, 0, ziel.z + back.z * 0.6), ziel)
+	Game.player.inspecting = true
+	await _shot("2_3_02_karte")
+	Game.player.inspecting = false
+	pc.rotate_180()
+	await wait(0.8)
 	Engine.time_scale = 4.0
