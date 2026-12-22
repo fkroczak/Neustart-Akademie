@@ -428,6 +428,8 @@ func menues_schliessen() -> void:
 func ist_gebaut(app: String) -> bool:
 	if app in ["dsa", "srvfs", "dnsmgmt", "wolke", "geraete", "gpmc"]:
 		return FensterAD.verfuegbar()
+	if app in ["srvevt", "srvdienste"]:
+		return FensterAD.verfuegbar() and Kundendomaene.aktiv.app != null
 	if app == "hwmon":
 		return pc != null and pc.has_method("belastung_umschalten")
 	if app == "smart":
@@ -499,6 +501,18 @@ func ausfuehren(eingabe: String, als_dialog: bool = true) -> String:
 	for a in z[1]:
 		if str(a).to_lower().begins_with("/computer="):
 			ziel = str(a).substr(10).to_lower().trim_prefix("\\\\")
+	if ziel != "" and e[0] in ["eventvwr", "services"]:
+		var host := ziel.get_slice(".", 0)
+		if e[0] == "eventvwr" and host == Kundendomaene.DC.to_lower() and ist_gebaut("srvevt"):
+			starten("srvevt")
+			return ""
+		if e[0] == "services" and host == KundenAppServer.NAME.to_lower() and ist_gebaut("srvdienste"):
+			starten("srvdienste")
+			return ""
+		var t4 := "Die Verbindung mit \\\\%s ist fehlgeschlagen. Der Computer ist nicht erreichbar oder der Name ist falsch." % ziel
+		if als_dialog:
+			meldung(e[1], t4, "fehler")
+		return t4
 	if ziel != "" and e[0] == "fsmgmt":
 		if FensterAD.verfuegbar() and ziel.get_slice(".", 0) == Kundendomaene.DC.to_lower():
 			starten("srvfs")

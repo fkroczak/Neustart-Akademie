@@ -347,7 +347,19 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 		t += "\n\nDas Konto ist nach %d Fehlversuchen gesperrt (Kontosperrungsrichtlinie: 5 Versuche)." % b["fehlversuche"]
 	if Game.fall and Game.fall.has_method("ad_eigenschaften"):
 		Game.fall.ad_eigenschaften(sam)
-	return os.meldung("Eigenschaften von %s" % b["anzeige"], t, "info")
+	var m: FensterOSFenster = os.meldung("Eigenschaften von %s" % b["anzeige"], t, "info")
+	if b["gesperrt"]:
+		# wie im Original: Registerkarte „Konto“, „Konto entsperren“
+		var leiste: HBoxContainer = m.inhalt.get_child(m.inhalt.get_child_count() - 1)
+		var k := FensterOSFenster.knopf("Konto entsperren")
+		k.custom_minimum_size.x = 150
+		k.pressed.connect(func():
+			Kundendomaene.aktiv.entsperren(sam)
+			m.schliessen())
+		leiste.add_child(k)
+		leiste.move_child(k, 0)
+		m.set_meta("entsperren", k)
+	return m
 
 
 # ---------------------------------------------------------------- Freigegebene Ordner auf SRV-DC01
