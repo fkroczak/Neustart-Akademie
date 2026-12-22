@@ -67,6 +67,31 @@ static func oeffnen(os, upn: String) -> FensterOSFenster:
 	k_a.pressed.connect(func():
 		w.abwesenheit_setzen(upn, an.button_pressed, geplant.button_pressed, intern.selected, extern_an.button_pressed, extern.selected))
 	v.add_child(FensterKonsolen._knopfleiste([k_a]))
+	# Posteingangsregeln (4.27)
+	v.add_child(FensterKonsolen._label("Posteingangsregeln", 14, AKZENT))
+	var regeln := FensterKonsolen._label("", 12, FensterAD.TEXT, BREITE)
+	v.add_child(regeln)
+	var regel_wahl := OptionButton.new()
+	var regeln_laden := func():
+		var l: Array = b["regeln"]
+		regel_wahl.clear()
+		if l.is_empty():
+			regeln.text = "Keine Regeln."
+			return
+		var t: Array = []
+		for r in l:
+			t.append("„%s“\n    Wenn: %s\n    Dann: %s" % [r["name"], r["wenn"], r["dann"]])
+			regel_wahl.add_item("Regel „%s“" % r["name"])
+		regeln.text = "\n".join(t)
+	regeln_laden.call()
+	v.add_child(regel_wahl)
+	var k_r := FensterOSFenster.knopf("Regel löschen")
+	k_r.custom_minimum_size.x = 160
+	k_r.pressed.connect(func():
+		if regel_wahl.item_count > 0:
+			w.regel_loeschen(upn, regel_wahl.selected)
+			regeln_laden.call())
+	v.add_child(FensterKonsolen._knopfleiste([k_r]))
 	# Weiterleitung
 	rechts.add_child(FensterKonsolen._label("E-Mail-Weiterleitung", 14, AKZENT))
 	var ziele: Array = KundenWolke.WEITERLEITUNG_ZIELE.map(func(z): return "(keine Weiterleitung)" if z == "" else z)
@@ -113,7 +138,7 @@ static func oeffnen(os, upn: String) -> FensterOSFenster:
 	rechts.add_child(erg)
 	f.set_meta("felder", {"an": an, "geplant": geplant, "intern": intern, "extern_an": extern_an, "extern": extern, "auto_speichern": k_a,
 		"ziel": ziel, "kopie": kopie, "weiter_speichern": k_w, "wer": wer, "voll": voll, "recht_speichern": k_v,
-		"testmail": k_t, "ergebnis": erg, "info": info})
+		"testmail": k_t, "ergebnis": erg, "info": info, "regeln": regeln, "regel_wahl": regel_wahl, "regel_loeschen": k_r})
 	Game.add_time(10)
 	if Game.fall and Game.fall.has_method("mail_einstellungen_angesehen"):
 		Game.fall.mail_einstellungen_angesehen(b["upn"])

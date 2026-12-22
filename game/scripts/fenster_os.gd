@@ -338,11 +338,11 @@ func _app_kachel(befehl: String, e: Array) -> Button:
 func _power_menue() -> void:
 	_power = PanelContainer.new()
 	_power.add_theme_stylebox_override("panel", FensterOSFenster.stil(Color(0.97, 0.97, 0.98), 8, Color(0.78, 0.8, 0.84)))
-	_power.position = Vector2(BREITE / 2 + 140, HOEHE - LEISTE - 150)
+	_power.position = Vector2(BREITE / 2 + 140, HOEHE - LEISTE - 180)
 	ui.add_child(_power)
 	var v := VBoxContainer.new()
 	_power.add_child(v)
-	for e in [["Herunterfahren", "shutdown /s /t 0"], ["Neu starten", "shutdown /r /t 0"]]:
+	for e in [["Abmelden", "shutdown /l"], ["Herunterfahren", "shutdown /s /t 0"], ["Neu starten", "shutdown /r /t 0"]]:
 		var b := _menue_eintrag(e[0])
 		b.pressed.connect(func(): ausfuehren(e[1]))
 		v.add_child(b)
@@ -565,12 +565,29 @@ func _shutdown(args: Array, als_dialog: bool) -> String:
 		meldung("Fenster OS", "Die Abmeldung wurde abgebrochen.", "info")
 		return ""
 	menues_schliessen()
+	if r[0] == "abmelden":
+		abmelden()
+		return ""
 	if r[1] <= 0:
 		_energie(r[0])
 	else:
 		_geplant = [r[0], float(r[1])]
 		meldung("Fenster OS", "Der Computer wird in %d Sekunden %s. Abbrechen mit: shutdown /a" % [r[1], "heruntergefahren" if r[0] == "aus" else "neu gestartet"], "info")
 	return ""
+
+
+## Abmelden (shutdown /l, Energiemenü): alle Fenster schließen; die Anmeldung danach ist neu (Fall-Hook os_abgemeldet()).
+func abmelden() -> void:
+	menues_schliessen()
+	for f in _fenster_ebene.get_children():
+		f.queue_free()
+	if Game.fall:
+		Game.fall.log_event("OS: Abgemeldet")
+		if Game.fall.has_method("os_abgemeldet"):
+			Game.fall.os_abgemeldet()
+		else:
+			Game.add_time(60)
+	meldung("Fenster OS", "Abgemeldet. %s hat sich neu angemeldet." % (str(pc.os_benutzer) if pc else "Benutzer"), "info")
 
 
 func _energie(aktion: String) -> void:
