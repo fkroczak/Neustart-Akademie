@@ -82,6 +82,8 @@ func _ready() -> void:
 		_run38.call_deferred()
 	elif Game.auftrag == "3.9":
 		_run39.call_deferred()
+	elif Game.auftrag == "3.10":
+		_run310.call_deferred()
 	elif Game.auftrag == "4.1":
 		_run41.call_deferred()
 	elif Game.auftrag == "4.2":
@@ -5233,6 +5235,162 @@ func _run39() -> void:
 
 func _check_fortschritt39(medal: String) -> void:
 	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.10 „Updates gehen nicht mehr“
+
+## services.msc öffnen, „Fenster Update“ markieren und den Starttyp setzen.
+func _starttyp310(fos: FensterOS, typ: String) -> bool:
+	var sv: FensterOSFenster = fos.starten("services")
+	var liste: Tree = _finde(sv, Tree)
+	var ok := false
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall310.DIENST:
+			it.select(0)
+			_finde(sv, Button, "Starttyp …").pressed.emit()
+			await get_tree().process_frame
+			var d: FensterOSFenster = fos.oberstes()
+			if d != null and d.id == "dienst_starttyp":
+				var felder: Dictionary = d.get_meta("felder")
+				var wahl: OptionButton = felder["wahl"]
+				for i in wahl.item_count:
+					if wahl.get_item_text(i) == typ:
+						wahl.select(i)
+				(felder["ok"] as Button).pressed.emit()
+				await get_tree().process_frame
+				ok = it.get_text(3) == typ
+	sv.schliessen()
+	await get_tree().process_frame
+	return ok
+
+
+func _update_knopf310(fos: FensterOS) -> String:
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	var up: FensterOSFenster = fos.oberstes()
+	(up.get_meta("knopf") as Button).pressed.emit()
+	await get_tree().process_frame
+	var t: String = (fos.oberstes().get_meta("status") as Label).text if fos.oberstes() and fos.oberstes().has_meta("status") else ""
+	return t
+
+
+func _run310() -> void:
+	await wait(0.3)
+	var f: Fall310 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall310 and f._deaktiviert() and f._tuner_da(), "Auftrag 3.10: Dienst „Fenster Update“ deaktiviert, TurboTuner Pro installiert")
+	for q in Fall310.FRAGEN_310:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "brandl" in m2.status_text(), "Desktop (brandl)")
+	f.on_monitor_click(m2)
+	if mode == "keine":
+		f.ask_question("reset")
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "reset": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() >= 2 and f.malus.size() >= 1, "Ohne Update: keine Medaille, „zurückgesetzt“ falsch, Falle kostet Punkte (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt310("keine")
+		_finish()
+		return
+	# Fenster Update: 0x80070422
+	var t1 := await _update_knopf310(fos)
+	check(f.fehler_gesehen and Fall310.FEHLER in t1 and not f.installiert, "Fenster Update: „Erneut versuchen“ scheitert mit 0x80070422")
+	if mode == "shot":
+		await _os_bild(fos, "3_10_01_update_fehler")
+	await _fenster_schliessen32(fos)
+	# services.msc: Deaktiviert, Starten = Fehler 1058
+	var sv: FensterOSFenster = fos.starten("services")
+	check(f.befund, "services.msc: Starttyp „Deaktiviert“ gesehen")
+	var liste: Tree = _finde(sv, Tree)
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall310.DIENST:
+			it.select(0)
+	_finde(sv, Button, "Starten").pressed.emit()
+	await get_tree().process_frame
+	check(fos.oberstes() != null and "1058" in _finde_text52(fos.oberstes()) and f._dienst()[2] == "", "„Starten“ bei deaktiviertem Dienst: Fehler 1058")
+	fos.oberstes().schliessen()
+	await get_tree().process_frame
+	if mode == "shot":
+		await _os_bild(fos, "3_10_02_dienste")
+		_finde(sv, Button, "Starttyp …").pressed.emit()
+		await get_tree().process_frame
+		await _os_bild(fos, "3_10_03_starttyp")
+		fos.oberstes().schliessen()
+	sv.schliessen()
+	await get_tree().process_frame
+	check(await _starttyp310(fos, "Manuell") and not f._deaktiviert(), "Starttyp „Manuell“ gesetzt")
+	if mode != "bronze":
+		fos.ausfuehren("appwiz")
+		if mode == "shot":
+			await _os_bild(fos, "3_10_04_programme")
+		await _fenster_schliessen32(fos)
+		check(_deinstallieren38(fos, Fall310.TUNER[0]) and not f._tuner_da(), "TurboTuner Pro deinstalliert")
+	var t2 := await _update_knopf310(fos)
+	check(f.neustart_offen and "Neustart" in t2, "Update installiert, Neustart erforderlich")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and f.installiert, "Nach dem Neustart: Update abgeschlossen")
+	await wait(1.5)
+	if mode == "bronze":
+		check(f.wieder_aus and f._deaktiviert(), "TurboTuner noch da: Dienst nach dem Neustart wieder deaktiviert")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "update": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt310("bronze")
+		_finish()
+		return
+	check(not f._deaktiviert() and not f.wieder_aus, "Nach dem Neustart: Dienst bleibt aktivierbar")
+	f.on_monitor_click(m2)
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	check(f.kontrolle and "neuesten Stand" in (fos.oberstes().get_meta("status") as Label).text, "Fenster Update: auf dem neuesten Stand")
+	if mode == "shot":
+		await _os_bild(fos, "3_10_05_aktuell")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "update": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt310(r["medal"])
+	if mode == "shot":
+		await _shot("3_10_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt310(medal: String) -> void:
+	check(Auftraege.medaille("3.10") == medal, "Fortschritt gespeichert: 3.10 = %s (%s)" % [medal, Auftraege.medaille("3.10")])
 
 
 # ---------------------------------------------------------------- Auftrag 3.8 „Vermutlich ein Virus“

@@ -709,6 +709,8 @@ static func _dienste(os) -> Control:
 			if d[0] == "Druckwarteschlange":
 				d[2] = "Wird ausgeführt" if sp.dienst_an else ""
 	var t := _tabelle(["Name", "Beschreibung", "Status", "Starttyp"], os.dienste, [230, 300, 90, 110])
+	if Game.fall and Game.fall.has_method("dienste_gelesen"):
+		Game.fall.dienste_gelesen()
 	var setzen := func(status: String):
 		var it := t.get_selected()
 		if it == null:
@@ -721,12 +723,79 @@ static func _dienste(os) -> Control:
 			sp.dienst_setzen(status != "")
 		Game.add_time(5)
 	var an := FensterOSFenster.knopf("Starten")
-	an.pressed.connect(func(): setzen.call("Wird ausgeführt"))
+	an.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null and it.get_text(3) == "Deaktiviert":
+			Game.add_time(5)
+			os.meldung("Dienste", "Der Dienst „%s“ auf Lokaler Computer konnte nicht gestartet werden.\n\nFehler 1058: Der angegebene Dienst kann nicht gestartet werden. Er ist deaktiviert oder nicht mit aktivierten Geräten verbunden." % it.get_text(0), "fehler")
+			return
+		setzen.call("Wird ausgeführt")
+		if it != null:
+			_dienst_hook(it.get_text(0)))
 	var aus := FensterOSFenster.knopf("Beenden")
-	aus.pressed.connect(func(): setzen.call(""))
-	v.add_child(_knopfleiste([an, aus]))
+	aus.pressed.connect(func():
+		setzen.call("")
+		var it := t.get_selected()
+		if it != null:
+			_dienst_hook(it.get_text(0)))
+	var typ := FensterOSFenster.knopf("Starttyp …")
+	typ.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null:
+			_starttyp_dialog(os, it.get_text(0), func():
+				for d in os.dienste:
+					if d[0] == it.get_text(0):
+						it.set_text(2, d[2])
+						it.set_text(3, d[3])))
+	v.add_child(_knopfleiste([an, aus, typ]))
 	v.add_child(t)
+	v.set_meta("liste", t)
 	return v
+
+
+static func _dienst_hook(name_: String) -> void:
+	var os = Game.hud.bildschirm.os if Game.hud and Game.hud.bildschirm else null
+	if os == null or Game.fall == null or not Game.fall.has_method("dienst_geaendert"):
+		return
+	for d in os.dienste:
+		if d[0] == name_:
+			Game.fall.dienst_geaendert(d[0], d[2], d[3])
+
+
+## Eigenschaften eines Dienstes, Registerkarte „Allgemein“: Starttyp Automatisch, Manuell oder Deaktiviert.
+static func _starttyp_dialog(os, name_: String, fertig: Callable) -> FensterOSFenster:
+	var f := FensterAD._dialog(os, "Eigenschaften von %s (Lokaler Computer)" % name_, 440.0)
+	f.id = "dienst_starttyp"
+	var v := f.inhalt
+	var dienst: Array = []
+	for d in os.dienste:
+		if d[0] == name_:
+			dienst = d
+	v.add_child(_label("Starttyp:", 12, AKZENT))
+	var wahl := OptionButton.new()
+	for x in ["Automatisch", "Manuell", "Deaktiviert"]:
+		wahl.add_item(x)
+		if x == dienst[3]:
+			wahl.select(wahl.item_count - 1)
+	v.add_child(wahl)
+	v.add_child(_label("Dienststatus: %s" % ("Wird ausgeführt" if dienst[2] != "" else "Beendet"), 12))
+	var ok := FensterOSFenster.knopf("OK")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		dienst[3] = wahl.get_item_text(wahl.selected)
+		if dienst[3] == "Deaktiviert":
+			dienst[2] = ""
+		Game.add_time(10)
+		if Game.fall:
+			Game.fall.log_event("Dienst %s: Starttyp %s" % [name_, dienst[3]])
+		_dienst_hook(name_)
+		f.schliessen()
+		fertig.call())
+	v.add_child(_knopfleiste([ok, ab]))
+	f.set_meta("felder", {"wahl": wahl, "ok": ok})
+	FensterAD._zeigen(os, f)
+	return f
 
 
 static func _energie(os) -> Control:

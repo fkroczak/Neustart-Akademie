@@ -147,6 +147,8 @@ static func _gb_text(gb: float) -> String:
 # ---------------------------------------------------------------- Fenster Update
 
 static func update(os) -> FensterOSFenster:
+	if Game.fall and Game.fall.has_method("update_seite"):
+		return Game.fall.update_seite(os)
 	var sp := _sp(os)
 	var f := FensterOSFenster.new("Einstellungen · Fenster Update", "zahnrad")
 	f.custom_minimum_size = Vector2(640, 300)
