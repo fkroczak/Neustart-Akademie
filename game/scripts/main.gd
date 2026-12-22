@@ -170,6 +170,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall71.new()
 		"7.2":
 			return Fall72.new()
+		"7.3":
+			return Fall73.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
@@ -473,14 +475,14 @@ func _lab_details() -> void:
 	var wl := Build.label(self, "Elektroschrott\n(WEEE)", Vector3(3.75, 0.6, 2.54), 32, Color(1, 1, 1), 0.0012)
 	wl.rotation_degrees.y = 180
 	# Werkstatt-Tisch für Abholgeräte in der Mitte (Optik): Rollwagen
-	var cart := Vector3(-3.6, 0, 1.0)
+	var cart := Vector3(-2.7, 0, 1.0)   # frei vor dem Serverschrank: Server fährt auf Schienen heraus
 	for h in [0.25, 0.85]:
 		Build.solid(self, Vector3(0.6, 0.03, 0.45), cart + Vector3(0, h, 0), Color(0.5, 0.52, 0.55))
 	for dx in [-0.28, 0.28]:
 		for dz in [-0.2, 0.2]:
 			Build.box(self, Vector3(0.025, 0.85, 0.025), cart + Vector3(dx, 0.45, dz), Color(0.3, 0.3, 0.32))
 	Build.box(self, Vector3(0.45, 0.2, 0.35), cart + Vector3(0, 0.98, 0), Color(0.12, 0.12, 0.14))
-	var cl := Build.label(self, "Eingang heute: Laptop (Fr. Sommer)", Vector3(-3.6, 1.1, 0.77), 24, Color(0.95, 0.9, 0.4), 0.0011)
+	var cl := Build.label(self, "Eingang heute: Laptop (Fr. Sommer)", cart + Vector3(0, 1.1, -0.23), 24, Color(0.95, 0.9, 0.4), 0.0011)
 	cl.rotation_degrees.y = 180
 
 
