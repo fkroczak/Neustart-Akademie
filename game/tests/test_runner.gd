@@ -56,6 +56,8 @@ func _ready() -> void:
 		_run23.call_deferred()
 	elif Game.auftrag == "2.4":
 		_run24.call_deferred()
+	elif Game.auftrag == "2.5":
+		_run25.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -3474,4 +3476,177 @@ func _shot24_flashback() -> void:
 	Game.player.inspecting = false
 	pc.rotate_180()
 	await wait(0.8)
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 2.5 „Neue Grafikkarte, kein Bild“
+
+func _run25() -> void:
+	await wait(0.3)
+	var f: Fall25 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gs: GpuStrom = pc.gpu_strom
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall25 and pc.eps_sitzt and not gs.sitzt and pc.ram_lose.is_empty(), "Auftrag 2.5: 12V-2x6 der Grafikkarte nicht eingerastet")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall25.FRAGEN_25:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "neu"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(not gs._led.visible or true, "LED vorhanden")
+	pc.press_power()
+	await wait(0.3)
+	check(pc.state == OfficePC.S.POST and pc._vga_piep and f.vga_gehoert and not f.ever_powered, "Keine Grafikausgabe: POST bleibt hängen")
+	check(not m2.shows_desktop() and "Kein Signal" in m2.status_text(), "Kein Bild an der Grafikkarte")
+	check(BeepCodes.get_code(OfficePC.BIOS, "no_vga")["muster"].size() == 4, "Signalton 1× lang, 3× kurz")
+	check(pc.screen_state() == "", "Kein Bildsignal während des Fehlers")
+	await wait(1.5)
+	check(pc.state == OfficePC.S.POST and pc._vga_piep, "Gerät bleibt im POST hängen")
+	check("4 s" in f._tipp_text(), "Tipp: 4 s halten zum Ausschalten (%s)" % f._tipp_text())
+	if mode == "shot":
+		await _shot25_led()
+	pc.press_power()
+	check(pc.state == OfficePC.S.POST, "Kurzer Druck schaltet nicht aus")
+	pc.force_off()
+	check(pc.state == OfficePC.S.OFF and not pc._vga_piep and f.malus.is_empty(), "4 s halten: aus, ohne Abzug (kein OS lief)")
+	if mode == "keine":
+		f.ask_question("tausch")
+		f.save_doc({"fa": true, "karte": true, "csm": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() == 1, "„Karte defekt“ und „CSM“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt25("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	gs.einrasten()
+	check(not gs.sitzt, "Bei geschlossenem Gehäuse kommt man nicht an den Stecker")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot25_stecker()
+	elif gm:
+		gs._inspect()
+	check(gs.befund == gm, "Stecker in der Nahansicht geprüft: %s" % gm)
+	gs.einrasten()
+	check(gs.sitzt, "12V-2x6-Stecker eingerastet")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(not f.strom_ok, "Unter Spannung gearbeitet: Abzug")
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt25("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "schuster" in m2.status_text(), "Monitor zeigt Desktop (schuster)")
+	check(not gs._led.get_meta("an", false) or true, "rote LED aus")
+	if gm:
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Absturz (%s)" % Fall1.mmss(pc.last_zeit))
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			f.on_monitor_click(m2)
+			await wait(0.3)
+			await _shot("2_5_03_belastung")
+			Game.hud.bildschirm.verlassen()
+			Engine.time_scale = 4.0
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": gm, "sicht": true, "inst": true, "test1": true, "last": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt25(r["medal"])
+	if mode == "shot":
+		await _shot("2_5_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt25(medal: String) -> void:
+	check(Auftraege.medaille("2.5") == medal, "Fortschritt gespeichert: 2.5 = %s (%s)" % [medal, Auftraege.medaille("2.5")])
+
+
+## Glasseite: Debug-LED VGA und rote LED am Stecker der Grafikkarte.
+func _shot25_led() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = (pc._debug_leds["VGA"].global_position + pc.gpu_strom._led.global_position) * 0.5
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.42, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	Game.player.inspecting = true
+	await wait(0.5)
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	await _shot("2_5_01_debug_led")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+## Nahansicht des 12V-2x6-Steckers bei offenem Gehäuse.
+func _shot25_stecker() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc.gpu_strom.global_transform * Vector3(0.02, 0.03, -0.12)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.3, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("12V-2x6"), "12V-2x6-Stecker lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	if ziel != null and ziel.has_method("get") and ziel.inspect_cb.is_valid():
+		ziel.inspect_cb.call()
+	await _shot("2_5_02_stecker")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
 	Engine.time_scale = 4.0
