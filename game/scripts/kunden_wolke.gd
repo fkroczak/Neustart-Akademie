@@ -16,6 +16,9 @@ extends RefCounted
 ## Posteingangsregeln je Benutzer (`regeln`) und Kennwort zurücksetzen (4.27, kompromittiertes Konto).
 ## Kalenderberechtigungen je Benutzer (4.28, `kalender`: upn -> Stufe aus `KALENDER_STUFEN`; Standard für alle in der
 ## Organisation = „Verfügbarkeit“), private Elemente nur für ausgewählte Stellvertretungen (`kalender_privat`).
+## Bedingter Zugriff (4.30, `ca`): Richtlinien „alle Benutzer, alle Cloud-Apps, MFA verlangen“ mit Ausnahmen und Status
+## Nur Bericht / Ein / Aus; braucht die Zusatzlizenz `ca_lizenz` (wie Entra ID P1 bei echten Diensten). `ca_wirkung()`
+## bewertet eine Anmeldung je Benutzer (Was-wäre-wenn), `ca_bericht()` die Auswirkungen im Modus „Nur Bericht“.
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -56,6 +59,10 @@ var anmeldungen: Array = []
 var gruppen := {}
 ## Räume: Name -> {adresse, kapazitaet, ort, auto (Anfragen automatisch annehmen), konflikte (Überschneidungen zulassen), buchungen: [[von, bis, wer]]}
 var raeume := {}
+## Bedingter Zugriff: [{name, ausnahmen: [upn], status: "Nur Bericht" | "Ein" | "Aus"}]
+var ca: Array = []
+var ca_lizenz := false
+const CA_STATUS := ["Nur Bericht", "Ein", "Aus"]
 
 
 static func neu() -> KundenWolke:
@@ -288,6 +295,14 @@ func sitzungen_widerrufen(upn: String) -> void:
 	b["sitzungen"] = 0
 	Game.add_time(Peripherie.eingabe_zeit(15))
 	_log("Alle Sitzungen widerrufen", b["upn"], "alle Geräte müssen sich neu anmelden")
+
+
+## Anmeldung blockieren (4.29, Austritt): Neue Anmeldungen werden abgewiesen; laufende Sitzungen bleiben bis zum Widerrufen.
+func anmeldung_blockieren(upn: String, gesperrt: bool) -> void:
+	var b = finde(upn)
+	b["aktiv"] = not gesperrt
+	Game.add_time(Peripherie.eingabe_zeit(15))
+	_log("Anmeldung blockiert" if gesperrt else "Anmeldung zugelassen", b["upn"])
 
 
 ## Kennwort zurücksetzen (4.27): vorläufiges Kennwort, Änderung bei der nächsten Anmeldung erzwungen. Bestehende
@@ -545,3 +560,83 @@ func benutzername_aendern(upn: String, anzeige: String, alias_neu: String, alias
 	Game.add_time(Peripherie.eingabe_zeit(45))
 	_log("Benutzername geändert", neu, "vorher %s, alte Adresse %s" % [alt, "bleibt als Alias" if alias_behalten else "entfernt"])
 	return ""
+
+
+# ---------------------------------------------------------------- Bedingter Zugriff (4.30)
+
+func ca_finde(name: String) -> Variant:
+	for r in ca:
+		if r["name"] == name:
+			return r
+	return null
+
+
+func ca_anlegen(name: String, ausnahmen: Array, status: String) -> String:
+	if name.strip_edges() == "":
+		return "Bitte einen Namen für die Richtlinie eingeben."
+	if ca_finde(name) != null:
+		return "Eine Richtlinie mit diesem Namen gibt es schon."
+	var aus: Array = []
+	for u in ausnahmen:
+		aus.append(_upn_voll(u))
+	ca.append({"name": name.strip_edges(), "ausnahmen": aus, "status": status})
+	Game.add_time(Peripherie.eingabe_zeit(90))
+	_log("Richtlinie für bedingten Zugriff angelegt", name, "Status %s, Ausnahmen: %s" % [status, _kurz(aus) if not aus.is_empty() else "keine"])
+	return ""
+
+
+func ca_aendern(name: String, ausnahmen: Array, status: String) -> void:
+	var r = ca_finde(name)
+	if r == null:
+		return
+	var aus: Array = []
+	for u in ausnahmen:
+		aus.append(_upn_voll(u))
+	r["ausnahmen"] = aus
+	r["status"] = status
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("Richtlinie für bedingten Zugriff geändert", name, "Status %s, Ausnahmen: %s" % [status, _kurz(aus) if not aus.is_empty() else "keine"])
+
+
+func ca_loeschen(name: String) -> void:
+	var r = ca_finde(name)
+	if r != null:
+		ca.erase(r)
+		_log("Richtlinie für bedingten Zugriff gelöscht", name)
+
+
+## Was passiert bei der nächsten Anmeldung von upn? Ergebnis wie im Was-wäre-wenn-Werkzeug.
+func ca_wirkung(upn: String) -> String:
+	var u := _upn_voll(upn)
+	var b = finde(u)
+	var ergebnis := "Keine Richtlinie greift: Anmeldung nur mit Kennwort."
+	var bericht := ""
+	for r in ca:
+		if r["status"] == "Aus":
+			continue
+		if u in r["ausnahmen"]:
+			if ergebnis.begins_with("Keine"):
+				ergebnis = "„%s“ greift nicht (Ausnahme): Anmeldung nur mit Kennwort." % r["name"]
+			continue
+		var mfa := "MFA verlangt"
+		if b != null and b["mfa"] != "App":
+			mfa += " – noch keine Methode registriert: Einrichtung der App bei der nächsten Anmeldung"
+		if r["status"] == "Ein":
+			return "„%s“: %s." % [r["name"], mfa]
+		bericht = "Nur Bericht – „%s“ würde gelten: %s (derzeit nicht erzwungen)." % [r["name"], mfa]
+	return bericht if bericht != "" else ergebnis
+
+
+## Auswirkungen einer Richtlinie im Modus „Nur Bericht“ je Benutzer: [upn, Ergebnis].
+func ca_bericht(name: String) -> Array:
+	var r = ca_finde(name)
+	var z: Array = []
+	if r == null:
+		return z
+	for b in benutzer:
+		if not b["aktiv"]:
+			continue
+		var e := "Ausnahme – nicht betroffen" if b["upn"] in r["ausnahmen"] else ("Erfolgreich (MFA erfüllt)" if b["mfa"] == "App" else "Fehlgeschlagen: keine MFA-Methode registriert")
+		z.append([b["upn"], e])
+	return z
+

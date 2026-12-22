@@ -76,8 +76,9 @@ static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGer
 	seite.add_child(FensterKonsolen._label("Alle Geräte", 16))
 	var zeilen: Array = []
 	for g in k.geraete:
-		zeilen.append([g["name"], g["benutzer"], "Fenster OS " + g["os"], "Konform" if k.konform(g) else "Nicht konform", g["sync"]])
-	var t := _tabelle(["Gerätename", "Benutzer", "Betriebssystem", "Konformität", "Letzte Synchronisierung"], zeilen, [150, 110, 160, 120, 170])
+		var konf: String = g["zustand"] if g.get("zustand", "") != "" else ("Konform" if k.konform(g) else "Nicht konform")
+		zeilen.append([g["name"], g["benutzer"], "%s %s%s" % [g.get("plattform", "Fenster OS"), g["os"], " (privat)" if g.get("besitz", "Firma") == "Privat" else ""], konf, g["sync"]])
+	var t := _tabelle(["Gerätename", "Benutzer", "Betriebssystem", "Konformität", "Letzte Synchronisierung"], zeilen, [140, 100, 160, 160, 150])
 	for it in t.get_root().get_children():
 		if it.get_text(3) == "Nicht konform":
 			it.set_custom_color(3, Color(0.75, 0.15, 0.1))
@@ -114,15 +115,30 @@ static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGer
 				return
 			k.schluessel_rotieren(n)
 			os.meldung("Schlüssel rotieren", "%s erzeugt beim nächsten Kontakt einen neuen Wiederherstellungsschlüssel.\nNeue Schlüssel-ID: %s\nDer herausgegebene Schlüssel ist damit ungültig." % [n, g["schluessel_id"]], "info"))
+	var k_e := FensterOSFenster.knopf("Firmendaten entfernen")
+	k_e.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			k.entfernen(n, false)
+			os.meldung("Firmendaten entfernen", "%s: Firmen-Apps, Firmenkonto und Firmendaten werden beim nächsten Kontakt entfernt. Private Daten bleiben erhalten." % n, "info")
+			zeigen.call())
+	var k_z := FensterOSFenster.knopf("Zurücksetzen")
+	k_z.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			k.entfernen(n, true)
+			os.meldung("Zurücksetzen", "%s wird auf Werkseinstellungen zurückgesetzt. ALLE Daten auf dem Gerät werden gelöscht – auch private." % n, "warnung")
+			zeigen.call())
 	seite.add_child(FensterKonsolen._knopfleiste([k_d, k_s, k_w, k_r]))
+	seite.add_child(FensterKonsolen._knopfleiste([k_e, k_z]))
 
 
 static func details(os, name: String) -> FensterOSFenster:
 	var k: KundenGeraete = Kundendomaene.aktiv.geraete
 	var g: Dictionary = k.finde(name)
 	var gr := k.gruende(g)
-	var t := "Gerätename: %s\nPrimärer Benutzer: %s@%s\nBetriebssystem: Fenster OS %s\nLaufwerkverschlüsselung: %s\nGruppen: %s\nLetzte Synchronisierung: %s\n\nKonformität: %s" % [
-		name, g["benutzer"], KundenWolke.MANDANT, g["os"], "an" if g["verschluesselt"] else "aus",
+	var t := "Gerätename: %s\nPrimärer Benutzer: %s@%s\nBesitz: %s\nBetriebssystem: %s %s\nLaufwerkverschlüsselung: %s\nGruppen: %s\nLetzte Synchronisierung: %s\n\nKonformität: %s" % [
+		name, g["benutzer"], KundenWolke.MANDANT, "Privat (eigenes Gerät, nur Firmen-Apps verwaltet)" if g.get("besitz", "Firma") == "Privat" else "Firma", g.get("plattform", "Fenster OS"), g["os"], "an" if g["verschluesselt"] else "aus",
 		", ".join(g["gruppen"]) if not g["gruppen"].is_empty() else "(keine)", g["sync"], "Konform" if gr.is_empty() else "Nicht konform"]
 	for r in gr:
 		t += "\n  – " + r

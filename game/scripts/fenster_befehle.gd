@@ -41,6 +41,8 @@ const KATALOG := {
 	"geraete.wolke365.de": ["geraete", "Wolke 365 Geräteverwaltung", "netz", 4],
 	"intranet.kanzlei-berg.local": ["intranet", "Intranet Kanzlei Berg", "netz", 4],
 	"inetmgr": ["inetmgr", "Webserver-Manager", "verwaltung", 4],
+	"regedit": ["regedit", "Registrierungs-Editor", "verwaltung", 4],
+	"dns.domainhafen.de": ["registrar", "Domainhafen DNS-Verwaltung", "netz", 4],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt
@@ -51,7 +53,8 @@ const ALIASE := {
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
 	"https://geraete.wolke365.de": "geraete.wolke365.de",
 	"https://intranet.kanzlei-berg.local": "intranet.kanzlei-berg.local", "intranet": "intranet.kanzlei-berg.local",
-	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr",
+	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr", "regedit.exe": "regedit",
+	"https://dns.domainhafen.de": "dns.domainhafen.de", "http://dns.domainhafen.de": "dns.domainhafen.de",
 }
 
 
