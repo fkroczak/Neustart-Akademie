@@ -212,6 +212,18 @@ func app_oeffnen(nr: int, app: String) -> void:
 			var sr := SubnetzRechner.new()
 			sr.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
 			screen = sr
+		"passwort":
+			var pp := PasswortPruefer.new()
+			pp.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
+			screen = pp
+		"buchstabieren":
+			var bt := Buchstabiertafel.new()
+			bt.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
+			screen = bt
+		"caesar":
+			var cs := Caesar.new()
+			cs.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
+			screen = cs
 	if screen == null:
 		return
 	screen.set("beim_schliessen", func(): app_screen = null)

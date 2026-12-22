@@ -833,6 +833,59 @@ func _praktikum_test() -> void:
 	Praktikum.wiederholen(13)
 	pm._fill()
 	await get_tree().process_frame
+	# Passwort-Prüfer (Station 8): Regeln und UI-Durchlauf
+	check(PasswortPruefer.pruefen_regeln("Stefan46", "Lock&678", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: gültiges Beispiel erkannt")
+	check(not PasswortPruefer.pruefen_regeln("Dowg123", "Wind_74", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: zu kurz = ungültig")
+	check(not PasswortPruefer.pruefen_regeln("Dennis01", "HiddenPwd12!", PasswortPruefer.VORHANDEN)["gueltig"], "Passwort: doppelter Benutzername = ungültig")
+	pm.app_oeffnen(8, "passwort")
+	await get_tree().process_frame
+	var pp: PasswortPruefer = pm.app_screen
+	check(pp != null and pp.zeilen.size() == PasswortPruefer.EINTRAEGE.size(), "Passwort-Prüfer mit allen Zeilen")
+	for i in PasswortPruefer.EINTRAEGE.size():
+		var e: Dictionary = PasswortPruefer.EINTRAEGE[i]
+		var g: bool = PasswortPruefer.pruefen_regeln(e["user"], e["pw"], PasswortPruefer.VORHANDEN)["gueltig"]
+		pp._waehlen(i, 1 if g else 0)
+	pp._pruefen()
+	check(Praktikum.erledigt(8), "Passwort-Station nach richtiger Beurteilung erledigt")
+	await _shot("30c_passwort")
+	pp.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(8)
+	# Buchstabieralphabet (Station 7)
+	var buch := Buchstabiertafel.buchstabieren("Filip")
+	check(buch.size() == 5 and buch[0][1] == "Friedrich" and buch[1][1] == "Ida", "Buchstabieren: Name korrekt zerlegt")
+	pm.app_oeffnen(7, "buchstabieren")
+	await get_tree().process_frame
+	var bt: Buchstabiertafel = pm.app_screen
+	check(bt != null and bt.aktueller_buchstabe() != "", "Buchstabier-Quiz gestartet")
+	var runde := 0
+	while bt.aktueller_buchstabe() != "" and runde < 20:
+		var b: String = bt.aktueller_buchstabe()
+		bt.quiz_feld.text = Buchstabiertafel.TAFEL[b]
+		bt._quiz_pruefen()
+		runde += 1
+	check(Praktikum.erledigt(7), "Buchstabier-Station nach dem Quiz erledigt")
+	bt.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(7)
+	# Caesar (Station 17)
+	check(Caesar.verschieben("abc", 3) == "def" and Caesar.verschieben("XYZ", 3) == "ABC", "Caesar verschiebt zyklisch")
+	var klar := Caesar.entschluesseln(Caesar.GEHEIM_B, Caesar.SHIFT_B)
+	check(klar.contains("Caesar") and klar.to_lower().contains("verstanden"), "Caesar entschlüsselt den Satz aus der Mappe")
+	pm.app_oeffnen(17, "caesar")
+	await get_tree().process_frame
+	var cs: Caesar = pm.app_screen
+	check(cs != null, "Caesar-App geöffnet")
+	cs.feld_a.text = Caesar.verschieben(Caesar.KLARTEXT_A, Caesar.SHIFT_A)
+	cs.feld_b.text = Caesar.entschluesseln(Caesar.GEHEIM_B, Caesar.SHIFT_B)
+	cs._pruefen()
+	check(Praktikum.erledigt(17), "Caesar-Station nach beiden Sätzen erledigt")
+	await _shot("30d_caesar")
+	cs.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(17)
+	pm._fill()
+	await get_tree().process_frame
 	# Erledigt/Wiederholen mit gespeichertem Fortschritt
 	check(not Praktikum.erledigt(3) and pm.zeilen[3]["erledigt"].text == "Erledigt", "Station zu Beginn offen")
 	pm.umschalten(3)
