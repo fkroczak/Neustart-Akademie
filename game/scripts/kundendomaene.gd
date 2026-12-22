@@ -34,6 +34,8 @@ const RANG := {"Kein Zugriff": 0, "Lesen": 1, "Ändern": 2, "Vollzugriff": 3}
 static var aktiv: Kundendomaene = null
 
 var benutzer: Array = []         ## Dictionaries, siehe _b()
+var dns: KundenDNS = KundenDNS.neu()
+var wolke: KundenWolke = KundenWolke.neu()   ## Cloud-Mandant kanzlei-berg.de (admin.wolke365.de)   ## Zone kanzlei-berg.local auf SRV-DC01 (dnsmgmt.msc, nslookup)
 var protokoll: Array = []        ## [Art, Anmeldename, Detail]
 
 
