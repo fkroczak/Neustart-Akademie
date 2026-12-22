@@ -215,6 +215,8 @@ func _ready() -> void:
 		_run429.call_deferred()
 	elif Game.auftrag == "4.30":
 		_run430.call_deferred()
+	elif Game.auftrag == "4.31":
+		_run431.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -13399,3 +13401,133 @@ func _run430() -> void:
 
 func _check_fortschritt430(medal: String) -> void:
 	check(Auftraege.medaille("4.30") == medal, "Fortschritt gespeichert: 4.30 = %s (%s)" % [medal, Auftraege.medaille("4.30")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.31 „Desktop leer, alle Dateien weg“
+
+func _reg_wert431(fos: FensterOS, rf: FensterOSFenster, wert: String, inhalt: String) -> void:
+	var fe: Dictionary = rf.get_meta("felder")
+	var t: Tree = fe["werte"]
+	for it in t.get_root().get_children():
+		if it.get_text(0) == wert:
+			it.select(0)
+	(fe["aendern"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "regedit_wert", "Wert bearbeiten: %s" % wert)
+	(d.get_meta("felder")["wert"] as LineEdit).text = inhalt
+	(d.get_meta("felder")["ok"] as Button).pressed.emit()
+
+
+func _run431() -> void:
+	await wait(0.3)
+	var f: Fall431 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var p: ProfilListe = f.profile
+	check(f is Fall431 and p.finde(Fall431.SID + ".bak") != null, "Auftrag 4.31: ProfileList mit SID.bak")
+	for q in Fall431.FRAGEN_431:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await get_tree().process_frame
+	check(f.temp_aktiv and f.starts == 1, "Anmeldung mit temporärem Profil")
+	var temp_meldung := false
+	for c in fos._fenster_ebene.get_children():
+		if c is FensterOSFenster and c.titel_label.text == "Temporäres Profil":
+			temp_meldung = true
+	check(temp_meldung, "Meldung „Temporäres Profil“ nach der Anmeldung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		for c in fos._fenster_ebene.get_children():
+			if c is FensterOSFenster and c.id == "dsa":
+				c.schliessen()
+		await _os_bild(fos, "4_31_01_temp_profil")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		bs.verlassen()
+		f.save_doc({"fa": true, "daten": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts repariert, Rücksicherung behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt431("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "echo %userprofile%")
+		check("C:\\Users\\TEMP" in t1 and f.pfad_geprueft, "echo %%userprofile%%: C:\\Users\\TEMP (%s)" % t1.strip_edges().right(40))
+		var t2: String = await _cmd23(bs, fos, "dir C:\\Users")
+		check("s.lorenz" in t2 and f.ordner_gesehen, "dir C:\\Users: Ordner s.lorenz ist noch da")
+		if gm:
+			await _cmd23(bs, fos, "copy desktop\\brief.docx C:\\Users\\Public")
+			check(f.brief_gesichert, "Brief vom TEMP-Desktop gesichert")
+	fos.ausfuehren("regedit")
+	var rf: FensterOSFenster = fos.oberstes()
+	check(rf != null and rf.id == "regedit" and rf.has_meta("felder"), "Win+R > regedit: Registrierungs-Editor")
+	var fe: Dictionary = rf.get_meta("felder")
+	if gm:
+		(fe["exportieren"] as Button).pressed.emit()
+		fos.oberstes().schliessen()
+		check(f.export_vorher, "ProfileList vor der Änderung exportiert")
+	fe["waehlen"].call(Fall431.SID + ".bak")
+	if mode == "shot":
+		await _os_bild(fos, "4_31_02_regedit")
+	fe["waehlen"].call(Fall431.SID)
+	(fe["loeschen"] as Button).pressed.emit()
+	var dl: FensterOSFenster = fos.oberstes()
+	check(dl.id == "regedit_loeschen", "Rückfrage Löschen")
+	(dl.get_meta("felder")["ja"] as Button).pressed.emit()
+	check(p.finde(Fall431.SID) == null and not f.bak_geloescht, "Schlüssel ohne .bak gelöscht")
+	fe["waehlen"].call(Fall431.SID + ".bak")
+	(fe["umbenennen"] as Button).pressed.emit()
+	var du: FensterOSFenster = fos.oberstes()
+	(du.get_meta("felder")["name"] as LineEdit).text = Fall431.SID
+	(du.get_meta("felder")["ok"] as Button).pressed.emit()
+	check(p.finde(Fall431.SID) != null and p.finde(Fall431.SID + ".bak") == null, ".bak umbenannt")
+	_reg_wert431(fos, rf, "State", "0")
+	_reg_wert431(fos, rf, "RefCount", "0")
+	check(f._repariert(), "ProfileList zeigt wieder auf C:\\Users\\s.lorenz")
+	if mode == "shot":
+		await _os_bild(fos, "4_31_03_repariert")
+	fos.ausfuehren("shutdown /r /t 0")
+	var t0 := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and t0 < 20.0:
+		await get_tree().process_frame
+		t0 += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	check(f.starts == 2 and not f.temp_aktiv and not f.neu_profil and f._behoben(), "Eigenes Profil geladen")
+	check(f.brief_verloren == (not gm), "Brief verloren nur ohne Sicherung (%s)" % f.brief_verloren)
+	if mode != "bronze":
+		if not bs.aktiv:
+			Game.fall.on_monitor_click(Game.benches[1].monitor)
+		await _fenster_schliessen32(fos)
+		var t3: String = await _cmd23(bs, fos, "echo %userprofile%")
+		check(Fall431.ORDNER in t3 and f.test_ok, "Test: %%userprofile%% = C:\\Users\\s.lorenz")
+	if bs.aktiv:
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "reparatur": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Repariert ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt431("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "export": gm, "reparatur": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.31: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt431(r["medal"])
+	if mode == "shot":
+		await _shot("4_31_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt431(medal: String) -> void:
+	check(Auftraege.medaille("4.31") == medal, "Fortschritt gespeichert: 4.31 = %s (%s)" % [medal, Auftraege.medaille("4.31")])

@@ -25,6 +25,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["wolke"] = func(o): return FensterWolke.oeffnen(o)
 	os.app_fabriken["geraete"] = func(o): return FensterGeraete.oeffnen(o)
 	os.app_fabriken["intranet"] = func(o): return FensterWeb.browser(o)
+	os.app_fabriken["regedit"] = func(o): return FensterRegedit.oeffnen(o)
 	os.app_fabriken["inetmgr"] = func(o): return FensterWeb.manager(o)
 	os.app_fabriken["srvfs"] = func(o): return FensterAD.freigaben(o)
 	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
