@@ -152,6 +152,8 @@ func _ready() -> void:
 		_run29.call_deferred()
 	elif Game.auftrag == "6.6":
 		_run66.call_deferred()
+	elif Game.auftrag == "4.16":
+		_run416.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9566,3 +9568,116 @@ func _run66() -> void:
 
 func _check_fortschritt66(medal: String) -> void:
 	check(Auftraege.medaille("6.6") == medal, "Fortschritt gespeichert: 6.6 = %s (%s)" % [medal, Auftraege.medaille("6.6")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.16 „Besprechungsraum soll im Kalender buchbar sein“
+
+func _run416() -> void:
+	await wait(0.3)
+	var f: Fall416 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall416 and w.raeume.is_empty(), "Auftrag 4.16: noch kein Raumpostfach")
+	for q in Fall416.FRAGEN_416:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "details"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Räume und Ausstattung")
+	var lizenzen_vorher := w.lizenzen_belegt()
+	var kap := "" if mode in ["bronze", "keine"] else "8"
+	var ort := "" if mode in ["bronze", "keine"] else "Erdgeschoss"
+	check(_raum416(fos, wf, "Mandantenzimmer", "mandantenzimmer", kap, ort) == "ok", "Raum hinzugefügt")
+	check(w.raeume.has("Mandantenzimmer") and w.lizenzen_belegt() == lizenzen_vorher and w.adresse_belegt(Fall416.ADRESSE), "Raumpostfach ohne Lizenz, Adresse mandantenzimmer@")
+	check(f._behoben() and f._angaben_ok() == (kap == "8"), "Ab Werk: automatisch annehmen, Konflikte ablehnen")
+	if mode == "keine":
+		f.ask_question("lizenz")
+		_optionen416(fos, wf, false, false)
+		var tk := _testbuchung416(wf)
+		check("vorläufig" in tk and not f.test_ok and not f._behoben(), "Ohne automatische Annahme: Anfragen bleiben vorläufig")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "raum": true, "lizenz": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2 and f.malus.size() == 1, "Automatik aus, Lizenz behauptet: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt416("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Raum ohne Angaben und ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt416("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		_optionen416(fos, wf, true, true)
+		var td := _testbuchung416(wf)
+		check("DOPPELT" in td and not f.test_ok and not f._behoben(), "Konflikte zugelassen: doppelt gebucht")
+		_optionen416(fos, wf, true, false)
+	var t1 := _testbuchung416(wf)
+	check(f.test_ok and "angenommen" in t1 and "abgelehnt" in t1, "Testbuchung: erste angenommen, zweite abgelehnt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_16_01_raeume")
+		_finde(wf, Button, "Buchungsoptionen").pressed.emit()
+		await _os_bild(fos, "4_16_02_optionen")
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "raum": true, "optionen": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.16: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt416(r["medal"])
+	if mode == "shot":
+		await _shot("4_16_03_ergebnis")
+	_finish()
+
+
+func _raum416(fos: FensterOS, wf: FensterOSFenster, name: String, alias: String, kap: String, ort: String) -> String:
+	_finde(wf, Button, "Raum hinzufügen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	if d == null or d.id != "wolke_raum":
+		return "kein Dialog"
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["name"] as LineEdit).text = name
+	(fe["alias"] as LineEdit).text = alias
+	(fe["kapazitaet"] as LineEdit).text = kap
+	(fe["ort"] as LineEdit).text = ort
+	(fe["ok"] as Button).pressed.emit()
+	return "ok" if fos.oberstes() == wf else "Dialog offen"
+
+
+func _optionen416(fos: FensterOS, wf: FensterOSFenster, auto: bool, konflikte: bool) -> void:
+	_finde(wf, Button, "Buchungsoptionen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "wolke_raum", "Buchungsoptionen geöffnet")
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["auto"] as CheckBox).button_pressed = auto
+	(fe["konflikte"] as CheckBox).button_pressed = konflikte
+	(fe["ok"] as Button).pressed.emit()
+
+
+func _testbuchung416(wf: FensterOSFenster) -> String:
+	var m: Dictionary = wf.get_meta("raum")
+	(m["test"] as Button).pressed.emit()
+	return (m["ergebnis"] as Label).text
+
+
+func _check_fortschritt416(medal: String) -> void:
+	check(Auftraege.medaille("4.16") == medal, "Fortschritt gespeichert: 4.16 = %s (%s)" % [medal, Auftraege.medaille("4.16")])
