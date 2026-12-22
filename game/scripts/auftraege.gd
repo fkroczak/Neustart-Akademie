@@ -64,6 +64,7 @@ const KATALOG := [
 	{"id": "4.23", "kapitel": 4, "titel": "„Netzlaufwerk weg – Uhr geht falsch“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.24", "kapitel": 4, "titel": "„Intranet zeigt eine Sicherheitswarnung“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.25", "kapitel": 4, "titel": "„Werkstudentin kann sich nicht mehr anmelden“", "richtzeit": 10, "spielbar": true},
+	{"id": "4.26", "kapitel": 4, "titel": "„Neu in der Gruppe – trotzdem Zugriff verweigert“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},

@@ -199,6 +199,8 @@ func _ready() -> void:
 		_run424.call_deferred()
 	elif Game.auftrag == "4.25":
 		_run425.call_deferred()
+	elif Game.auftrag == "4.26":
+		_run426.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -8233,6 +8235,126 @@ func _run425() -> void:
 
 func _check_fortschritt425(medal: String) -> void:
 	check(Auftraege.medaille("4.25") == medal, "Fortschritt gespeichert: 4.25 = %s (%s)" % [medal, Auftraege.medaille("4.25")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.26 „Neu in der Gruppe – trotzdem Zugriff verweigert“
+
+func _run426() -> void:
+	await wait(0.3)
+	var f: Fall426 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall426 and Fall426.GRUPPE in d.finde(Fall426.SAM)["gruppen"] and not Fall426.GRUPPE in f.ticket_gruppen,
+		"Auftrag 4.26: o.aydin in Sekretariat, Ticket von der Anmeldung ohne Gruppe")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t: String = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+	check("Systemfehler 5" in t and f.fehler_gesehen, "net use S: Systemfehler 5")
+	check(d.zugriff(Fall426.SAM, Fall426.GRUPPE) == "Ändern", "Server-Seite: Effektiver Zugriff wäre Ändern")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_26_01_net_use")
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		d.gruppe_entfernen(Fall426.SAM, Fall426.GRUPPE)
+		d.gruppe_hinzu(Fall426.SAM, Fall426.GRUPPE)
+		t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+		check("Systemfehler 5" in t and f.neu_gesteckt, "Gruppe neu gesteckt: weiter Systemfehler 5")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gruppe neu gesteckt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt426("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.ask_question("direkt")
+		d.ntfs_setzen(Fall426.GRUPPE, Fall426.SAM, "Ändern")
+		t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+		check("erfolgreich" in t and f.einzelrecht, "Einzelrecht wirkt sofort (Benutzer-SID im Token)")
+		bs.verlassen()
+		f.save_doc({"fa": true, "einzel": true, "test1": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.size() >= 2, "Einzelrecht statt Gruppe: Bronze mit Abzug (%s, %s)" % [rb["medal"], f.malus])
+		_check_fortschritt426("bronze")
+		_finish()
+		return
+	if gm:
+		await _fenster_schliessen32(fos)
+		var z := await _zugriff426(fos)
+		check("Ändern" in z and f.mitglied_geprueft, "Effektiver Zugriff o.aydin auf Sekretariat = Ändern")
+		if mode == "shot":
+			await _os_bild(fos, "4_26_02_effektiv")
+		await _fenster_schliessen32(fos)
+	t = await _cmd23(bs, fos, "whoami /groups")
+	check(not "KANZLEI-BERG\\Sekretariat" in t and "KANZLEI-BERG\\Buchhaltung" in t and f.whoami_alt, "whoami /groups: Sekretariat fehlt im Token")
+	if mode == "shot":
+		await _os_bild(fos, "4_26_03_whoami")
+	t = await _cmd23(bs, fos, "klist")
+	check(Fall426.ANMELDUNG in t and f.klist_gesehen, "klist: Ticket von %s" % Fall426.ANMELDUNG)
+	if gm:
+		await _cmd23(bs, fos, "shutdown /l")
+		await get_tree().process_frame
+		check(f.neu_angemeldet and Fall426.GRUPPE in f.token_gruppen, "shutdown /l: abgemeldet, neue Anmeldung mit Sekretariat")
+		if mode == "shot":
+			await _os_bild(fos, "4_26_04_abgemeldet")
+		await _fenster_schliessen32(fos)
+		t = await _cmd23(bs, fos, "whoami /groups")
+		check("KANZLEI-BERG\\Sekretariat" in t, "whoami /groups nach Neuanmeldung: Sekretariat")
+	else:
+		t = await _cmd23(bs, fos, "klist purge")
+		check("gelöscht" in t and f.purge, "klist purge: neues Ticket")
+		t = await _cmd23(bs, fos, "whoami /groups")
+		check(not "KANZLEI-BERG\\Sekretariat" in t, "whoami bleibt bis zur Abmeldung alt")
+	t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+	check("erfolgreich" in t and f.getestet, "net use S: erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "4_26_05_erfolgreich")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.26: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt426(r["medal"])
+	if mode == "shot":
+		await _shot("4_26_06_ergebnis")
+	_finish()
+
+
+func _zugriff426(fos: FensterOS) -> String:
+	fos.druecken(KEY_R, true)
+	fos.tippen("fsmgmt.msc /computer=SRV-DC01")
+	fos.druecken(KEY_ENTER)
+	var fs = fos.oberstes()
+	check(fs != null and fs.id == "srvfs", "fsmgmt.msc /computer=SRV-DC01")
+	var liste: Tree = fs.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall426.GRUPPE:
+			it.select(0)
+	_finde(fs, Button, "Berechtigungen").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = dlg.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall426.SAM:
+			wahl.select(i)
+	fe["pruefen"].pressed.emit()
+	return fe["ergebnis"].text
+
+
+func _check_fortschritt426(medal: String) -> void:
+	check(Auftraege.medaille("4.26") == medal, "Fortschritt gespeichert: 4.26 = %s (%s)" % [medal, Auftraege.medaille("4.26")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
