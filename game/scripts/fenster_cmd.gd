@@ -120,9 +120,15 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all für Details).\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all für Details).\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
+		"robocopy":
+			if Game.fall and Game.fall.has_method("robocopy"):
+				return Game.fall.robocopy(args)
+			if args.size() < 2:
+				return "ROBOCOPY Quelle Ziel [/E]\n  /E  kopiert Unterverzeichnisse, auch leere."
+			return "FEHLER 3 (0x00000003) Zielverzeichnis wird erstellt %s\nDas System kann den angegebenen Pfad nicht finden." % args[1]
 		"ver":
 			return "\nFenster OS [Version 11.4.2610]"
 		"hostname":

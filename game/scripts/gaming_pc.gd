@@ -135,6 +135,7 @@ var gpu_treiber: Grafiktreiber = null
 var netz_treiber: NetzTreiber = null
 ## Wiederherstellungsumgebung (Automatische Reparatur, Starteinstellungen) oder null
 var chipsatz = null   ## Chipsatz (Auftrag 3.7), sonst null
+var adware = null     ## Adware (Auftrag 3.8), sonst null
 var winre: Wiederherstellung = null
 ## Abgesicherter Modus: "" normal, "minimal", "netzwerk" (mit Netzwerktreibern), "cmd"
 var abgesichert := ""
@@ -1142,6 +1143,10 @@ func port_frei_prompt(p: Port) -> String:
 	var fb := flashback.port_prompt(p)
 	if fb != "":
 		return fb
+	if Game.fall and Game.fall.has_method("usb_prompt"):
+		var fu: String = Game.fall.usb_prompt(p)
+		if fu != "":
+			return fu
 	if p == boot_stick:
 		return "Boot-Stick in %s – [E] abziehen" % p.label_text
 	if p.port_type == "usb_a" and boot_stick == null and Game.fall and Game.fall.werkzeug.has("Boot-Stick"):
@@ -1151,6 +1156,8 @@ func port_frei_prompt(p: Port) -> String:
 
 func port_frei_aktion(p: Port) -> bool:
 	if flashback.port_aktion(p):
+		return true
+	if Game.fall and Game.fall.has_method("usb_aktion") and Game.fall.usb_aktion(p):
 		return true
 	if p == boot_stick:
 		stick_abziehen()
@@ -1319,6 +1326,8 @@ func force_off() -> void:
 
 func _process(real_delta: float) -> void:
 	_boot_pruefen(real_delta * Game.speed)
+	if adware != null and Game.hud and Game.hud.bildschirm:
+		adware.zeit(real_delta * Game.speed, Game.hud.bildschirm.os)
 	gpu_strom.led_aktualisieren()
 	if _kurz and state == S.POST:
 		if t > 0.8:

@@ -74,6 +74,8 @@ func _ready() -> void:
 		_run36.call_deferred()
 	elif Game.auftrag == "3.7":
 		_run37.call_deferred()
+	elif Game.auftrag == "3.8":
+		_run38.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -4972,3 +4974,163 @@ func _run37() -> void:
 
 func _check_fortschritt37(medal: String) -> void:
 	check(Auftraege.medaille("3.7") == medal, "Fortschritt gespeichert: 3.7 = %s (%s)" % [medal, Auftraege.medaille("3.7")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.8 „Vermutlich ein Virus“
+
+func _werbung_zu38(fos: FensterOS) -> void:
+	for w in fos._fenster_ebene.get_children():
+		if w is FensterOSFenster and w.id == "werbung":
+			w.schliessen()
+
+
+func _deinstallieren38(fos: FensterOS, name_: String) -> bool:
+	var aw = fos.starten("appwiz")
+	var liste: Tree = _finde(aw, Tree)
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == name_:
+			it.select(0)
+			_finde(aw, Button, "Deinstallieren").pressed.emit()
+			aw.schliessen()
+			return true
+	aw.schliessen()
+	return false
+
+
+func _run38() -> void:
+	await wait(0.3)
+	var f: Fall38 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var a: Adware = pc.adware
+	check(f is Fall38 and a != null, "Auftrag 3.8: Adware auf dem PC")
+	for q in Fall38.FRAGEN_38:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit", "daten"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.werkzeug.has(Fall38.PLATTE), "Kundin gibt ihre externe Festplatte mit")
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	check(await _warte34(func(): return a.werbung_gesehen > 0, 30.0), "Werbefenster „Suchturbo“ erscheint")
+	check(a.installiert(Adware.TOOLBAR) and a.installiert(Adware.BOOSTER) and a.aktiv(), "Toolbar und Treiber-Booster installiert")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await _os_bild(fos, "3_8_01_werbung")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	if mode == "keine":
+		f.ask_question("neu")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "neu": true, "trojaner": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Bereinigung: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„neu installiert“ und „Trojaner“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt38("keine")
+		_finish()
+		return
+	f.on_monitor_click(m2)
+	_werbung_zu38(fos)
+	if mode != "bronze":
+		bs.verlassen()
+		check(pc.port_frei_aktion(pc.port("usb3_1")) and f.platte_port != null, "Externe Festplatte an USB 3")
+		f.on_monitor_click(m2)
+		_werbung_zu38(fos)
+		if mode == "silber":
+			var aus0 := _cmd23(bs, fos, "robocopy C:\\Users\\schuster E:\\Sicherung")
+			check(not f.gesichert and "ohne /E" in aus0, "robocopy ohne /E kopiert keine Unterordner")
+		var aus := _cmd23(bs, fos, "robocopy C:\\Users\\schuster E:\\Sicherung /E")
+		check(f.gesichert and "Alle Dateien wurden kopiert" in aus, "Datensicherung mit robocopy (%s)" % aus.get_slice("\n", 0))
+		if mode == "shot":
+			await _os_bild(fos, "3_8_02_robocopy")
+		await _fenster_schliessen32(fos)
+	for p in [Adware.TOOLBAR, Adware.BOOSTER, Adware.KONVERTER]:
+		_werbung_zu38(fos)
+		check(_deinstallieren38(fos, p), "Deinstalliert: %s" % p)
+	check(a.programme_weg() and a.aktiv(), "Programme weg, Aktualisierungsdienst im Autostart läuft noch")
+	check(fos.programme.any(func(q): return q[0] == "Kronwerk Office 2024") and f.kunden_geloescht.is_empty(), "Programme der Kundin bleiben")
+	if gm:
+		var si = fos.starten("sicherheit")
+		check(si != null, "Fenster-Sicherheit geöffnet")
+		_finde(si, Button, "Schnellüberprüfung").pressed.emit()
+		check(a.scans.size() == 1 and int(a.scans[0][0]) == 1, "Schnellüberprüfung: 1 Fund (SuchturboUpdate)")
+		if mode == "shot":
+			await _os_bild(fos, "3_8_03_sicherheit")
+		_finde(si, Button, "Aktionen starten").pressed.emit()
+		check(a.rest_entfernt and not a.aktiv(), "Aktionen starten: SuchturboUpdate.exe in Quarantäne")
+		await _fenster_schliessen32(fos)
+		si = fos.starten("sicherheit")
+		_finde(si, Button, "Schnellüberprüfung").pressed.emit()
+		await wait(0.2)
+		check(f.scan_sauber, "Zweite Überprüfung: keine Bedrohungen")
+	else:
+		var tm = fos.starten("taskmgr")
+		var gefunden := false
+		for t in tm.find_children("*", "Tree", true, false):
+			for it in (t as Tree).get_root().get_children():
+				if it.get_text(0) == Adware.REST:
+					it.select(0)
+					gefunden = true
+		_finde(tm, Button, "Deaktivieren").pressed.emit()
+		check(gefunden and not a.rest_aktiv and not a.aktiv(), "Task-Manager: Autostart SuchturboUpdate deaktiviert")
+		if mode == "silber":
+			pass
+	await _fenster_schliessen32(fos)
+	check(a.sauber(), "PC bereinigt")
+	bs.verlassen()
+	if f.platte_port != null:
+		f.platte_abziehen()
+	var w0 := a.werbung_gesehen
+	pc.request_restart()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Nach dem Neustart: Desktop")
+	await wait(20.0)
+	check(a.werbung_gesehen == w0, "Keine Werbefenster mehr")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode != "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+		await wait(1.0)
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f.sicherung_vorher, "Ohne Sicherung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt38("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "sich": true, "inst": true, "scan": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt38(r["medal"])
+	if mode == "shot":
+		await _shot("3_8_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt38(medal: String) -> void:
+	check(Auftraege.medaille("3.8") == medal, "Fortschritt gespeichert: 3.8 = %s (%s)" % [medal, Auftraege.medaille("3.8")])

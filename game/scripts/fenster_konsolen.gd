@@ -18,6 +18,7 @@ static func registrieren(os) -> void:
 		var kennung: String = id
 		os.app_fabriken[kennung] = func(o): return oeffnen(o, kennung)
 	os.app_fabriken["cmd"] = func(o): return FensterCmd.oeffnen(o)
+	os.app_fabriken["sicherheit"] = func(o): return FensterSicherheit.oeffnen(o)
 	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
 
 
@@ -488,7 +489,9 @@ static func _programme(os) -> Control:
 		it.free()
 		Game.add_time(30)
 		if Game.fall:
-			Game.fall.log_event("Programm deinstalliert: " + name_))
+			Game.fall.log_event("Programm deinstalliert: " + name_)
+			if Game.fall.has_method("programm_deinstalliert"):
+				Game.fall.programm_deinstalliert(name_))
 	v.add_child(_knopfleiste([ab]))
 	v.add_child(t)
 	return v
@@ -568,6 +571,7 @@ static func _task_manager(os) -> Control:
 		it.free())
 	v.add_child(t)
 	v.add_child(_knopfleiste([ende]))
+	FensterSicherheit.autostart_bereich(os, v)
 	return v
 
 

@@ -25,6 +25,7 @@ const KATALOG := {
 	"mstsc": ["mstsc", "Remotedesktopverbindung", "monitor", 6],
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
 	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],
+	"fenstersicherheit": ["sicherheit", "Fenster-Sicherheit", "info", 3],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt
