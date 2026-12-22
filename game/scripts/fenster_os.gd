@@ -430,6 +430,8 @@ func ist_gebaut(app: String) -> bool:
 		return FensterAD.verfuegbar()
 	if app in ["srvevt", "srvdienste"]:
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.app != null
+	if app == "ablage":
+		return FensterAD.verfuegbar() and Kundendomaene.aktiv.dateien != null
 	if app == "hwmon":
 		return pc != null and pc.has_method("belastung_umschalten")
 	if app == "smart":
@@ -485,6 +487,10 @@ func ausfuehren(eingabe: String, als_dialog: bool = true) -> String:
 			return ""
 		"shutdown":
 			return _shutdown(z[1], als_dialog)
+	if prog in ["g:", "g:\\"] and ist_gebaut("ablage"):
+		return _unc("\\\\srv-dc01\\ablage", als_dialog)   # Laufwerk G: = \\SRV-DC01\Ablage (Gruppenrichtlinie)
+	if prog.begins_with("\\\\"):
+		return _unc(prog, als_dialog)
 	var e = FensterBefehle.finden(prog)
 	if e == null:
 		var t := "„%s“ wurde nicht gefunden. Vergewissern Sie sich, dass Sie den Namen richtig eingegeben haben, und wiederholen Sie den Vorgang." % eingabe.strip_edges()
@@ -523,6 +529,25 @@ func ausfuehren(eingabe: String, als_dialog: bool = true) -> String:
 		return t3
 	starten(e[0])
 	return ""
+
+
+## Netzwerkpfad wie \\srv-dc01\ablage\verwaltung: öffnet den Datei-Explorer der Freigabe (4.15).
+func _unc(pfad: String, als_dialog: bool) -> String:
+	var teile := pfad.trim_prefix("\\\\").split("\\", false)
+	var host := teile[0].get_slice(".", 0) if teile.size() > 0 else ""
+	var freigabe := teile[1] if teile.size() > 1 else ""
+	if ist_gebaut("ablage") and host == KundenDateien.SERVER.to_lower() and freigabe == KundenDateien.FREIGABE.to_lower():
+		var f := starten("ablage")
+		if f != null and teile.size() > 2 and f.has_meta("zustand"):
+			for o in Kundendomaene.aktiv.dateien.ordner:
+				if str(o).to_lower() == teile[2]:
+					f.get_meta("zustand")["ordner"] = o
+					f.get_meta("zeigen").call()
+		return ""
+	var t := "Auf %s kann nicht zugegriffen werden.\nFehlercode: 0x80070035\nDer Netzwerkpfad wurde nicht gefunden." % pfad
+	if als_dialog:
+		meldung("Netzwerkfehler", t, "fehler")
+	return t
 
 
 func _shutdown(args: Array, als_dialog: bool) -> String:

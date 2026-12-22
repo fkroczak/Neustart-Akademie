@@ -15,6 +15,7 @@ var ip := FEST
 var dhcp := false
 var anschluss := FEST          ## Standard-TCP/IP-Port der Werkstatt-PCs
 var warteschlange := 0         ## hängende Druckaufträge
+var spooler: Druckspooler = null   ## Druckwarteschlange des Werkstatt-PCs mit Aufträgen (6.5), sonst null
 var seiten := 18342
 ## Scan-Ziel im Adressbuch des Geräts (SMB) und das Kennwort des Dienstkontos auf dem Server fs01
 var scan_pfad := "\\\\fs01\\scans"
@@ -100,8 +101,22 @@ func erreichbar(ziel: String) -> bool:
 	return ziel == ip
 
 
+## Aufträge in der Warteschlange am PC.
+func auftraege_anzahl() -> int:
+	return spooler.auftraege.size() if spooler != null else warteschlange
+
+
+## Fehlertext, wenn die Testseite nicht gedruckt wurde.
+func fehler_text() -> String:
+	if spooler != null and spooler.status() != "":
+		return "Der Auftrag wurde in die Warteschlange gestellt, aber nicht gedruckt: %s." % spooler.status()
+	return "Fehler beim Drucken: Der Drucker antwortet nicht (IP_%s)." % anschluss
+
+
 ## Status der Warteschlange am PC (Druckverwaltung).
 func status_am_pc() -> String:
+	if spooler != null and spooler.status() != "":
+		return spooler.status()
 	if erreichbar(anschluss):
 		return "Bereit"
 	return "Fehler – Drucker antwortet nicht"
@@ -202,10 +217,14 @@ func protokoll_zeigen() -> void:
 ## Testseite über den Anschluss des PCs; true = gedruckt.
 func testseite() -> bool:
 	Game.add_time(30)
-	var ok := erreichbar(anschluss)
+	var ok := erreichbar(anschluss) and (spooler == null or spooler.status() == "")
+	if spooler != null and spooler.blockiert():
+		spooler.auftraege.append({"name": "Testseite", "besitzer": "werkstatt", "seiten": 1, "status": "", "defekt": false})
 	if ok:
-		seiten += 1 + warteschlange
+		seiten += 1 + auftraege_anzahl()
 		warteschlange = 0
+		if spooler != null:
+			spooler.auftraege.clear()
 	if Game.fall:
 		Game.fall.log_event("Testseite: %s" % ("gedruckt" if ok else "Fehler, Drucker antwortet nicht"))
 		if Game.fall.has_method("drucker_testseite"):

@@ -30,6 +30,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["intl"] = func(o): return _sprache(o)
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
 	FensterSpeicher.registrieren(os)
+	FensterDateien.registrieren(os)
 	FensterServer.registrieren(os)
 
 
@@ -594,7 +595,7 @@ static func _druckverwaltung(os) -> Control:
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_label("Drucker", 15, AKZENT))
 	var zeilen := func() -> Array:
-		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.warteschlange) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
+		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.auftraege_anzahl()) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
 			["Fenster Druck als PDF", "Bereit", "0", "PORTPROMPT:", "Fenster Druck als PDF"]]
 	var t := _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge", "Anschluss", "Treibername"], zeilen.call(), [140, 220, 70, 130, 200])
 	var hinweis := _label("", 12, Color(0.6, 0.35, 0.0), 700)
@@ -610,8 +611,12 @@ static func _druckverwaltung(os) -> Control:
 		if dr.testseite():
 			os.meldung("Werkstatt-Laser", "Die Testseite wurde an den Drucker gesendet.", "info")
 		else:
-			os.meldung("Werkstatt-Laser", "Fehler beim Drucken: Der Drucker antwortet nicht (IP_%s)." % dr.anschluss, "fehler")
+			os.meldung("Werkstatt-Laser", dr.fehler_text(), "fehler")
 		neu_fuellen.call())
+	var schlange := FensterOSFenster.knopf("Warteschlange öffnen")
+	schlange.pressed.connect(func():
+		if dr != null:
+			FensterDruckauftraege.oeffnen(os, dr, neu_fuellen))
 	var feld := LineEdit.new()
 	feld.placeholder_text = "Anschluss-IP"
 	feld.custom_minimum_size.x = 200
@@ -629,7 +634,7 @@ static func _druckverwaltung(os) -> Control:
 			hinweis.text = "Anschluss IP_%s eingerichtet." % a
 			neu_fuellen.call())
 	feld.text_submitted.connect(func(_x): port.pressed.emit())
-	v.add_child(_knopfleiste([test, feld, port]))
+	v.add_child(_knopfleiste([test, schlange, feld, port]))
 	v.add_child(hinweis)
 	v.add_child(t)
 	return v
@@ -662,6 +667,12 @@ static func _programme(os) -> Control:
 static func _dienste(os) -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var dr: Drucker = Game.net.drucker if Game.net else null
+	var sp: Druckspooler = dr.spooler if dr else null
+	if sp:
+		for d in os.dienste:
+			if d[0] == "Druckwarteschlange":
+				d[2] = "Wird ausgeführt" if sp.dienst_an else ""
 	var t := _tabelle(["Name", "Beschreibung", "Status", "Starttyp"], os.dienste, [230, 300, 90, 110])
 	var setzen := func(status: String):
 		var it := t.get_selected()
@@ -671,6 +682,8 @@ static func _dienste(os) -> Control:
 		for d in os.dienste:
 			if d[0] == it.get_text(0):
 				d[2] = status
+		if sp and it.get_text(0) == "Druckwarteschlange":
+			sp.dienst_setzen(status != "")
 		Game.add_time(5)
 	var an := FensterOSFenster.knopf("Starten")
 	an.pressed.connect(func(): setzen.call("Wird ausgeführt"))
@@ -862,7 +875,14 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
 	feld.add_theme_color_override("font_color", TEXT)
 	v.add_child(feld)
-	v.add_child(_label("Subnetzmaske: 255.255.255.0 · Standardgateway: 10.20.0.1", 12))
+	v.add_child(_label("Subnetzmaske: 255.255.255.0", 12))
+	v.add_child(_label("Standardgateway:", 12))
+	var gw_feld := LineEdit.new()
+	gw_feld.text = str(pc.get("gw_fest")) if pc != null and pc.get("gw_fest") != null else "10.20.0.1"
+	gw_feld.placeholder_text = "Standardgateway"
+	gw_feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	gw_feld.add_theme_color_override("font_color", TEXT)
+	v.add_child(gw_feld)
 	var dns_f: String = str(pc.get("dns_fest")) if pc != null and pc.get("dns_fest") != null else ""
 	var gruppe_dns := ButtonGroup.new()
 	var dns_auto := FensterAD._haken(v, "DNS-Serveradresse automatisch beziehen", dns_f == "")
@@ -885,6 +905,10 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 			if not neu.is_valid_ip_address() or not neu.begins_with("10.20.0."):
 				hinweis.text = "Ungültige Adresse für dieses Netz (10.20.0.x)."
 				return
+		var gw_neu := gw_feld.text.strip_edges()
+		if manuell.button_pressed and (not gw_neu.is_valid_ip_address() or not gw_neu.begins_with("10.20.0.")):
+			hinweis.text = "Das Standardgateway muss im selben Netz liegen (10.20.0.x)."
+			return
 		var dns_neu := ""
 		if dns_manuell.button_pressed:
 			dns_neu = dns_feld.text.strip_edges()
@@ -897,6 +921,12 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 				Game.fall.log_event("TCP/IPv4: DNS-Server %s" % ("automatisch" if dns_neu == "" else "fest " + dns_neu))
 				if Game.fall.has_method("dns_server_geaendert"):
 					Game.fall.dns_server_geaendert(dns_neu)
+		if manuell.button_pressed and pc.get("gw_fest") != null and pc.gw_fest != gw_neu:
+			pc.gw_fest = gw_neu
+			if Game.fall:
+				Game.fall.log_event("TCP/IPv4: Standardgateway %s" % gw_neu)
+				if Game.fall.has_method("gateway_geaendert"):
+					Game.fall.gateway_geaendert(gw_neu)
 		pc.ip_fest = neu
 		Game.add_time(Peripherie.eingabe_zeit(30))
 		if Game.fall:
@@ -908,7 +938,7 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	var ab := FensterOSFenster.knopf("Abbrechen")
 	ab.pressed.connect(f.schliessen)
 	v.add_child(_knopfleiste([ok, ab]))
-	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "ok": ok, "dns_auto": dns_auto, "dns_manuell": dns_manuell, "dns": dns_feld})
+	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "gateway": gw_feld, "ok": ok, "dns_auto": dns_auto, "dns_manuell": dns_manuell, "dns": dns_feld})
 	FensterAD._zeigen(os, f)
 	return f
 
