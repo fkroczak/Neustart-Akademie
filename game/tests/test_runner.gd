@@ -217,6 +217,8 @@ func _ready() -> void:
 		_run430.call_deferred()
 	elif Game.auftrag == "4.31":
 		_run431.call_deferred()
+	elif Game.auftrag == "4.32":
+		_run432.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -13531,3 +13533,117 @@ func _run431() -> void:
 
 func _check_fortschritt431(medal: String) -> void:
 	check(Auftraege.medaille("4.31") == medal, "Fortschritt gespeichert: 4.31 = %s (%s)" % [medal, Auftraege.medaille("4.31")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.32 „Neuer Farblaser – bei Herrn Kaiser fehlt er“
+func _run432() -> void:
+	await wait(0.3)
+	var f: Fall432 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var d: Kundendomaene = f.domaene
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall432 and not f._angewendet() and Fall432.GPO in d.gefiltert_fuer("Mitarbeiter", f._kaiser()), "Auftrag 4.32: GPO für t.kaiser herausgefiltert")
+	check(Fall432.GPO in d.finde("k.berg")["gp_gpos"], "Bei Frau Berg ist das GPO angewendet")
+	for q in Fall432.FRAGEN_432:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("hand")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	var gp: FensterOSFenster
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "gpresult /s nb-kaiser-01 /user kanzlei\\t.kaiser /r")
+		check(f.befund and "Verweigert (Sicherheit)" in t1 and Fall432.GPO in t1, "gpresult: Farblaser-GPO verweigert (Sicherheit)")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_32_01_gpresult")
+		await _fenster_schliessen32(fos)
+		gp = fos.starten("gpmc")
+		check(gp != null and gp.has_meta("baum"), "gpmc.msc: Gruppenrichtlinienverwaltung")
+		gp.get_meta("zeigen").call("gpo:" + Fall432.GPO)
+		check(f.filter_gelesen and Fall432.GRUPPE in (gp.get_meta("text") as Label).text, "GPO zeigt Sicherheitsfilterung Farbdruck")
+		if mode == "shot":
+			await _os_bild(fos, "4_32_02_gpmc")
+	if mode == "keine":
+		# Falle: Filter für alle öffnen
+		check(_gp_waehlen420(gp, "gpo:" + Fall432.GPO), "Farblaser-GPO markiert")
+		_finde(gp, Button, "Sicherheitsfilterung …").pressed.emit()
+		var fd: FensterOSFenster = fos.oberstes()
+		check(fd.id == "gpo_filter", "Dialog Sicherheitsfilterung")
+		var ff: Dictionary = fd.get_meta("felder")
+		(ff["wahl"] as OptionButton).select(0)
+		ff["ok"].pressed.emit()
+		check(f.fuer_alle and d.gpos[Fall432.GPO]["filter"].is_empty(), "Falle: Filter auf Authentifizierte Benutzer (Abzug)")
+		f.kaiser_neu_anmelden()
+		Game.hud.close_dialog()
+		check(f._angewendet(), "Für alle geöffnet: Farblaser kommt an")
+		if bs.aktiv:
+			bs.verlassen()
+		f.save_doc({"fa": true, "alle": true, "hand": true})
+		var rk := f.handover()
+		check(rk["medal"] == "bronze" and rk["false_claims"].size() == 1, "Falle: höchstens Bronze, falsche Angabe (%s)" % rk["medal"])
+		_check_fortschritt432("bronze")
+		_finish()
+		return
+	if gp != null:
+		gp.schliessen()
+	ad = fos.starten("dsa")
+	_ad_ou(ad, "Mitarbeiter")
+	check(_ad_waehlen(ad, Fall432.SAM), "t.kaiser in OU Mitarbeiter")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	var wahl: OptionButton = gf["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall432.GRUPPE:
+			wahl.select(i)
+	gf["hinzu"].pressed.emit()
+	check(f._gruppe_ok(), "t.kaiser in der Gruppe Farbdruck")
+	gd.schliessen()
+	d.gp_update("Mitarbeiter")
+	check(not f._angewendet(), "Gruppenrichtlinienupdate allein reicht nicht (altes Token)")
+	f.talk_customer()
+	f.kaiser_neu_anmelden()
+	Game.hud.close_dialog()
+	check(f.neu_angemeldet and f._angewendet(), "Nach neuer Anmeldung: GPO angewendet")
+	if mode != "bronze":
+		await _fenster_schliessen32(fos)
+		var t2: String = await _cmd23(bs, fos, "gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+		check(f.test_ok and not "Verweigert (Sicherheit)" in t2 and Fall432.GRUPPE in t2, "Test: gpresult zeigt das GPO angewendet")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_32_03_angewendet")
+	if bs.aktiv:
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "gruppe": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt432("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "gruppe": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.32: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt432(r["medal"])
+	if mode == "shot":
+		await _shot("4_32_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt432(medal: String) -> void:
+	check(Auftraege.medaille("4.32") == medal, "Fortschritt gespeichert: 4.32 = %s (%s)" % [medal, Auftraege.medaille("4.32")])

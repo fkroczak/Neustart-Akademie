@@ -3,7 +3,7 @@ extends RefCounted
 ## Gruppenrichtlinienverwaltung (gpmc.msc) der Kundendomäne (Kapitel 4, 4.9): links Gesamtstruktur mit Domäne,
 ## Organisationseinheiten (OU) und ihren verknüpften Gruppenrichtlinienobjekten, rechts Bereich (Verknüpfungen,
 ## Sicherheitsfilterung) und Einstellungen. Wie in der echten Konsole erscheinen nur OUs: Container wie „Users“
-## lassen sich nicht mit Richtlinien verknüpfen. Daten: Kundendomaene.gpos (ab 4.20 veränderbar: neues GPO, Editor für die Bildschirmschoner-Richtlinien, Gruppenrichtlinienupdate je OU). Keine Koordinaten; Fenster im SubViewport.
+## lassen sich nicht mit Richtlinien verknüpfen. Daten: Kundendomaene.gpos (ab 4.20 veränderbar: neues GPO, Editor für die Bildschirmschoner-Richtlinien, Gruppenrichtlinienupdate je OU; ab 4.32 Sicherheitsfilterung). Keine Koordinaten; Fenster im SubViewport.
 
 const AKZENT := Color(0.0, 0.37, 0.72)
 
@@ -59,8 +59,10 @@ static func oeffnen(os) -> FensterOSFenster:
 			var g: Dictionary = Kundendomaene.aktiv.gpos[n]
 			var ou: String = g["ou"]
 			kopf.text = n
-			text.text = "Bereich\n\nVerknüpfungen:  %s\nSicherheitsfilterung:  Authentifizierte Benutzer\nWMI-Filter:  keiner\n\nEinstellungen\n\n%s" % [
-				Kundendomaene.DOMAENE if ou == "" else "%s › %s" % [Kundendomaene.DOMAENE, ou], g["einstellungen"]]
+			var filt: Array = g.get("filter", [])
+			text.text = "Bereich\n\nVerknüpfungen:  %s\nSicherheitsfilterung:  %s\nWMI-Filter:  keiner\n\nEinstellungen\n\n%s" % [
+				Kundendomaene.DOMAENE if ou == "" else "%s › %s" % [Kundendomaene.DOMAENE, ou],
+				", ".join(filt) if not filt.is_empty() else "Authentifizierte Benutzer", g["einstellungen"]]
 			if Game.fall and Game.fall.has_method("gpo_gelesen"):
 				Game.fall.gpo_gelesen(n)
 		elif meta.begins_with("ou:"):
@@ -99,7 +101,14 @@ static func oeffnen(os) -> FensterOSFenster:
 		var n: int = Kundendomaene.aktiv.gp_update(m.substr(3))
 		var md: FensterOSFenster = os.meldung("Gruppenrichtlinienupdate erzwingen", "Für %d Computer in „%s“ wurde ein Gruppenrichtlinienupdate (gpupdate /force) geplant.\n\nErgebnis: %d erfolgreich, 0 Fehler." % [n, m.substr(3), n], "info")
 		md.id = "gp_update")
-	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_bearb, k_upd]))
+	var k_filt := FensterOSFenster.knopf("Sicherheitsfilterung …")
+	k_filt.pressed.connect(func():
+		var m: String = gewaehlt.call()
+		if not m.begins_with("gpo:"):
+			os.meldung("Gruppenrichtlinienverwaltung", "Bitte zuerst ein Gruppenrichtlinienobjekt auswählen.", "info")
+			return
+		filter_dialog(os, m.substr(4), func(): zeigen.call(m)))
+	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_bearb, k_upd, k_filt]))
 	baum.item_selected.connect(func():
 		var it := baum.get_selected()
 		if it != null and str(it.get_metadata(0)) != "":
@@ -110,6 +119,35 @@ static func oeffnen(os) -> FensterOSFenster:
 	dom.select(0)
 	zeigen.call("ou:")
 	Game.add_time(15)
+	return f
+
+
+## Sicherheitsfilterung (4.32): eine Gruppe oder „Authentifizierte Benutzer“ (alle).
+static func filter_dialog(os, gpo: String, fertig: Callable) -> FensterOSFenster:
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var f := FensterAD._dialog(os, "Sicherheitsfilterung – %s" % gpo, 460.0)
+	f.id = "gpo_filter"
+	f.inhalt.add_child(FensterKonsolen._label("Die Einstellungen dieses GPO gelten nur für die folgenden Gruppen, Benutzer und Computer:", 12, FensterAD.TEXT, 420))
+	var wahl := OptionButton.new()
+	wahl.add_item("Authentifizierte Benutzer")
+	for g in d.gruppen:
+		wahl.add_item(g)
+	var akt: Array = d.gpos[gpo].get("filter", [])
+	for i in wahl.item_count:
+		if not akt.is_empty() and wahl.get_item_text(i) == akt[0]:
+			wahl.select(i)
+	f.inhalt.add_child(wahl)
+	var ok := FensterOSFenster.knopf("OK")
+	ok.pressed.connect(func():
+		var t := wahl.get_item_text(wahl.selected)
+		d.gpo_filter(gpo, [] if t == "Authentifizierte Benutzer" else [t])
+		f.schliessen()
+		fertig.call())
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	f.inhalt.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"wahl": wahl, "ok": ok})
+	FensterAD._zeigen(os, f)
 	return f
 
 
@@ -199,14 +237,18 @@ static func gpresult(args: Array) -> String:
 		return "INFO: Der Benutzer \"%s\\%s\" hat keine RSoP-Daten%s." % [Kundendomaene.NETBIOS.to_lower(), sam, "" if system == "" else " auf %s" % system.to_upper()]
 	var ou: String = b.get("gp_ou", b["ou"])
 	var dn := "CN=%s,%s,DC=kanzlei-berg,DC=local" % [b["anzeige"], "CN=Users" if ou == "Users" else "OU=" + ou]
-	var ang: Array = b["gp_gpos"] if b.has("gp_gpos") else d.gpos_fuer(ou)
+	var ang: Array = b["gp_gpos"] if b.has("gp_gpos") else d.gpos_fuer(ou, b)
 	var t := "\nFenster OS-Richtlinienergebnis (RSoP)\n\nBENUTZEREINSTELLUNGEN\n---------------------\n    %s\n" % dn
 	t += "    Letzte Anwendung der Gruppenrichtlinie: %s\n    Gruppenrichtlinie wurde angewendet von: %s.%s\n    Computer: %s\n\n" % [b.get("gp_zeit", "22.12.2026 um 08:12:40"), Kundendomaene.DC, Kundendomaene.DOMAENE, str(b.get("pc", "")).to_upper()]
 	t += "    Angewendete Gruppenrichtlinienobjekte\n    -------------------------------------\n"
 	t += ("\n".join(ang.map(func(x): return "        " + x)) if not ang.is_empty() else "        Nicht zutreffend") + "\n\n"
-	t += "    Die folgenden Gruppenrichtlinien wurden nicht angewendet, da sie herausgefiltert wurden\n    ---------------------------------------------------------------------------------------\n        Default Domain Policy\n            Filterung:  Nicht angewendet (Leer)\n\n"
+	t += "    Die folgenden Gruppenrichtlinien wurden nicht angewendet, da sie herausgefiltert wurden\n    ---------------------------------------------------------------------------------------\n        Default Domain Policy\n            Filterung:  Nicht angewendet (Leer)\n"
+	for n in d.gpos_fuer(ou):
+		if not n in ang and d.gpos[n].has("filter") and not d.gpos[n]["filter"].is_empty():
+			t += "        %s\n            Filterung:  Verweigert (Sicherheit)\n" % n
+	t += "\n"
 	t += "    Der Benutzer ist Mitglied der folgenden Sicherheitsgruppen\n    ----------------------------------------------------------\n        Domänen-Benutzer\n"
-	for g in b["gruppen"]:
+	for g in b.get("token", b["gruppen"]):  # Stand der Anmeldung (Token)
 		t += "        %s\n" % g
 	if Game.fall and Game.fall.has_method("gpresult"):
 		Game.fall.gpresult(sam, true)

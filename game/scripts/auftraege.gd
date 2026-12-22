@@ -70,6 +70,7 @@ const KATALOG := [
 	{"id": "4.29", "kapitel": 4, "titel": "„Mitarbeiter fristlos raus – alle Zugänge sperren“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.30", "kapitel": 4, "titel": "„Die Versicherung verlangt MFA für alle“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.31", "kapitel": 4, "titel": "„Desktop leer, alle Dateien weg“", "richtzeit": 20, "spielbar": true},
+	{"id": "4.32", "kapitel": 4, "titel": "„Neuer Farblaser – bei Herrn Kaiser fehlt er“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
