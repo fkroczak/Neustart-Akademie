@@ -405,6 +405,8 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 		Kundendomaene.status(b), "ja" if b["aendern"] else "nein", ", ".join(["Domänen-Benutzer"] + b["gruppen"])]
 	if b["gesperrt"]:
 		t += "\n\nDas Konto ist nach %d Fehlversuchen gesperrt (Kontosperrungsrichtlinie: 5 Versuche)." % b["fehlversuche"]
+	if b.has("ablauf_tage"):
+		t += "\nKonto läuft ab: %s" % ("Nie" if b["ablauf_tage"] == null else "Ende des " + KundenWeb.datum(int(b["ablauf_tage"])) + (" (abgelaufen)" if int(b["ablauf_tage"]) < 0 else ""))
 	if Game.fall and Game.fall.has_method("ad_eigenschaften"):
 		Game.fall.ad_eigenschaften(sam)
 	var m: FensterOSFenster = os.meldung("Eigenschaften von %s" % b["anzeige"], t, "info")
@@ -417,6 +419,15 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 	leiste0.add_child(ku)
 	leiste0.move_child(ku, 0)
 	m.set_meta("umbenennen", ku)
+	if b.has("ablauf_tage"):
+		var ka := FensterOSFenster.knopf("Kontoablauf …")
+		ka.custom_minimum_size.x = 120
+		ka.pressed.connect(func():
+			m.schliessen()
+			ablauf_dialog(os, sam))
+		leiste0.add_child(ka)
+		leiste0.move_child(ka, 1)
+		m.set_meta("ablauf", ka)
 	if b["gesperrt"]:
 		# wie im Original: Registerkarte „Konto“, „Konto entsperren“
 		var leiste: HBoxContainer = m.inhalt.get_child(m.inhalt.get_child_count() - 1)
@@ -429,6 +440,32 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 		leiste.move_child(k, 0)
 		m.set_meta("entsperren", k)
 	return m
+
+
+## Registerkarte „Konto“, „Konto läuft ab“: Nie oder Ende eines Tages (4.25). Vorschläge: Vertragsende laut
+## Personalabteilung des Falls (`ablauf_vorschlaege()`), sonst ein halbes und ein ganzes Jahr.
+static func ablauf_dialog(os, sam: String) -> FensterOSFenster:
+	var f := _dialog(os, "Konto läuft ab – %s" % sam, 380)
+	f.id = "ad_ablauf"
+	f.text("Konto läuft ab:", 13)
+	var tage: Array = Game.fall.ablauf_vorschlaege() if Game.fall and Game.fall.has_method("ablauf_vorschlaege") else [182, 365]
+	var knoepfe: Array = []
+	var nie := FensterOSFenster.knopf("Nie")
+	nie.pressed.connect(func():
+		Kundendomaene.aktiv.ablauf_setzen(sam, null)
+		f.schliessen())
+	knoepfe.append(nie)
+	for t in tage:
+		var tg: int = t
+		var b := FensterOSFenster.knopf("Ende des " + KundenWeb.datum(tg))
+		b.pressed.connect(func():
+			Kundendomaene.aktiv.ablauf_setzen(sam, tg)
+			f.schliessen())
+		knoepfe.append(b)
+	for k in knoepfe:
+		f.inhalt.add_child(k)
+	_zeigen(os, f)
+	return f
 
 
 ## Umbenennen wie im Original (Kontextmenü „Umbenennen“): Vorname, Nachname, Anzeigename, Anmeldename (4.18).

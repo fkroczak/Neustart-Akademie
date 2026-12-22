@@ -16,6 +16,7 @@ const KUNDEN := [
 	["Frau Schulte", "Schule"], ["Herr Costa", "Handwerksbetrieb"], ["Frau Wagner", "Privatkundin"],
 ]
 const GERAETE := ["Office-PC", "Büro-PC", "Mini-Tower"]
+const ANSCHLUSS_GERAET := {"alt": "älterer Büro-PC (VGA/DVI)", "usbc": "neuer PC (nur USB-C)"}
 
 ## Speicherort; Tests setzen einen eigenen Pfad.
 static var pfad := "user://tagesauftraege.cfg"
@@ -112,16 +113,32 @@ static func zufallskunde(rng: RandomNumberGenerator, datum: String, nr: int, nam
 	for f in fehler:
 		minuten += int(f["richtzeit"])
 	minuten += 5   # Annahme, Übergabe
+	var geraet := _geraet(fehler, rng)
+	var anschluss := _anschluss(datum, nr, geraet)
+	if anschluss != "standard":
+		geraet = ANSCHLUSS_GERAET[anschluss]
 	return {
 		"datum": datum,
 		"nr": nr,
+		"anschluss": anschluss,
 		"kunde": k[0], "art": k[1],
-		"geraet": _geraet(fehler, rng),
+		"geraet": geraet,
 		"titel": fehler[0]["titel"],
 		"fehler": fehler.map(func(f): return f["id"]),
 		"richtzeit": minuten,
 		"lohn": roundi(minuten * LOHN_JE_MINUTE),
 	}
+
+
+## Gelegentlich ein älterer PC nur mit VGA/DVI oder ein moderner nur mit USB-C (Bild), damit jede Werkbank
+## gebraucht wird. Eigener Zufall je Kunde, damit die übrige Auswahl gleich bleibt; Gaming-PCs bleiben, wie sie sind.
+static func _anschluss(datum: String, nr: int, geraet: String) -> String:
+	if not geraet in GERAETE:
+		return "standard"
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("anschluss-%s-%d" % [datum, nr])
+	var x := r.randf()
+	return "alt" if x < 0.2 else ("usbc" if x < 0.4 else "standard")
 
 
 ## Gerätetyp passend zum Fehler (Fehlerkatalog-Feld geraet), sonst ein zufälliges Office-Gerät.

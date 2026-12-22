@@ -124,4 +124,6 @@ func get_inspect_text() -> String:
 		t += "\n\nEingesteckt: " + plug.get_inspect_text()
 	else:
 		t += "\n\nZustand: frei"
+	if Game.fall and Game.fall.has_method("port_gelesen"):
+		Game.fall.port_gelesen(self)
 	return t

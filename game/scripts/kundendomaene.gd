@@ -58,6 +58,7 @@ var protokoll: Array = []        ## [Art, Anmeldename, Detail]
 var gpos: Dictionary = {}
 var app: KundenAppServer = null  ## Anwendungsserver SRV-APP01 (Auftrag 4.13), sonst null
 var dateien: KundenDateien = null  ## Freigabe \\SRV-DC01\Ablage mit Schattenkopien (Auftrag 4.15), sonst null
+var web: KundenWeb = null  ## Intranet auf SRV-APP01 mit HTTPS-Zertifikat (Auftrag 4.24), sonst null
 
 
 static func neu() -> Kundendomaene:
@@ -400,4 +401,16 @@ static func status(b: Dictionary) -> String:
 		return "Deaktiviert"
 	if b["gesperrt"]:
 		return "Gesperrt"
+	if b.get("ablauf_tage") != null and int(b["ablauf_tage"]) < 0:
+		return "Abgelaufen"
 	return "Aktiv"
+
+
+## Kontoablauf (Registerkarte „Konto“, „Konto läuft ab“, 4.25): Tage ab heute, null = nie.
+func ablauf_setzen(sam: String, tage: Variant) -> void:
+	var b = finde(sam)
+	if b == null:
+		return
+	b["ablauf_tage"] = tage
+	Game.add_time(15)
+	_log("Kontoablauf geändert", sam, "nie" if tage == null else "Ende des " + KundenWeb.datum(int(tage)))

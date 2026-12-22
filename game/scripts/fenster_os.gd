@@ -430,6 +430,8 @@ func ist_gebaut(app: String) -> bool:
 		return FensterAD.verfuegbar()
 	if app in ["srvevt", "srvdienste"]:
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.app != null
+	if app in ["intranet", "inetmgr"]:
+		return FensterAD.verfuegbar() and Kundendomaene.aktiv.web != null
 	if app == "ablage":
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.dateien != null
 	if app == "hwmon":
@@ -950,7 +952,7 @@ func uhr_text() -> String:
 		var teile: PackedStringArray = str(cmos.uhr_text()).split(" ")
 		if teile.size() == 2:
 			return "%s\n%s" % [teile[1], teile[0]]
-	var now := int(Fall1.START_CLOCK + (Game.fall.game_time if Game.fall else 0.0))
+	var now := int(Fall1.START_CLOCK + (Game.fall.game_time if Game.fall else 0.0)) + int(pc.get("uhr_versatz") if pc and pc.get("uhr_versatz") != null else 0)
 	var d := Time.get_date_dict_from_system()
 	return "%02d:%02d\n%02d.%02d.%d" % [now / 3600 % 24, (now / 60) % 60, d["day"], d["month"], d["year"]]
 

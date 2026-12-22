@@ -295,6 +295,8 @@ func _desk_items() -> void:
 		c.add_plug(v[0], "%s (Ende A)" % v[1], v[2], rest(x, -0.27, PI, 0.004))
 		c.add_plug(v[0], "%s (Ende B)" % v[1], v[2], rest(x, -0.12, PI, 0.004))
 		cables[v[0]] = c
+		if v[0] == "usbc":
+			c.set_meta("aufdruck", "USB-C Full-Featured · 40 Gbit/s · 240 W (Bild, Daten, Laden)")
 	# Tastatur und Maus (USB-A, Kabel fest am Gerät)
 	# Aus Spielersicht (Blick nach +Z) liegt +X links: Tastatur vor dem Monitor, Maus rechts daneben.
 	cables["kbd"] = _usb_device("tastatur", Vector3(0.42, TOP, -0.25), -0.02)

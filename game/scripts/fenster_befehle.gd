@@ -39,6 +39,8 @@ const KATALOG := {
 	"gpmc.msc": ["gpmc", "Gruppenrichtlinienverwaltung", "verwaltung", 4],
 	"admin.wolke365.de": ["wolke", "Wolke 365 Admin Center", "netz", 4],
 	"geraete.wolke365.de": ["geraete", "Wolke 365 Geräteverwaltung", "netz", 4],
+	"intranet.kanzlei-berg.local": ["intranet", "Intranet Kanzlei Berg", "netz", 4],
+	"inetmgr": ["inetmgr", "Webserver-Manager", "verwaltung", 4],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt
@@ -48,6 +50,8 @@ const ALIASE := {
 	"compmgmt": "compmgmt.msc", "cleanmgr.exe": "cleanmgr", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc", "gpmc": "gpmc.msc",
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
 	"https://geraete.wolke365.de": "geraete.wolke365.de",
+	"https://intranet.kanzlei-berg.local": "intranet.kanzlei-berg.local", "intranet": "intranet.kanzlei-berg.local",
+	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr",
 }
 
 

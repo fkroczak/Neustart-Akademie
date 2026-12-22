@@ -33,6 +33,10 @@ var _auflage := Vector3.ZERO
 var carried := false
 ## Firmware-Logo beim POST und Benutzername im OS (je Kundengerät)
 var post_logo := "KRONWERK"
+## Anschlussausstattung der I/O-Blende (vor dem Einfügen in den Baum setzen): "standard" = DP + HDMI der iGPU,
+## "alt" = älterer Büro-PC mit VGA und DVI-D (passt nur an Werkbank 1), "usbc" = moderner PC, Bild nur über
+## USB-C mit DisplayPort-Alt-Mode (passt nur an Werkbank 3).
+var bauform := "standard"
 var os_benutzer := "albers"
 var c14: Port
 var ports: Dictionary = {}
@@ -146,14 +150,37 @@ func _build_rear() -> void:
 	var x1 := -0.065
 	var x2 := -0.028
 	var z := rz + 0.002
-	_port("dp", "dp", "DisplayPort (Mainboard)", Vector3(x1, 0.275, z), Vector2(0.016, 0.0065), BLACK, true, false, "DisplayPort 1.4 der integrierten Grafik (iGPU).\nAktiv, weil keine Grafikkarte verbaut ist.")
-	_port("hdmi", "hdmi", "HDMI (Mainboard)", Vector3(x2, 0.275, z), Vector2(0.015, 0.0055), BLACK, true, false, "HDMI 2.0 der integrierten Grafik (iGPU).")
-	_port("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.")
-	_port("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.")
-	_port("usb3_1", "usb_a", "USB-A 3.2 Gen 1", Vector3(x1, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.")
-	_port("usb3_2", "usb_a", "USB-A 3.2 Gen 1", Vector3(x2, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.")
-	_port("usbc", "usbc", "USB-C 3.2 Gen 2", Vector3(x1, 0.2, z), Vector2(0.009, 0.0035), BLACK, false, false, "USB-C, 10 Gbit/s – nur Daten.\nKein DisplayPort-Symbol daneben: Dieser Port liefert KEIN Bild!")
-	_port("rj45", "rj45", "Ethernet RJ45 (1 GbE)", Vector3(x2, 0.2, z), Vector2(0.016, 0.013), BLACK, false, false, "Netzwerk 1 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.")
+	match bauform:
+		"alt":
+			# Büro-PC um 2014: Bildausgänge der iGPU als VGA (D-Sub 15, analog) und DVI-D (digital), USB 2.0/3.0
+			_port("vga", "vga", "VGA (D-Sub 15, Mainboard)", Vector3(-0.045, 0.278, z), Vector2(0.031, 0.011), Color(0.15, 0.25, 0.7), true, false, "VGA (D-Sub, 15-polig, blau): analoges Bildsignal der integrierten Grafik.\nPasst an ältere Monitore (Werkbank 1). Schrauben handfest anziehen.")
+			_port("dvi", "dvi", "DVI-D (Mainboard)", Vector3(-0.045, 0.262, z), Vector2(0.037, 0.011), Color(0.92, 0.92, 0.9), true, false, "DVI-D (weiß, digital) der integrierten Grafik.\nKein HDMI und kein DisplayPort an diesem älteren PC.")
+			_port("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.244, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.")
+			_port("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.244, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.")
+			_port("usb3_1", "usb_a", "USB-A 3.0", Vector3(x1, 0.222, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.0 (5 Gbit/s), blau.")
+			_port("usb3_2", "usb_a", "USB-A 3.0", Vector3(x2, 0.222, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.0 (5 Gbit/s), blau.")
+			_port("rj45", "rj45", "Ethernet RJ45 (1 GbE)", Vector3(x2, 0.2, z), Vector2(0.016, 0.013), BLACK, false, false, "Netzwerk 1 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.")
+		"usbc":
+			# Moderner PC: Bild nur über USB-C mit DisplayPort-Alt-Mode (DP-Symbol), kein HDMI/DP
+			_port("usbc", "usbc", "USB-C 40 Gbit/s mit DisplayPort", Vector3(x1, 0.275, z), Vector2(0.009, 0.0035), BLACK, true, false, "USB-C mit DisplayPort-Alt-Mode (DP-Symbol daneben): liefert Bild über ein USB-C-Kabel.\nPasst an Monitore mit USB-C-Eingang (Werkbank 3).")
+			_port("usbc2", "usbc", "USB-C 10 Gbit/s (nur Daten)", Vector3(x2, 0.275, z), Vector2(0.009, 0.0035), BLACK, false, false, "USB-C 3.2 Gen 2, nur Daten und Laden – kein DP-Symbol, also kein Bild. Für Sticks, Festplatten, Headsets.")
+			# Aufdrucke neben den Buchsen, lesbar von hinten (Rückseite zeigt nach +Z); aus dieser Sicht liegt lokal +X rechts
+			Build.label(self, "DP", Vector3(x1 + 0.011, 0.275, z + 0.0005), 14, Color(0.85, 0.85, 0.85), 0.00025)
+			Build.label(self, "SS10", Vector3(x2 + 0.013, 0.275, z + 0.0005), 11, Color(0.85, 0.85, 0.85), 0.00025)
+			_port("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.")
+			_port("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.")
+			_port("usb3_1", "usb_a", "USB-A 3.2 Gen 2", Vector3(x1, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 2 (10 Gbit/s).")
+			_port("usb3_2", "usb_a", "USB-A 3.2 Gen 2", Vector3(x2, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 2 (10 Gbit/s).")
+			_port("rj45", "rj45", "Ethernet RJ45 (2,5 GbE)", Vector3(x2, 0.2, z), Vector2(0.016, 0.013), BLACK, false, false, "Netzwerk 2,5 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.")
+		_:
+			_port("dp", "dp", "DisplayPort (Mainboard)", Vector3(x1, 0.275, z), Vector2(0.016, 0.0065), BLACK, true, false, "DisplayPort 1.4 der integrierten Grafik (iGPU).\nAktiv, weil keine Grafikkarte verbaut ist.")
+			_port("hdmi", "hdmi", "HDMI (Mainboard)", Vector3(x2, 0.275, z), Vector2(0.015, 0.0055), BLACK, true, false, "HDMI 2.0 der integrierten Grafik (iGPU).")
+			_port("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.")
+			_port("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.")
+			_port("usb3_1", "usb_a", "USB-A 3.2 Gen 1", Vector3(x1, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.")
+			_port("usb3_2", "usb_a", "USB-A 3.2 Gen 1", Vector3(x2, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 1 (5 Gbit/s), blau.")
+			_port("usbc", "usbc", "USB-C 3.2 Gen 2", Vector3(x1, 0.2, z), Vector2(0.009, 0.0035), BLACK, false, false, "USB-C, 10 Gbit/s – nur Daten.\nKein DisplayPort-Symbol daneben: Dieser Port liefert KEIN Bild!")
+			_port("rj45", "rj45", "Ethernet RJ45 (1 GbE)", Vector3(x2, 0.2, z), Vector2(0.016, 0.013), BLACK, false, false, "Netzwerk 1 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.")
 	_port("line_in", "klinke", "Audio Line-In (blau)", Vector3(-0.072, 0.172, z), Vector2(0.008, 0.008), Color(0.3, 0.5, 0.9), false, false, "Line-In, 3,5 mm (blau).")
 	_port("line_out", "klinke", "Audio Line-Out (grün)", Vector3(-0.047, 0.172, z), Vector2(0.008, 0.008), Color(0.3, 0.8, 0.3), false, false, "Line-Out / Lautsprecher, 3,5 mm (grün).")
 	_port("mic", "klinke", "Mikrofon (rosa)", Vector3(-0.022, 0.172, z), Vector2(0.008, 0.008), Color(0.95, 0.5, 0.7), false, false, "Mikrofon-Eingang, 3,5 mm (rosa).")
@@ -215,7 +242,7 @@ func _port(id: String, type: String, lbl: String, pos: Vector3, size: Vector2, c
 
 
 func port(id: String) -> Port:
-	return ports[id]
+	return ports.get(id)
 
 
 ## Mehrere Bildschirme (Win+P): "pc" Nur PC-Bildschirm, "duplizieren", "erweitern", "zweiter" Nur zweiter Bildschirm.
@@ -224,6 +251,9 @@ var audio: PcAudio = null   ## Sound und Mikrofonzugriff (6.6), null = alles in 
 var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 var dns_fest := ""  ## fest eingetragener DNS-Server (leer = automatisch per DHCP), 5.6
 var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); richtig ist die Firewall 10.20.0.1
+var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer = empfohlen (native des Monitors), 6.9
+var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
+var uhr_versatz := 0   ## Abweichung der Systemuhr in Sekunden (ohne Zeitsynchronisierung, 4.23); Taskleiste und time /t
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".
@@ -239,6 +269,21 @@ func bild_modus(mon) -> String:
 
 
 ## Erkannte Bildschirme an diesem PC (Kabel steckt, Monitor hat Strom; die Eingangswahl des Monitors spielt keine Rolle).
+## Auflösung, die Fenster OS an diesen Monitor schickt.
+func aufloesung_fuer(mon) -> String:
+	return aufloesung if aufloesung != "" else mon.nativ()
+
+
+## Warum das Bild auf diesem Monitor unscharf ist (leer = scharf): "skaliert", "schatten".
+func bild_unschaerfe(p: Port, mon) -> Array:
+	var r: Array = []
+	if aufloesung_fuer(mon) != mon.nativ():
+		r.append("skaliert")
+	if vga_schatten and p != null and p.port_type == "vga":
+		r.append("schatten")
+	return r
+
+
 func erkannte_bildschirme() -> Array:
 	var liste: Array = []
 	for m in Game.monitors:
@@ -268,6 +313,9 @@ func has_power() -> bool:
 
 ## Liefert dieser Ausgang gerade ein Bild? Beim Office-PC jeder Bildausgang (iGPU).
 func liefert_bild(p: Port) -> bool:
+	# USB-C-Kabel mit nur USB-2.0-Adern (reine Ladekabel) führen keine Highspeed-Paare: kein DisplayPort-Alt-Mode (6.10)
+	if p.plug != null and p.plug.cable != null and p.plug.cable.get_meta("nur_usb2", false):
+		return false
 	return p.video and p.device == self
 
 

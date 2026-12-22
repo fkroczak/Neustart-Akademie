@@ -56,6 +56,13 @@ func kunde() -> Dictionary:
 		"info": "%s, %s. Hat den PC mitgebracht." % [name_, rolle], "farbe": Color(0.35, 0.3, 0.45)}
 
 
+## Gelegentlich ein älterer PC (VGA/DVI) oder ein moderner (Bild nur über USB-C).
+func neuer_pc() -> OfficePC:
+	var pc := OfficePC.new()
+	pc.bauform = str(auftrag.get("anschluss", "standard"))
+	return pc
+
+
 ## Baut nur die Fehler dieses Kunden ein.
 func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
 	c13.insert_into(pc.c14, not hat("hw-kaltgeraet-lose"), true)
