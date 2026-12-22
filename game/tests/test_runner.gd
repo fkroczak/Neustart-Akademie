@@ -100,6 +100,8 @@ func _ready() -> void:
 		_run54.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
+	elif Game.auftrag == "6.2":
+		_run62.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6488,3 +6490,111 @@ func _shot_drucker61() -> void:
 
 func _check_fortschritt61(medal: String) -> void:
 	check(Auftraege.medaille("6.1") == medal, "Fortschritt gespeichert: 6.1 = %s (%s)" % [medal, Auftraege.medaille("6.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.2 „Zweiter Monitor bleibt schwarz“
+
+func _run62() -> void:
+	await wait(0.3)
+	var f: Fall62 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var m2: Monitor = f.zweiter
+	check(f is Fall62 and m2 != null and m2.eingang == "dp" and pc.projektion == "pc", "Auftrag 6.2: zweiter Monitor auf DP fest, Projektion „Nur PC-Bildschirm“")
+	for q in Fall62.FRAGEN_62:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "kabel"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	check(wb.monitor.shows_desktop() and m2.shown.begins_with("nosignal") and "DisplayPort" in m2.status_text(), "Monitor 1 Desktop, Monitor 2 „Kein Signal – DisplayPort“")
+	if mode == "shot":
+		await _shot_monitore62("6_2_01_kein_signal")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt62("keine")
+		_finish()
+		return
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	if gm:
+		var an: FensterOSFenster = fos.starten("desk")
+		await wait(0.2)
+		check(f.anzeige_gesehen and an != null, "desk.cpl: 2 Bildschirme erkannt, „Nur auf 1 anzeigen“")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "6_2_02_anzeige")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	m2.eingang_wechseln()
+	await wait(0.5)
+	check(m2.eingang == "auto" and f.eingang_gesehen and m2.shown.begins_with("nosignal"), "Eingang Automatisch: weiter kein Bild (Nur PC-Bildschirm)")
+	f.on_monitor_click(wb.monitor)
+	await wait(0.3)
+	if mode == "bronze":
+		var pj: FensterOSFenster = fos.starten("projizieren")
+		(_finde(pj, Button, "Duplizieren") as Button).pressed.emit()
+		await wait(0.5)
+		check(pc.projektion == "duplizieren" and m2.shown.begins_with("desktop"), "Duplizieren: zweiter Monitor zeigt dasselbe Bild")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Duplizieren statt Erweitern, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt62("bronze")
+		_finish()
+		return
+	# Win+P
+	bs.taste(KEY_META, true)
+	bs.taste(KEY_P, true)
+	bs.taste(KEY_META, false)
+	await wait(0.2)
+	var proj = fos.oberstes()
+	check(proj != null and proj.id == "projizieren", "Win+P öffnet „Projizieren“")
+	if mode == "shot":
+		await _os_bild(fos, "6_2_03_projizieren")
+	(_finde(proj, Button, "Erweitern") as Button).pressed.emit()
+	await wait(0.5)
+	check(pc.projektion == "erweitern" and m2.shown.begins_with("erweitert") and wb.monitor.shows_desktop(), "Erweitern: zweiter Bildschirm zeigt den erweiterten Desktop")
+	fos.starten("desk")
+	await wait(0.2)
+	check(f.getestet, "desk.cpl nach der Behebung: „Diese Anzeigen erweitern“")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "shot":
+		await _shot_monitore62("6_2_04_erweitert")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt62(r["medal"])
+	if mode == "shot":
+		await _shot("6_2_05_ergebnis")
+	_finish()
+
+
+func _shot_monitore62(name: String) -> void:
+	var wb: Workbench = Game.benches[1]
+	var ziel: Vector3 = wb.to_global(Vector3(-0.15, Workbench.TOP + 0.35, 0.15))
+	var stand := Vector3(ziel.x, 0, 2.5)
+	Game.hud.show_help(false)
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot(name)
+
+
+func _check_fortschritt62(medal: String) -> void:
+	check(Auftraege.medaille("6.2") == medal, "Fortschritt gespeichert: 6.2 = %s (%s)" % [medal, Auftraege.medaille("6.2")])

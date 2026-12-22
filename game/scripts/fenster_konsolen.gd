@@ -25,6 +25,8 @@ static func registrieren(os) -> void:
 	os.app_fabriken["geraete"] = func(o): return FensterGeraete.oeffnen(o)
 	os.app_fabriken["srvfs"] = func(o): return FensterAD.freigaben(o)
 	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
+	os.app_fabriken["desk"] = func(o): return _anzeige(o)
+	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
 
 
 static func oeffnen(os, id: String) -> FensterOSFenster:
@@ -476,6 +478,63 @@ static func _gb(gb: float) -> String:
 
 
 # ---------------------------------------------------------------- Software und Dienste
+
+const PROJEKTION := {"pc": "Nur PC-Bildschirm", "duplizieren": "Duplizieren", "erweitern": "Erweitern", "zweiter": "Nur zweiter Bildschirm"}
+const PROJEKTION_ANZEIGE := {"pc": "Nur auf 1 anzeigen", "duplizieren": "Diese Anzeigen duplizieren", "erweitern": "Diese Anzeigen erweitern", "zweiter": "Nur auf 2 anzeigen"}
+
+
+static func _projektion_setzen(os, modus: String) -> void:
+	if os.pc == null or not "projektion" in os.pc:
+		return
+	os.pc.projektion = modus
+	Game.add_time(5)
+	if Game.fall:
+		Game.fall.log_event("Projizieren: " + PROJEKTION[modus])
+		if Game.fall.has_method("projektion_gesetzt"):
+			Game.fall.projektion_gesetzt(modus)
+
+
+## Win+P „Projizieren“: vier Modi für mehrere Bildschirme.
+static func _projizieren(os) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Projizieren", "monitor")
+	f.custom_minimum_size = Vector2(360, 0)
+	var aktuell: String = os.pc.projektion if os.pc and "projektion" in os.pc else "pc"
+	for m in PROJEKTION:
+		var modus: String = m
+		var b := FensterOSFenster.knopf(PROJEKTION[modus] + ("   (aktiv)" if modus == aktuell else ""), modus == aktuell)
+		b.custom_minimum_size.x = 320
+		b.pressed.connect(func():
+			_projektion_setzen(os, modus)
+			f.schliessen())
+		f.inhalt.add_child(b)
+	return f
+
+
+## Anzeigeeinstellungen (desk.cpl): erkannte Bildschirme und „Mehrere Bildschirme“.
+static func _anzeige(os) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Anzeigeeinstellungen", "monitor")
+	f.custom_minimum_size = Vector2(560, 0)
+	var liste: Array = os.pc.erkannte_bildschirme() if os.pc and os.pc.has_method("erkannte_bildschirme") else []
+	var modus: String = os.pc.projektion if os.pc and "projektion" in os.pc else "pc"
+	f.text("System > Anzeige", 15, AKZENT)
+	f.text("Erkannte Bildschirme: %d" % maxi(liste.size(), 1))
+	for i in liste.size():
+		f.text("   %d  %s" % [i + 1, liste[i].model_name])
+	f.text("Mehrere Bildschirme: %s" % (PROJEKTION_ANZEIGE[modus] if liste.size() > 1 else "–"))
+	if Game.fall and Game.fall.has_method("anzeige_gelesen"):
+		Game.fall.anzeige_gelesen(liste.size(), modus)
+	var knoepfe: Array = []
+	for m in PROJEKTION_ANZEIGE:
+		var mo: String = m
+		var b := FensterOSFenster.knopf(PROJEKTION_ANZEIGE[mo])
+		b.pressed.connect(func():
+			_projektion_setzen(os, mo)
+			f.schliessen())
+		knoepfe.append(b)
+	f.inhalt.add_child(_knopfleiste(knoepfe.slice(0, 2)))
+	f.inhalt.add_child(_knopfleiste(knoepfe.slice(2, 4)))
+	return f
+
 
 ## Druckverwaltung: Warteschlangen mit Status und Anschluss (Standard-TCP/IP-Port), Testseite, Anschluss ändern (6.1).
 static func _druckverwaltung(os) -> Control:

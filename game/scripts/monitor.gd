@@ -18,6 +18,8 @@ var shown := "?"
 var _screen_mat: StandardMaterial3D
 var _screen_label: Label3D
 var _pc = null           ## zuletzt angezeigter Kunden-PC (POST-Logo, Benutzername)
+var eingang := "auto"    ## Eingangswahl im Monitormenü: "auto" oder ein Eingangstyp ("hdmi", "dp" …)
+var zweitbildschirm := false   ## zweiter Bildschirm eines Arbeitsplatzes (Win+P wirkt auf ihn, 6.2)
 
 
 func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Monitor:
@@ -49,6 +51,9 @@ func _ready() -> void:
 	body.on_interact = func(_p): Game.fall.on_monitor_click(self)
 	if arm:
 		body.on_alt = func(_p): swivel()
+	else:
+		body.prompt_cb = func(_p): return "%s – [E] Bildschirm benutzen · [R] Eingang wählen (Monitormenü)" % model_name
+		body.on_alt = func(_p): eingang_wechseln()
 	body.inspect_cb = func(): return _inspect()
 	_screen_mat = StandardMaterial3D.new()
 	_screen_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -145,11 +150,34 @@ func port_by_type(t: String) -> Port:
 	return null
 
 
+## Monitormenü: Eingang der Reihe nach umschalten (Automatik, dann jeder Eingang).
+func eingang_wechseln() -> void:
+	var liste: Array = ["auto"]
+	for i in inputs:
+		liste.append(i[0])
+	eingang = liste[(liste.find(eingang) + 1) % liste.size()]
+	Game.add_time(5)
+	Game.msg("%s: Eingang %s" % [model_name, eingang_name()])
+	if Game.fall:
+		Game.fall.log_event("Monitor-Eingang: " + eingang_name())
+		if Game.fall.has_method("monitor_eingang"):
+			Game.fall.monitor_eingang(self, eingang)
+
+
+func eingang_name() -> String:
+	for i in inputs:
+		if i[0] == eingang:
+			return str(i[1])
+	return "Automatisch"
+
+
 ## Liefert [Monitor-Port, Gegenstelle-Port] des gesteckten Kabels. Wie echte Monitore mit
-## Eingangs-Automatik wird ein Eingang mit Bildsignal vom PC bevorzugt.
+## Eingangs-Automatik wird ein Eingang mit Bildsignal vom PC bevorzugt; ein fest gewählter Eingang gilt allein.
 func current_source(pc = null) -> Variant:
 	var erste = null
 	for p in ports:
+		if eingang != "auto" and p.port_type != eingang:
+			continue
 		if p.plug != null and p.plug.seated:
 			var o = p.plug.cable.other(p.plug)
 			if o != null and o.state == "plugged" and o.seated:
@@ -178,6 +206,8 @@ func refresh(pc) -> void:
 	var inp := ""
 	if has_cable():
 		st = "nosignal"
+		if eingang != "auto":
+			inp = eingang_name()
 	if src != null:
 		inp = str(src[0].label_text).split("Eingang ")[1]
 		inp = inp.replace("|", "/")
@@ -185,6 +215,13 @@ func refresh(pc) -> void:
 			var s: String = pc.screen_state()
 			if s != "":
 				st = s
+			# Mehrere Bildschirme (Win+P): ausgeschaltet oder erweiterter Desktop
+			if st == "desktop" and pc.has_method("bild_modus"):
+				match pc.bild_modus(self):
+					"aus":
+						st = "nosignal"
+					"erweitert":
+						st = "erweitert"
 	if st == "desktop" and Game.net:
 		inp += "|" + Game.net.status_short(pc)
 	_set_screen(st, inp)
@@ -225,7 +262,7 @@ func _set_screen(st: String, inp: String) -> void:
 	var bg := Color(0.02, 0.02, 0.025)
 	var txt := ""
 	if _led:
-		Build.set_led(_led, st != "off", Color(0.3, 0.7, 1.0) if st in ["post", "boot", "desktop", "shutdown"] else Color(1.0, 0.6, 0.1))
+		Build.set_led(_led, st != "off", Color(0.3, 0.7, 1.0) if st in ["post", "boot", "desktop", "shutdown", "erweitert"] else Color(1.0, 0.6, 0.1))
 	match st:
 		"off":
 			bg = Color(0.01, 0.01, 0.012)
@@ -233,6 +270,9 @@ func _set_screen(st: String, inp: String) -> void:
 			txt = "Kein Kabel angeschlossen"
 		"nosignal":
 			txt = "Kein Signal\nEingang: %s" % (inp if inp != "" else "Auto-Suche")
+		"erweitert":
+			bg = Color(0.16, 0.36, 0.62)
+			txt = "Fenster OS\nBildschirm 2 · erweiterter Desktop\n(Fenster mit der Maus hierher ziehen)"
 		"post":
 			bg = Color(0, 0, 0)
 			txt = "%s\n\n\nF2 = BIOS-Setup     F12 = Boot-Menü" % (_pc.post_logo if _pc else "BIOS")
