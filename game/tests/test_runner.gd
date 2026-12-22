@@ -165,6 +165,8 @@ func _ready() -> void:
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
+	elif Game.auftrag == "2.11":
+		_run211.call_deferred()
 	elif Game.auftrag == "2.10":
 		_run210.call_deferred()
 	elif Game.auftrag == "6.6":
@@ -187,6 +189,16 @@ func _ready() -> void:
 		_run510.call_deferred()
 	elif Game.auftrag == "6.7":
 		_run67.call_deferred()
+	elif Game.auftrag == "6.9":
+		_run69.call_deferred()
+	elif Game.auftrag == "6.10":
+		_run610.call_deferred()
+	elif Game.auftrag == "4.23":
+		_run423.call_deferred()
+	elif Game.auftrag == "4.24":
+		_run424.call_deferred()
+	elif Game.auftrag == "4.25":
+		_run425.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -636,7 +648,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -1124,8 +1136,58 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
 	_finish()
+
+
+## Kunden-PCs mit VGA/DVI (Werkbank 1) und nur USB-C (Werkbank 3); Laufkunden bekommen sie gelegentlich.
+func _bauformen_test() -> void:
+	var arten := {}
+	for t in 60:
+		var a := Tagesauftraege._anschluss("2027-01-%02d" % (t % 28 + 1), t + 1, "Office-PC")
+		arten[a] = arten.get(a, 0) + 1
+	check(Tagesauftraege._anschluss("2027-01-01", 1, "Gaming-PC") == "standard", "Gaming-PCs behalten ihre Grafikkarten-Ausgänge")
+	var k: Dictionary = Tagesauftraege.zufallskunde(RandomNumberGenerator.new(), "2027-01-05", 1) if not Tagesauftraege.pool().is_empty() else {"anschluss": "standard"}
+	check(k.has("anschluss") and (k["anschluss"] == "standard" or k["geraet"] == Tagesauftraege.ANSCHLUSS_GERAET[k["anschluss"]]), "Laufkunde trägt den Anschluss (%s, %s)" % [k.get("anschluss", "?"), k.get("geraet", "?")])
+	check(arten.get("alt", 0) >= 5 and arten.get("usbc", 0) >= 5 and arten.get("standard", 0) >= 20, "Laufkunden: gelegentlich VGA/DVI und USB-C (%s)" % [arten])
+	for b in [["alt", 0, "vga", "dvi"], ["usbc", 2, "usbc", "usbc"]]:
+		var wb: Workbench = Game.benches[b[1]]
+		var pc := OfficePC.new()
+		pc.bauform = b[0]
+		add_child(pc)
+		pc.global_position = wb.pc_spot()
+		pc.rotation.y = wb.global_rotation.y
+		await get_tree().process_frame
+		check(pc.port(b[2]) != null and pc.port(b[3]) != null and pc.port("dp") == null and pc.port("hdmi") == null, "Bauform %s: Bildausgänge %s und %s, kein DP/HDMI" % [b[0], b[2], b[3]])
+		if b[0] == "usbc":
+			check(pc.port("usbc2") != null and not pc.liefert_bild(pc.port("usbc2")), "Bauform usbc: zweiter USB-C-Port nur Daten (kein DP)")
+		check(pc.liefert_bild(pc.port(b[2])) and pc.liefert_bild(pc.port(b[3])), "Bauform %s: beide Ausgänge liefern Bild" % b[0])
+		var kab: Dictionary = wb.cables
+		check(kab.has(b[2]) and pc.port(b[2]).try_insert(kab[b[2]].plug_a) and wb.monitor.port_by_type(b[2]).try_insert(kab[b[2]].plug_b), "Bauform %s: Kabel %s an den Monitor von Werkbank %d" % [b[0], b[2], b[1] + 1])
+		var q = wb.monitor.current_source(pc)
+		check(q != null and q[1] == pc.port(b[2]), "Bauform %s: Monitor sieht den PC als Quelle" % b[0])
+		if OS.get_environment("SHOT_DIR") != "":
+			Engine.time_scale = 1.0
+			Game.hud.result_panel.visible = false
+			var cam := Camera3D.new()
+			cam.near = 0.002
+			cam.fov = 40
+			get_tree().current_scene.add_child(cam)
+			cam.current = true
+			Game.hud.root.visible = false
+			pc.rotation.y += PI
+			await get_tree().process_frame
+			var vp: Port = pc.port(b[2])
+			var aus: Vector3 = vp.global_transform.basis.z
+			var mitte: Vector3 = vp.global_position.lerp(pc.port(b[3]).global_position, 0.5)
+			await _nah(cam, "22_bauform_%s" % b[0], mitte + aus * 0.32 + Vector3(0.0, 0.08, 0), mitte + Vector3(0, -0.03, 0))
+			cam.queue_free()
+			Game.hud.root.visible = true
+		kab[b[2]].plug_a.pull_out(null)
+		kab[b[2]].plug_b.pull_out(null)
+		pc.queue_free()
+		await get_tree().process_frame
 
 
 func _screenshots() -> void:
@@ -4041,6 +4103,143 @@ func _run25() -> void:
 	if mode == "shot":
 		await _shot("2_5_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 2.11 „Geht beim Spielen aus, riecht verbrannt“
+
+func _run211() -> void:
+	await wait(0.3)
+	var f: Fall211 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gs: GpuStrom = pc.gpu_strom
+	var vk: NetzteilKabel = pc.verkabelung
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall211 and gs.verschmort and gs.sitzt, "Auftrag 2.11: 12V-2x6-Stecker verschmort")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall211.FRAGEN_211:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "zubehoer"]:
+			if mode != "keine" or q["id"] == "was":
+				f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet (ohne Last läuft er)")
+	await wait(1.0)
+	if gm or mode == "keine":
+		pc.belastung_umschalten()
+		var t := 0.0
+		while pc.state != OfficePC.S.OFF and t < 60.0:
+			await wait(0.2)
+			t += 0.2
+		check(pc.state == OfficePC.S.OFF and f.abschaltung, "Unter Last nach etwa 1 min aus (Fehlerbild)")
+	else:
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("stecken")
+		f.save_doc({"fa": true, "netzteil": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Netzteil statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt211("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	if gm:
+		gs._inspect()
+		check(gs.befund, "Nahansicht: Stecker verschmort")
+	if mode == "shot":
+		await _shot211_stecker("2_11_01_verschmort")
+	vk._gpu_r()
+	check(vk.gpu_ab, "Verschmortes Kabel abgezogen")
+	if gm:
+		gs.inspect_ab()
+		check(gs.buchse_geprueft, "Buchse der Karte geprüft")
+	check(gs.tausch_moeglich(), "Neues Kabel aus dem Netzteil-Zubehör liegt bereit")
+	vk._gpu_r()
+	check(gs.kabel_neu and not gs.verschmort and vk.gpu_ab, "Kabel getauscht, neuer Stecker noch lose")
+	vk._gpu_e()
+	check(not vk.gpu_ab and not gs.sitzt, "Neuer Stecker aufgesetzt, noch nicht eingerastet")
+	vk._gpu_e()
+	check(gs.sitzt and not gs.alt_wieder, "Neuer Stecker eingerastet")
+	if mode == "shot":
+		await _shot211_stecker("2_11_02_neu")
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop(), "Monitor zeigt Desktop")
+	if mode == "bronze":
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Belastungstest, unter Spannung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt211("bronze")
+		_finish()
+		return
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 150.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Abschaltung (%s)" % Fall1.mmss(pc.last_zeit))
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "last": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt211(r["medal"])
+	if mode == "shot":
+		await _shot("2_11_03_ergebnis")
+	_finish()
+
+
+## Nahaufnahme des 12V-2x6-Steckers durch die offene Seite (eigene Kamera).
+func _shot211_stecker(name: String) -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var k: Vector3 = pc.gpu_strom.global_transform * Vector3(0.02, 0.03, -0.12)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	await _nah(cam, name, k + seite * 0.16 + Vector3(0, 0.07, 0), k)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	Engine.time_scale = 4.0
+
+
+func _check_fortschritt211(medal: String) -> void:
+	check(Auftraege.medaille("2.11") == medal, "Fortschritt gespeichert: 2.11 = %s (%s)" % [medal, Auftraege.medaille("2.11")])
 
 
 func _check_fortschritt25(medal: String) -> void:
@@ -7655,6 +7854,492 @@ func _shot_monitore62(name: String) -> void:
 
 func _check_fortschritt62(medal: String) -> void:
 	check(Auftraege.medaille("6.2") == medal, "Fortschritt gespeichert: 6.2 = %s (%s)" % [medal, Auftraege.medaille("6.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.9 „Bild ist unscharf und flimmert“
+
+func _run69() -> void:
+	await wait(0.3)
+	var f: Fall69 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[0]
+	var pc: OfficePC = Game.pc
+	var mon: Monitor = wb.monitor
+	check(f is Fall69 and pc.bauform == "alt" and pc.port("vga") != null and pc.port("hdmi") == null, "Auftrag 6.9: alter PC mit VGA/DVI an Werkbank 1")
+	for q in Fall69.FRAGEN_69:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 1 startet")
+	await wait(1.5)
+	check(mon.shows_desktop() and "skaliert" in mon.unschaerfe and "schatten" in mon.unschaerfe, "Desktop unscharf: skaliert und VGA-Schatten (%s)" % [mon.unschaerfe])
+	check(mon.nativ() == "1280 × 1024" and "VGA" in mon.signal_text() and "1024 × 768" in mon.signal_text(), "Monitormenü: %s" % mon.signal_text())
+	if mode == "shot":
+		f.on_monitor_click(mon)
+		Game.hud.bildschirm.os.starten("explorer")
+		await wait(0.3)
+		Game.hud.bildschirm.verlassen()
+		await _shot_monitor69("6_9_01_unscharf")
+	if mode == "keine":
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "monitor": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Monitor bestellt statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt69("keine")
+		_finish()
+		return
+	if gm:
+		var t: String = mon._inspect()
+		check(f.signal_gesehen and "empfohlen: 1280 × 1024" in t, "Nahansicht: Signal VGA · 1024 × 768, empfohlen 1280 × 1024")
+	f.on_monitor_click(mon)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var an: FensterOSFenster = fos.starten("desk")
+	await wait(0.2)
+	check(an != null and f.aufloesung_gesehen, "desk.cpl: 1024 × 768, empfohlen 1280 × 1024")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_9_02_anzeige")
+	var knopf = _finde(an, Button, "1280 × 1024 (empfohlen)")
+	check(knopf != null, "Knopf „1280 × 1024 (empfohlen)“")
+	(knopf as Button).pressed.emit()
+	await wait(0.4)
+	check(pc.aufloesung == "" and mon.unschaerfe == ["schatten"], "Native Auflösung: nur noch der VGA-Schatten (%s)" % [mon.unschaerfe])
+	bs.verlassen()
+	await wait(0.3)
+	if mode == "bronze":
+		pc.vga_schatten = false   # anderes, kurzes VGA-Kabel: scharf genug, aber weiter analog
+		await wait(0.4)
+		check(mon.unschaerfe.is_empty() and not f._richtig(), "Kurzes VGA-Kabel: scharf, aber analog")
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Analog geblieben, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt69("bronze")
+		_finish()
+		return
+	# Auf DVI-D umstecken
+	wb.cables["vga"].plug_a.pull_out(null)
+	wb.cables["vga"].plug_b.pull_out(null)
+	check(pc.port("dvi").try_insert(wb.cables["dvi"].plug_a) and mon.port_by_type("dvi").try_insert(wb.cables["dvi"].plug_b), "DVI-D-Kabel an PC und Monitor")
+	await wait(0.6)
+	check(mon.shows_desktop() and mon.unschaerfe.is_empty() and f._richtig(), "DVI-D in 1280 × 1024: Bild scharf")
+	mon._inspect()
+	check(f.getestet and "DVI-D" in mon.signal_text(), "Funktionstest: Monitormenü %s" % mon.signal_text())
+	if mode == "shot":
+		await _shot_monitor69("6_9_03_scharf")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt69(r["medal"])
+	if mode == "shot":
+		await _shot("6_9_04_ergebnis")
+	_finish()
+
+
+## Nahaufnahme des 19"-Monitors von Werkbank 1 mit eigener Kamera.
+func _shot_monitor69(name: String) -> void:
+	Engine.time_scale = 1.0
+	var mon: Monitor = Game.benches[0].monitor
+	var pose: Array = mon.bildschirm_pose()
+	var cam := Camera3D.new()
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	await _nah(cam, name, pose[0] + pose[1] * 0.42, pose[0])
+	await _nah(cam, name + "_nah", pose[0] + pose[1] * 0.14 + Vector3(0, 0.03, 0), pose[0] + Vector3(0, 0.03, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt69(medal: String) -> void:
+	check(Auftraege.medaille("6.9") == medal, "Fortschritt gespeichert: 6.9 = %s (%s)" % [medal, Auftraege.medaille("6.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.23 „Netzlaufwerk weg – Uhr geht falsch“
+
+func _run423() -> void:
+	await wait(0.3)
+	var f: Fall423 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	check(f is Fall423 and pc.uhr_versatz == Fall423.VERSATZ, "Auftrag 4.23: Uhr des Empfangs-PCs 11 Minuten vor")
+	for q in Fall423.FRAGEN_423:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	check(f._dienst()[3] == "Deaktiviert" and not f._laeuft(), "Zeitgeber deaktiviert")
+	var t: String = await _cmd23(bs, fos, "net use K: \\\\srv-dc01\\kanzlei")
+	check("1398" in t and f.fehler_gesehen, "net use: Systemfehler 1398")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_23_01_net_use")
+	if mode == "keine":
+		f.ask_question("kennwort")
+		bs.verlassen()
+		f.save_doc({"fa": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kennwort statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt423("keine")
+		_finish()
+		return
+	if gm:
+		t = await _cmd23(bs, fos, "net time \\\\SRV-DC01")
+		check(f.zeit_verglichen and "SRV-DC01" in t, "net time: Zeit am DC")
+		if mode == "shot":
+			await _os_bild(fos, "4_23_02_net_time")
+	t = await _cmd23(bs, fos, "w32tm /resync")
+	check("0x80070426" in t and not f._zeit_ok(), "w32tm /resync ohne Dienst: 0x80070426")
+	if mode == "bronze":
+		check(await _dienst423(fos, "Manuell", true), "Zeitgeber manuell gestartet")
+	else:
+		check(await _dienst423(fos, "Automatisch", true), "Zeitgeber: Automatisch und gestartet")
+	check(f._laeuft(), "Zeitgeber läuft")
+	t = await _cmd23(bs, fos, "w32tm /resync")
+	check("erfolgreich" in t and f._zeit_ok() and pc.uhr_versatz == 0, "w32tm /resync: Uhr synchronisiert")
+	t = await _cmd23(bs, fos, "net use K: \\\\srv-dc01\\kanzlei")
+	check("erfolgreich" in t and f.getestet, "net use K: erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "4_23_03_erfolgreich")
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Dienst nur manuell: Bronze (%s)" % rb["medal"])
+		_check_fortschritt423("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.23: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt423(r["medal"])
+	if mode == "shot":
+		await _shot("4_23_04_ergebnis")
+	_finish()
+
+
+## services.msc: Zeitgeber auf Starttyp setzen und starten.
+func _dienst423(fos: FensterOS, typ: String, starten: bool) -> bool:
+	var sv: FensterOSFenster = fos.starten("services")
+	var liste: Tree = _finde(sv, Tree)
+	var ok := false
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall423.DIENST:
+			it.select(0)
+			_finde(sv, Button, "Starttyp …").pressed.emit()
+			await get_tree().process_frame
+			var d: FensterOSFenster = fos.oberstes()
+			if d != null and d.id == "dienst_starttyp":
+				var felder: Dictionary = d.get_meta("felder")
+				var wahl: OptionButton = felder["wahl"]
+				for i in wahl.item_count:
+					if wahl.get_item_text(i) == typ:
+						wahl.select(i)
+				(felder["ok"] as Button).pressed.emit()
+				await get_tree().process_frame
+			it.select(0)
+			if starten:
+				_finde(sv, Button, "Starten").pressed.emit()
+				await get_tree().process_frame
+			ok = it.get_text(3) == typ and (not starten or it.get_text(2) == "Wird ausgeführt")
+	sv.schliessen()
+	await get_tree().process_frame
+	return ok
+
+
+func _check_fortschritt423(medal: String) -> void:
+	check(Auftraege.medaille("4.23") == medal, "Fortschritt gespeichert: 4.23 = %s (%s)" % [medal, Auftraege.medaille("4.23")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.24 „Intranet zeigt eine Sicherheitswarnung“
+
+func _run424() -> void:
+	await wait(0.3)
+	var f: Fall424 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWeb = Kundendomaene.aktiv.web
+	check(f is Fall424 and w != null and w.status() == "abgelaufen", "Auftrag 4.24: Intranet-Zertifikat abgelaufen")
+	for q in Fall424.FRAGEN_424:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "alle"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	fos.ausfuehren("https://intranet.kanzlei-berg.local")
+	var br = fos.oberstes()
+	check(br != null and br.id == "intranet" and f.warnung_gesehen, "Browser: Verbindung nicht privat (%s)" % w.fehlercode())
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_24_01_warnung")
+	if mode == "keine":
+		f.ask_question("ignorieren")
+		(_finde(br, Button, "Erweitert – Weiter (unsicher)") as Button).pressed.emit()
+		bs.verlassen()
+		f.save_doc({"fa": true, "ausnahme": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.unsicher, "Warnung übergangen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt424("keine")
+		_finish()
+		return
+	if gm:
+		(_finde(br, Button, "Zertifikat anzeigen") as Button).pressed.emit()
+		await get_tree().process_frame
+		check(f.zert_gesehen, "Zertifikat angesehen: abgelaufen")
+		if mode == "shot":
+			await _os_bild(fos, "4_24_02_zertifikat")
+		fos.oberstes().schliessen()
+	br.schliessen()
+	await get_tree().process_frame
+	fos.ausfuehren("inetmgr")
+	var mg = fos.oberstes()
+	check(mg != null and mg.id == "inetmgr", "Win+R inetmgr: Webserver-Manager")
+	var liste: Tree = mg.get_meta("liste")
+	if mode == "bronze":
+		(_finde(mg, Button, "Selbstsigniertes Zertifikat erstellen …") as Button).pressed.emit()
+		liste.get_root().get_child(1).select(0)
+		(_finde(mg, Button, "An https:443 binden") as Button).pressed.emit()
+		check(w.status() == "unbekannt" and f.selbst, "Selbstsigniert gebunden: NET::ERR_CERT_AUTHORITY_INVALID")
+	(_finde(mg, Button, "Domänenzertifikat erstellen …") as Button).pressed.emit()
+	liste.get_root().get_child(liste.get_root().get_child_count() - 1).select(0)
+	(_finde(mg, Button, "An https:443 binden") as Button).pressed.emit()
+	check(w.status() == "ok" and f._richtig(), "Domänenzertifikat an https:443 gebunden")
+	if mode == "shot":
+		await _os_bild(fos, "4_24_03_manager")
+	mg.schliessen()
+	await get_tree().process_frame
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt424("bronze")
+		_finish()
+		return
+	fos.ausfuehren("https://intranet.kanzlei-berg.local")
+	check(f.getestet, "Intranet ohne Warnung")
+	if mode == "shot":
+		await _os_bild(fos, "4_24_04_sicher")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.24: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt424(r["medal"])
+	if mode == "shot":
+		await _shot("4_24_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt424(medal: String) -> void:
+	check(Auftraege.medaille("4.24") == medal, "Fortschritt gespeichert: 4.24 = %s (%s)" % [medal, Auftraege.medaille("4.24")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.25 „Werkstudentin kann sich nicht mehr anmelden“
+
+func _run425() -> void:
+	await wait(0.3)
+	var f: Fall425 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall425 and Kundendomaene.status(d.finde(Fall425.SAM)) == "Abgelaufen", "Auftrag 4.25: Konto l.weber abgelaufen")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(_ad_waehlen(ad, Fall425.SAM), "l.weber markiert")
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	var ei = fos.oberstes()
+	check(f.befund and ei != null and ei.has_meta("ablauf"), "Eigenschaften: Status Abgelaufen, Knopf „Kontoablauf …“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_25_01_eigenschaften")
+	if mode == "keine":
+		f.ask_question("nie")
+		ei.schliessen()
+		bs.verlassen()
+		f.save_doc({"fa": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kennwort statt Ablauf: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt425("keine")
+		_finish()
+		return
+	(ei.get_meta("ablauf") as Button).pressed.emit()
+	await get_tree().process_frame
+	var dl = fos.oberstes()
+	check(dl != null and dl.id == "ad_ablauf", "Dialog „Konto läuft ab“")
+	if mode == "shot":
+		await _os_bild(fos, "4_25_02_ablauf")
+	var wahl := "Nie" if mode == "bronze" else "Ende des " + KundenWeb.datum(Fall425.NEU_TAGE)
+	var k = _finde(dl, Button, wahl)
+	check(k != null, "Knopf „%s“" % wahl)
+	(k as Button).pressed.emit()
+	await get_tree().process_frame
+	check(Kundendomaene.status(d.finde(Fall425.SAM)) == "Aktiv", "l.weber wieder aktiv")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.size() >= 1, "„Läuft nie ab“: Bronze mit Abzug (%s)" % rb["medal"])
+		_check_fortschritt425("bronze")
+		_finish()
+		return
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	check(f.getestet, "Eigenschaften erneut: Aktiv")
+	if mode == "shot":
+		await _os_bild(fos, "4_25_03_aktiv")
+	fos.oberstes().schliessen()
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.25: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt425(r["medal"])
+	if mode == "shot":
+		await _shot("4_25_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt425(medal: String) -> void:
+	check(Auftraege.medaille("4.25") == medal, "Fortschritt gespeichert: 4.25 = %s (%s)" % [medal, Auftraege.medaille("4.25")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
+
+func _run610() -> void:
+	await wait(0.3)
+	var f: Fall610 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[2]
+	var pc: OfficePC = Game.pc
+	var mon: Monitor = wb.monitor
+	var kk: Cable = f.kundenkabel
+	check(f is Fall610 and pc.bauform == "usbc" and pc.port("usbc2").plug == kk.plug_a, "Auftrag 6.10: Mini-PC, Ladekabel im Daten-Port")
+	for q in Fall610.FRAGEN_610:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "kabel"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mini-PC startet")
+	await wait(1.5)
+	check(mon.shown.begins_with("nosignal"), "Monitor: Kein Signal (%s)" % mon.status_text())
+	if mode == "shot":
+		await _shot_ports610("6_10_01_anschluesse")
+	if mode == "keine":
+		f.ask_question("adapter")
+		f.save_doc({"fa": true, "adapter": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Adapter statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt610("keine")
+		_finish()
+		return
+	if gm:
+		var tp: String = pc.port("usbc2").get_inspect_text()
+		check(f.port_geprueft and "nur Daten" in tp, "Nahansicht Port: nur Daten")
+		var tk: String = kk.plug_a.get_inspect_text()
+		check(f.kabel_geprueft and "USB 2.0" in tk, "Nahansicht Stecker: Aufdruck USB 2.0 · 60 W")
+	# Gegenprobe 1: Kundenkabel am DP-Port – weiter kein Bild
+	kk.plug_a.pull_out(null)
+	check(pc.port("usbc").try_insert(kk.plug_a), "Kundenkabel an den Port mit DP-Symbol")
+	await wait(0.6)
+	check(mon.shown.begins_with("nosignal") and not f._behoben(), "Ladekabel am DP-Port: weiter kein Signal")
+	# Full-Featured-Kabel aus der Kabelkiste
+	kk.plug_a.pull_out(null)
+	kk.plug_b.pull_out(null)
+	var fk: Cable = wb.cables["usbc"]
+	check(pc.port("usbc").try_insert(fk.plug_a) and mon.port_by_type("usbc").try_insert(fk.plug_b), "Full-Featured-Kabel an PC und Monitor")
+	await wait(0.8)
+	check(mon.shows_desktop() and f._richtig(), "Desktop am Monitor")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test und Ticket: Bronze (%s)" % rb["medal"])
+		_check_fortschritt610("bronze")
+		_finish()
+		return
+	f.on_monitor_click(mon)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var an: FensterOSFenster = fos.starten("desk")
+	await wait(0.2)
+	check(an != null and f.getestet, "desk.cpl: Bildschirm erkannt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_10_02_anzeige")
+	bs.verlassen()
+	if mode == "shot":
+		await _shot_ports610("6_10_03_richtig")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt610(r["medal"])
+	if mode == "shot":
+		await _shot("6_10_04_ergebnis")
+	_finish()
+
+
+## Rückseite des Mini-PCs (für die Aufnahme umgedreht) mit eigener Kamera.
+func _shot_ports610(name: String) -> void:
+	Engine.time_scale = 1.0
+	var pc: OfficePC = Game.pc
+	pc.rotation.y += PI
+	await get_tree().process_frame
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var p: Port = pc.port("usbc")
+	var aus: Vector3 = p.global_transform.basis.z
+	var mitte: Vector3 = p.global_position.lerp(pc.port("usbc2").global_position, 0.5)
+	await _nah(cam, name, mitte + aus * 0.22 + Vector3(0, 0.05, 0), mitte + Vector3(0, -0.02, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	pc.rotation.y -= PI
+	await get_tree().process_frame
+
+
+func _check_fortschritt610(medal: String) -> void:
+	check(Auftraege.medaille("6.10") == medal, "Fortschritt gespeichert: 6.10 = %s (%s)" % [medal, Auftraege.medaille("6.10")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.3 „Scannen in den Ordner geht nicht“
