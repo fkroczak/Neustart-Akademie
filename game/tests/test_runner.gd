@@ -201,6 +201,8 @@ func _ready() -> void:
 		_run424.call_deferred()
 	elif Game.auftrag == "4.25":
 		_run425.call_deferred()
+	elif Game.auftrag == "6.11":
+		_run611.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	else:
@@ -8357,6 +8359,107 @@ func _zugriff426(fos: FensterOS) -> String:
 
 func _check_fortschritt426(medal: String) -> void:
 	check(Auftraege.medaille("4.26") == medal, "Fortschritt gespeichert: 4.26 = %s (%s)" % [medal, Auftraege.medaille("4.26")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.11 „Ausdrucke haben Punkte im gleichen Abstand“
+
+func _run611() -> void:
+	await wait(0.3)
+	var f: Fall611 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var dr: Drucker = Game.net.drucker
+	var t: DruckerTrommel = dr.trommel
+	check(f is Fall611 and t != null and t.trommel == "alt" and t.bereit(), "Auftrag 6.11: Trommel verschlissen")
+	for q in Fall611.FRAGEN_611:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	dr.bedienfeld()
+	check("Trommel ersetzen" in Game.hud.dialog_text.text, "Bedienfeld: Trommel ersetzen")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("6_11_01_bedienfeld")
+	check(t.druckseite() and "alle 94 mm" in dr.ausgabe[0] and f.muster_vorher, "Druckqualitätsseite: Punkte alle 94 mm")
+	if gm:
+		t.wartung()
+		check(f.lineal and "94 mm  Bildtrommel" in Game.hud.dialog_text.text, "Verbrauchsmaterial: 94 mm = Bildtrommel")
+		if mode == "shot":
+			await _shot("6_11_02_wartung")
+	Game.hud.close_dialog()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_drucker611("6_11_03_drucker")
+	t.klappe()
+	t.einheit()
+	check(not t.einheit_drin and t._alt_auf_karton.visible, "Trommeleinheit heraus, liegt auf dem Karton")
+	if mode == "shot":
+		await _shot_drucker611("6_11_04_offen")
+	if mode == "keine":
+		f.ask_question("neu_toner")
+		Game.hud.close_dialog()
+		t.einsetzen(false, true)
+		t.klappe()
+		t.zaehler()
+		check(t.druckseite() and "alle 94 mm" in dr.ausgabe[0], "Neuer Toner: Punkte bleiben")
+		f.save_doc({"fa": true, "toner": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and f.malus.size() == 3, "Toner und Zähler statt Trommel: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt611("keine")
+		_finish()
+		return
+	t.karton()
+	check(_bmc_knopf76("neue Trommeleinheit"), "Karton: Toner in neue Trommel umsetzen")
+	check(t.trommel == "neu" and t.toner == "alt" and t.einheit_drin, "Neue Trommel mit altem Toner eingesetzt")
+	t.klappe()
+	check(t.bereit(), "Frontklappe zu")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Zähler nicht zurückgesetzt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt611("bronze")
+		_finish()
+		return
+	t.zaehler()
+	check(t.trommel_seiten == 0 and not f.zaehler_falsch, "Trommelzähler zurückgesetzt")
+	check(t.druckseite() and "Keine Punkte" in dr.ausgabe[0] and f.test_ok, "Druckqualitätsseite ohne Punkte")
+	if mode == "shot":
+		dr.ausgabefach()
+		await _shot("6_11_05_sauber")
+		Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt611(r["medal"])
+	if mode == "shot":
+		await _shot("6_11_06_ergebnis")
+	_finish()
+
+
+func _shot_drucker611(name_: String) -> void:
+	var dr: Drucker = Game.net.drucker
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = dr.geraet.global_transform * Vector3(-0.05, 0.1, -0.15)
+	var pos: Vector3 = dr.geraet.global_transform * Vector3(0.1, 0.5, -1.0)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt611(medal: String) -> void:
+	check(Auftraege.medaille("6.11") == medal, "Fortschritt gespeichert: 6.11 = %s (%s)" % [medal, Auftraege.medaille("6.11")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
