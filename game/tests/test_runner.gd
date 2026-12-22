@@ -205,6 +205,8 @@ func _ready() -> void:
 		_run611.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
+	elif Game.auftrag == "4.27":
+		_run427.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -12668,3 +12670,115 @@ func _shot210_slot(name: String) -> void:
 
 func _check_fortschritt210(medal: String) -> void:
 	check(Auftraege.medaille("2.10") == medal, "Fortschritt gespeichert: 2.10 = %s (%s)" % [medal, Auftraege.medaille("2.10")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.27 „Mails, die ich nie geschrieben habe“
+
+func _run427() -> void:
+	await wait(0.3)
+	var f: Fall427 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("t.kaiser")
+	check(f is Fall427 and b["mfa"] == "aus" and b["sitzungen"] == 3 and b["regeln"].size() == 1, "Auftrag 4.27: t.kaiser ohne MFA, 3 Sitzungen, versteckte Regel")
+	for q in Fall427.FRAGEN_427:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("loeschen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "geloescht": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Löschen behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt427("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if gm:
+		_wolke_seite46(wf, "Anmeldeprotokoll")
+		check(f.protokoll_gelesen, "Anmeldeprotokoll gelesen")
+		var t: Tree = wf.get_meta("liste")
+		var fremd := 0
+		for it in t.get_root().get_children():
+			if "203.0.113.77" in it.get_text(2) and it.get_text(3).begins_with("Erfolgreich"):
+				fremd += 1
+		check(fremd == 2, "Protokoll zeigt zwei Anmeldungen aus dem Ausland (%d)" % fremd)
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_27_01_anmeldeprotokoll")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "t.kaiser"), "t.kaiser in Aktive Benutzer")
+	if mode == "bronze":
+		# falsche Reihenfolge: erst Sitzungen widerrufen, dann Kennwort – Angreifer war zwischendurch wieder drin
+		_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+		var d0: FensterOSFenster = fos.oberstes()
+		d0.get_meta("felder")["sitzungen"].pressed.emit()
+		d0.schliessen()
+		check(b["sitzungen"] == 0 and f.widerrufen, "Sitzungen widerrufen (vor dem Kennwort)")
+	_finde(wf, Button, "Kennwort zurücksetzen").pressed.emit()
+	var dk: FensterOSFenster = fos.oberstes()
+	check(dk != null and dk.id == "wolke_kennwort", "Dialog Kennwort zurücksetzen offen")
+	dk.get_meta("felder")["zuruecksetzen"].pressed.emit()
+	check(b["kennwort_neu"] and KundenWolke.VORLAEUFIG in dk.get_meta("felder")["info"].text, "Kennwort zurückgesetzt, vorläufiges Kennwort angezeigt")
+	if mode == "shot":
+		await _os_bild(fos, "4_27_02_kennwort")
+	dk.schliessen()
+	if mode == "bronze":
+		check(b["sitzungen"] == 1 and not f._angreifer_draussen(), "Widerrufen vor dem Kennwortwechsel: Angreifer wieder angemeldet")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	fe["sitzungen"].pressed.emit()
+	check(b["sitzungen"] == 0 and f._angreifer_draussen(), "Alle Sitzungen nach dem Kennwortwechsel widerrufen: Angreifer draußen")
+	if mode != "bronze":
+		fe["neu"].pressed.emit()
+		check(b["mfa"] == "neu", "Erneute MFA-Registrierung verlangt")
+	d.schliessen()
+	_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+	var dm: FensterOSFenster = fos.oberstes()
+	check(dm != null and dm.id == "wolke_mail" and f.regel_gesehen, "E-Mail-Einstellungen t.kaiser: Regel gesehen")
+	var fm: Dictionary = dm.get_meta("felder")
+	check("RSS-Abonnements" in fm["regeln"].text, "Regel verschiebt nach RSS-Abonnements")
+	if mode == "shot":
+		await _os_bild(fos, "4_27_03_regel")
+	fm["regel_loeschen"].pressed.emit()
+	check(b["regeln"].is_empty() and fm["regeln"].text == "Keine Regeln.", "Posteingangsregel gelöscht")
+	dm.schliessen()
+	bs.verlassen()
+	f.anmeldung_testen()
+	Game.hud.close_dialog()
+	if mode == "bronze":
+		check(not f.getestet and b["mfa"] == "aus", "Ohne MFA kein vollständiger Funktionstest")
+		f.save_doc({"fa": true, "kw": true, "regel": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "MFA weiter ausgenommen: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt427("bronze")
+		_finish()
+		return
+	check(f.getestet and b["mfa"] == "App" and not b["kennwort_neu"], "Neue Anmeldung mit Kennwort und App getestet")
+	f.save_doc({"fa": true, "befund": gm, "regel": true, "kw": true, "mfa": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.27: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt427(r["medal"])
+	if mode == "shot":
+		await _shot("4_27_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt427(medal: String) -> void:
+	check(Auftraege.medaille("4.27") == medal, "Fortschritt gespeichert: 4.27 = %s (%s)" % [medal, Auftraege.medaille("4.27")])

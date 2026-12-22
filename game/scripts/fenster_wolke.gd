@@ -122,7 +122,12 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		if u != "":
 			name_dialog(os, u, zeigen))
 	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m, k_p, k_e]))
-	seite.add_child(FensterKonsolen._knopfleiste([k_n]))
+	var k_k := FensterOSFenster.knopf("Kennwort zurücksetzen")
+	k_k.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			kennwort_dialog(os, u))
+	seite.add_child(FensterKonsolen._knopfleiste([k_n, k_k]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -219,6 +224,27 @@ Aktive Sitzungen: %d Gerät(e)" % [m, b["sitzungen"]]
 	FensterAD._zeigen(os, f)
 	if Game.fall and Game.fall.has_method("mfa_angesehen"):
 		Game.fall.mfa_angesehen(b["upn"])
+	return f
+
+
+## Kennwort zurücksetzen (4.27): vorläufiges Kennwort, Änderung bei der nächsten Anmeldung. Sitzungen bleiben aktiv.
+static func kennwort_dialog(os, upn: String) -> FensterOSFenster:
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde(upn)
+	var f := FensterAD._dialog(os, "Kennwort zurücksetzen – %s" % b["anzeige"], 480.0)
+	f.id = "wolke_kennwort"
+	var info := FensterKonsolen._label("Ein vorläufiges Kennwort wird erzeugt. Der Benutzer muss es bei der nächsten Anmeldung ändern.\nHinweis: Bereits angemeldete Geräte bleiben angemeldet, bis die Sitzungen widerrufen werden.", 12, FensterAD.TEXT, 440)
+	f.inhalt.add_child(info)
+	var k := FensterOSFenster.knopf("Kennwort zurücksetzen")
+	k.pressed.connect(func():
+		var kw := w.kennwort_zuruecksetzen(upn)
+		info.text = "Kennwort zurückgesetzt.\nVorläufiges Kennwort: %s\nÄnderung bei der nächsten Anmeldung erforderlich." % kw
+		k.disabled = true)
+	var zu := FensterOSFenster.knopf("Schließen")
+	zu.pressed.connect(f.schliessen)
+	f.inhalt.add_child(FensterKonsolen._knopfleiste([k, zu]))
+	f.set_meta("felder", {"zuruecksetzen": k, "info": info})
+	FensterAD._zeigen(os, f)
 	return f
 
 

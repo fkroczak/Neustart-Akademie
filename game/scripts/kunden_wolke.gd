@@ -13,6 +13,7 @@ extends RefCounted
 ## Praxis dürfen neue Gruppen standardmäßig nur intern angeschrieben werden (externe Absender: 550 5.7.133).
 ## Räume (4.16): Raumpostfächer ohne Lizenz mit Kapazität, Ort und Buchungsoptionen (automatisch annehmen, Konflikte
 ## zulassen); ab Werk nimmt ein Raum Anfragen automatisch an und lehnt Überschneidungen ab, wie in der Praxis.
+## Posteingangsregeln je Benutzer (`regeln`) und Kennwort zurücksetzen (4.27, kompromittiertes Konto).
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -32,6 +33,7 @@ const TEXTE_EXTERN := [
 	"Vielen Dank für Ihre Nachricht. Ich bin bis einschließlich 07.01.2027 nicht im Büro. In dringenden Fällen wenden Sie sich bitte an info@kanzlei-berg.de oder 0421 556 60-0.",
 	"Bin bis 07.01. auf Teneriffa! Privat erreichbar unter 0171 2345678. Das Büro ist über die Feiertage nicht besetzt.",
 ]
+const VORLAEUFIG := "Kb-4127-Start!"   ## vorläufiges Kennwort beim Zurücksetzen (Spielwert, kein echtes Geheimnis)
 const WEITERLEITUNG_ZIELE := ["", "t.kaiser@kanzlei-berg.de", "sabine.lorenz@privatpost.de"]
 
 ## Gruppentypen wie im Admin Center: ob sie eine Adresse haben und wohin Mails gehen.
@@ -75,7 +77,7 @@ static func _b(anzeige: String, sam: String, lizenz: bool) -> Dictionary:
 		"aktiv": true, "loeschung": false, "mfa": "App", "mfa_geraet": "Handy", "sitzungen": 2,
 		"gb": 6.5, "alt_gb": 1.2, "archiv": false, "archiv_gb": 0.0,
 		"auto": {"an": false, "geplant": false, "intern": 0, "extern_an": false, "extern": 0},
-		"weiterleitung": "", "kopie": true, "vollzugriff": []}
+		"weiterleitung": "", "kopie": true, "vollzugriff": [], "regeln": [], "kennwort_neu": false}
 
 
 func finde(upn: String) -> Variant:
@@ -279,6 +281,28 @@ func sitzungen_widerrufen(upn: String) -> void:
 	b["sitzungen"] = 0
 	Game.add_time(Peripherie.eingabe_zeit(15))
 	_log("Alle Sitzungen widerrufen", b["upn"], "alle Geräte müssen sich neu anmelden")
+
+
+## Kennwort zurücksetzen (4.27): vorläufiges Kennwort, Änderung bei der nächsten Anmeldung erzwungen. Bestehende
+## Sitzungen bleiben gültig, bis sie widerrufen werden – wie bei echten Cloud-Diensten (Aktualisierungstoken).
+func kennwort_zuruecksetzen(upn: String) -> String:
+	var b = finde(upn)
+	b["kennwort_neu"] = true
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("Kennwort zurückgesetzt", b["upn"], "vorläufiges Kennwort, Änderung bei der nächsten Anmeldung")
+	return VORLAEUFIG
+
+
+## Posteingangsregel löschen (4.27). Regeln: {name, wenn, dann}.
+func regel_loeschen(upn: String, idx: int) -> void:
+	var b = finde(upn)
+	var l: Array = b["regeln"]
+	if idx < 0 or idx >= l.size():
+		return
+	var r: Dictionary = l[idx]
+	l.remove_at(idx)
+	Game.add_time(Peripherie.eingabe_zeit(15))
+	_log("Posteingangsregel gelöscht", b["upn"], "„%s“" % r["name"])
 
 
 func _log(art: String, upn: String, detail := "") -> void:
