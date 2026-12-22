@@ -165,6 +165,8 @@ func _ready() -> void:
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
+	elif Game.auftrag == "2.11":
+		_run211.call_deferred()
 	elif Game.auftrag == "2.10":
 		_run210.call_deferred()
 	elif Game.auftrag == "6.6":
@@ -4101,6 +4103,143 @@ func _run25() -> void:
 	if mode == "shot":
 		await _shot("2_5_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 2.11 „Geht beim Spielen aus, riecht verbrannt“
+
+func _run211() -> void:
+	await wait(0.3)
+	var f: Fall211 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gs: GpuStrom = pc.gpu_strom
+	var vk: NetzteilKabel = pc.verkabelung
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall211 and gs.verschmort and gs.sitzt, "Auftrag 2.11: 12V-2x6-Stecker verschmort")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall211.FRAGEN_211:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "zubehoer"]:
+			if mode != "keine" or q["id"] == "was":
+				f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet (ohne Last läuft er)")
+	await wait(1.0)
+	if gm or mode == "keine":
+		pc.belastung_umschalten()
+		var t := 0.0
+		while pc.state != OfficePC.S.OFF and t < 60.0:
+			await wait(0.2)
+			t += 0.2
+		check(pc.state == OfficePC.S.OFF and f.abschaltung, "Unter Last nach etwa 1 min aus (Fehlerbild)")
+	else:
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("stecken")
+		f.save_doc({"fa": true, "netzteil": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Netzteil statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt211("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	if gm:
+		gs._inspect()
+		check(gs.befund, "Nahansicht: Stecker verschmort")
+	if mode == "shot":
+		await _shot211_stecker("2_11_01_verschmort")
+	vk._gpu_r()
+	check(vk.gpu_ab, "Verschmortes Kabel abgezogen")
+	if gm:
+		gs.inspect_ab()
+		check(gs.buchse_geprueft, "Buchse der Karte geprüft")
+	check(gs.tausch_moeglich(), "Neues Kabel aus dem Netzteil-Zubehör liegt bereit")
+	vk._gpu_r()
+	check(gs.kabel_neu and not gs.verschmort and vk.gpu_ab, "Kabel getauscht, neuer Stecker noch lose")
+	vk._gpu_e()
+	check(not vk.gpu_ab and not gs.sitzt, "Neuer Stecker aufgesetzt, noch nicht eingerastet")
+	vk._gpu_e()
+	check(gs.sitzt and not gs.alt_wieder, "Neuer Stecker eingerastet")
+	if mode == "shot":
+		await _shot211_stecker("2_11_02_neu")
+	pc.toggle_side()
+	if mode != "bronze":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop(), "Monitor zeigt Desktop")
+	if mode == "bronze":
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Belastungstest, unter Spannung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt211("bronze")
+		_finish()
+		return
+	pc.belastung_umschalten()
+	var t2 := 0.0
+	while not f.last_ok and t2 < 150.0:
+		await wait(0.2)
+		t2 += 0.2
+	check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Abschaltung (%s)" % Fall1.mmss(pc.last_zeit))
+	pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "last": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt211(r["medal"])
+	if mode == "shot":
+		await _shot("2_11_03_ergebnis")
+	_finish()
+
+
+## Nahaufnahme des 12V-2x6-Steckers durch die offene Seite (eigene Kamera).
+func _shot211_stecker(name: String) -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var k: Vector3 = pc.gpu_strom.global_transform * Vector3(0.02, 0.03, -0.12)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	await _nah(cam, name, k + seite * 0.16 + Vector3(0, 0.07, 0), k)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	Engine.time_scale = 4.0
+
+
+func _check_fortschritt211(medal: String) -> void:
+	check(Auftraege.medaille("2.11") == medal, "Fortschritt gespeichert: 2.11 = %s (%s)" % [medal, Auftraege.medaille("2.11")])
 
 
 func _check_fortschritt25(medal: String) -> void:
