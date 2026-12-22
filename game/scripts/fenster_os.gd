@@ -430,6 +430,8 @@ func ist_gebaut(app: String) -> bool:
 		return FensterAD.verfuegbar()
 	if app in ["srvevt", "srvdienste"]:
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.app != null
+	if app in ["intranet", "inetmgr"]:
+		return FensterAD.verfuegbar() and Kundendomaene.aktiv.web != null
 	if app == "ablage":
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.dateien != null
 	if app == "hwmon":

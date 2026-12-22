@@ -188,6 +188,8 @@ func _ready() -> void:
 		_run610.call_deferred()
 	elif Game.auftrag == "4.23":
 		_run423.call_deferred()
+	elif Game.auftrag == "4.24":
+		_run424.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -637,7 +639,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -7602,6 +7604,95 @@ func _dienst423(fos: FensterOS, typ: String, starten: bool) -> bool:
 
 func _check_fortschritt423(medal: String) -> void:
 	check(Auftraege.medaille("4.23") == medal, "Fortschritt gespeichert: 4.23 = %s (%s)" % [medal, Auftraege.medaille("4.23")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.24 „Intranet zeigt eine Sicherheitswarnung“
+
+func _run424() -> void:
+	await wait(0.3)
+	var f: Fall424 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWeb = Kundendomaene.aktiv.web
+	check(f is Fall424 and w != null and w.status() == "abgelaufen", "Auftrag 4.24: Intranet-Zertifikat abgelaufen")
+	for q in Fall424.FRAGEN_424:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "alle"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	fos.ausfuehren("https://intranet.kanzlei-berg.local")
+	var br = fos.oberstes()
+	check(br != null and br.id == "intranet" and f.warnung_gesehen, "Browser: Verbindung nicht privat (%s)" % w.fehlercode())
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_24_01_warnung")
+	if mode == "keine":
+		f.ask_question("ignorieren")
+		(_finde(br, Button, "Erweitert – Weiter (unsicher)") as Button).pressed.emit()
+		bs.verlassen()
+		f.save_doc({"fa": true, "ausnahme": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.unsicher, "Warnung übergangen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt424("keine")
+		_finish()
+		return
+	if gm:
+		(_finde(br, Button, "Zertifikat anzeigen") as Button).pressed.emit()
+		await get_tree().process_frame
+		check(f.zert_gesehen, "Zertifikat angesehen: abgelaufen")
+		if mode == "shot":
+			await _os_bild(fos, "4_24_02_zertifikat")
+		fos.oberstes().schliessen()
+	br.schliessen()
+	await get_tree().process_frame
+	fos.ausfuehren("inetmgr")
+	var mg = fos.oberstes()
+	check(mg != null and mg.id == "inetmgr", "Win+R inetmgr: Webserver-Manager")
+	var liste: Tree = mg.get_meta("liste")
+	if mode == "bronze":
+		(_finde(mg, Button, "Selbstsigniertes Zertifikat erstellen …") as Button).pressed.emit()
+		liste.get_root().get_child(1).select(0)
+		(_finde(mg, Button, "An https:443 binden") as Button).pressed.emit()
+		check(w.status() == "unbekannt" and f.selbst, "Selbstsigniert gebunden: NET::ERR_CERT_AUTHORITY_INVALID")
+	(_finde(mg, Button, "Domänenzertifikat erstellen …") as Button).pressed.emit()
+	liste.get_root().get_child(liste.get_root().get_child_count() - 1).select(0)
+	(_finde(mg, Button, "An https:443 binden") as Button).pressed.emit()
+	check(w.status() == "ok" and f._richtig(), "Domänenzertifikat an https:443 gebunden")
+	if mode == "shot":
+		await _os_bild(fos, "4_24_03_manager")
+	mg.schliessen()
+	await get_tree().process_frame
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt424("bronze")
+		_finish()
+		return
+	fos.ausfuehren("https://intranet.kanzlei-berg.local")
+	check(f.getestet, "Intranet ohne Warnung")
+	if mode == "shot":
+		await _os_bild(fos, "4_24_04_sicher")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.24: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt424(r["medal"])
+	if mode == "shot":
+		await _shot("4_24_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt424(medal: String) -> void:
+	check(Auftraege.medaille("4.24") == medal, "Fortschritt gespeichert: 4.24 = %s (%s)" % [medal, Auftraege.medaille("4.24")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
