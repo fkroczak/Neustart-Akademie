@@ -92,7 +92,7 @@ func _switch_link(sp: Port) -> bool:
 		"fw":
 			return true
 		"nic":
-			return e.device.has_power() and (not e.device.has_method("nic_fehler") or e.device.nic_fehler(e) == "")
+			return e.device.has_power() and (not e.device.has_method("nic_fehler") or e.device.nic_fehler(e) == "") and mbit(sp) > 0
 		"switch", "router":
 			return true
 	return false
@@ -136,6 +136,7 @@ func strecke(start: Port) -> Array:
 
 
 ## Ausgehandelte Geschwindigkeit in Mbit/s: 1000, 100 (Paar 4/5 oder 7/8 unterbrochen) oder 0 (kein Link).
+## Selbst aufgelegte Dosen (LsaDose, Meta "dose" an der Dose) begrenzen ebenfalls.
 func mbit(start: Port) -> int:
 	var m := 1000
 	for c in strecke(start):
@@ -143,6 +144,9 @@ func mbit(start: Port) -> int:
 			if a in [1, 2, 3, 6]:
 				return 0
 			m = 100
+		for pl in [c.plug_a, c.plug_b]:
+			if pl.port != null and pl.port.has_meta("dose"):
+				m = mini(m, pl.port.get_meta("dose").mbit())
 	return m
 
 

@@ -104,6 +104,7 @@ var speicher: Datentraeger
 var verkabelung: NetzteilKabel
 ## Schrauben an Netzteil, Slotblende, Laufwerken (lösen/festziehen mit Drehmomentanzeige)
 var schrauben: PcSchrauben
+var sockel: CpuSockel
 ## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
 var bios_offen := false
 ## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
@@ -483,9 +484,17 @@ func _g_kuehlung(ix: float) -> void:
 	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.034, 0.028), Vector3(0.002, 0, 0), WLP_ALT)
 	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
 	_cpu_form.disabled = true
+	sockel = CpuSockel.new()
+	interior.add_child(sockel)
+	sockel.baue(self, cpu.position + Vector3(-0.001, 0, 0))
 	cpu.prompt_cb = func(_p): return _cpu_prompt()
 	cpu.on_interact = func(_p): paste_minispiel()
-	cpu.inspect_cb = func(): return ("CPU-Sockel AM5 (LGA 1718), leer. Die Pins sitzen im Sockel: nicht berühren. Goldenes Dreieck an der CPU auf das Dreieck am Rahmen.\n" if not cpu_da else "") + "CPU, Sockel AM5. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
+	cpu.on_alt = func(_p):
+		if cpu_da:
+			sockel.ausbauen()
+		elif not montage:
+			sockel.pruefen()
+	cpu.inspect_cb = func(): return ("CPU-Sockel AM5 (LGA 1718), leer. Die Pins sitzen im Sockel: nicht berühren. Goldenes Dreieck an der CPU auf das Dreieck am Rahmen.%s\n" % sockel.befund() if not cpu_da else "") + "CPU, Sockel AM5. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
 		"alt": "eingetrocknet, rissig, grau-krümelig – leitet kaum noch Wärme",
 		"entfernt": "entfernt, Heatspreader blank (so nicht betreiben!)",
 		"neu": "frisch, dünn und gleichmäßig verteilt",
@@ -528,13 +537,15 @@ func _kuehler_prompt() -> String:
 
 func _cpu_prompt() -> String:
 	if not cpu_da:
-		return "CPU-Sockel AM5 (leer) – [E] CPU einsetzen (Dreieck an Dreieck)"
+		if montage:
+			return "CPU-Sockel AM5 (leer) – [E] CPU einsetzen (Dreieck an Dreieck)"
+		return sockel.prompt()
 	match wlp:
 		"alt":
-			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen (Minispiel)"
+			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen (Minispiel)" + sockel.prompt()
 		"entfernt":
-			return "CPU – [E] neue Wärmeleitpaste auftragen (Minispiel)"
-	return "CPU – frische Wärmeleitpaste · [E] Paste ansehen und Kühler montieren" if not kuehler_montiert else "CPU – frische Wärmeleitpaste aufgetragen"
+			return "CPU – [E] neue Wärmeleitpaste auftragen (Minispiel)" + sockel.prompt()
+	return "CPU – frische Wärmeleitpaste · [E] Paste ansehen und Kühler montieren" + sockel.prompt() if not kuehler_montiert else "CPU – frische Wärmeleitpaste aufgetragen"
 
 
 ## Kühlung (Fall-Vorbereitung, ohne Zeit/Meldung): Staub in Lüftern/Lamellen, Zustand der Paste.
@@ -542,6 +553,8 @@ func _cpu_prompt() -> String:
 func cpu_eingesetzt(da: bool) -> void:
 	cpu_da = da
 	_cpu_mesh.visible = da
+	if _wlp_mesh:
+		_wlp_mesh.visible = da and wlp != "entfernt"   # Paste klebt auf der CPU, nicht im Sockel
 
 
 ## Kühler liegt abgenommen neben dem PC (Barebone-Montage, ohne Zeit/Meldung).
@@ -569,7 +582,7 @@ func set_kuehlung(staubig: bool, paste: String) -> void:
 	for m in _staub:
 		m.visible = staub
 	if _wlp_mesh:
-		_wlp_mesh.visible = wlp != "entfernt"
+		_wlp_mesh.visible = cpu_da and wlp != "entfernt"
 		_wlp_mesh.material_override = null
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = WLP_ALT if wlp == "alt" else Color(0.78, 0.8, 0.82)
@@ -642,6 +655,8 @@ func paste_minispiel() -> WaermeleitpasteAnsicht:
 	if not cpu_da:
 		if montage:
 			montage.cpu_einsetzen()
+		else:
+			sockel.e()
 		return null
 	if not _im_gehaeuse("cpu") or kuehler_montiert:
 		return null
@@ -1003,14 +1018,14 @@ func _start_post() -> void:
 	speicher.esp_buchstabe = ""   # diskpart-Zuordnung gilt nur bis zum Neustart
 	_whea_t = 0.0
 	_os_laufzeit = 0.0
-	if not cpu_da:
-		# Ohne CPU läuft keine Firmware: Lüfter an, Debug-LED CPU
+	if not cpu_da or sockel.pins_verbogen:
+		# Ohne CPU (oder ohne Kontakt über verbogene Sockel-Pins) läuft keine Firmware: Lüfter an, Debug-LED CPU
 		state = S.POST
 		t = 0.0
 		beeped = true
 		_kein_post = true
 		debug_led("CPU", true)
-		Game.msg("Lüfter laufen, kein Signalton, kein Bild. Die Debug-LED CPU leuchtet – steckt eine CPU im Sockel?")
+		Game.msg("Lüfter laufen, kein Signalton, kein Bild. Die Debug-LED CPU leuchtet – %s" % ("steckt eine CPU im Sockel?" if not cpu_da else "die CPU hat keinen sauberen Kontakt. Sockel prüfen!"))
 		return
 	if flashback.bios_defekt:
 		# Abgebrochenes BIOS-Update: Netzteil und Lüfter laufen, die Firmware startet nicht

@@ -20,6 +20,7 @@ func _ready() -> void:
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	Praktikum.pfad = "user://test_praktikum.cfg"
+	Annahmeprotokoll.zufall = false   # Vorschäden nur gezielt im Tages-Test
 	Feedbackbogen.pfad = "user://test_feedback.cfg"
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
@@ -189,6 +190,8 @@ func _ready() -> void:
 		_run59.call_deferred()
 	elif Game.auftrag == "5.10":
 		_run510.call_deferred()
+	elif Game.auftrag == "5.11":
+		_run511.call_deferred()
 	elif Game.auftrag == "6.7":
 		_run67.call_deferred()
 	elif Game.auftrag == "6.9":
@@ -1156,9 +1159,27 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	_annahmeprotokoll_test()
 	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
 	_finish()
+
+
+## Vorschaden ohne Foto im Annahmeprotokoll: Kunde reklamiert, Kulanz aus der Kasse; mit Foto abgesichert.
+func _annahmeprotokoll_test() -> void:
+	var kasse := Tagesauftraege.kasse()
+	Annahmeprotokoll.erzwingen = Annahmeprotokoll.VORSCHAEDEN[0]
+	Annahmeprotokoll._fall_id = -1
+	check(Annahmeprotokoll.vorschaden()["teil"] == "Gehäusedeckel" and Game.pc.get_node_or_null("Vorschaden") != null, "Vorschaden am Gerät sichtbar")
+	var d := Fall1.new()
+	check(Annahmeprotokoll.abrechnen(d) and d.malus.size() == 1 and d.malus[0][0] == -10 and Tagesauftraege.kasse() == kasse - 25, "Nicht fotografiert: Kunde reklamiert, 25 € Kulanz")
+	d.malus.clear()
+	Annahmeprotokoll.fotografieren(d)
+	check(not Annahmeprotokoll.abrechnen(d) and d.malus.is_empty(), "Fotografiert: Vorschaden steht im Protokoll, keine Reklamation")
+	d.free()
+	Annahmeprotokoll.erzwingen = {}
+	Annahmeprotokoll._fall_id = -1
+	Tagesauftraege.einzahlen(25)
 
 
 ## Kunden-PCs mit VGA/DVI (Werkbank 1) und nur USB-C (Werkbank 3); Laufkunden bekommen sie gelegentlich.
@@ -2104,6 +2125,8 @@ func _run15() -> void:
 		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
 		if not EsdArmband.angelegt:
 			esd.umschalten()
+	if mode == "silber" or mode == "shot":
+		await _sockel15(f, pc)
 	check(pc.paste_minispiel() == null and not Game.hud.is_modal(), "Ohne Isopropanol öffnet das Minispiel nicht")
 	f.werkzeug_nehmen("Isopropanol 99,9 %")
 	f.werkzeug_nehmen("Wärmeleitpaste")
@@ -2616,6 +2639,49 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	cam.queue_free()
 	Game.hud.root.visible = true
 	Engine.time_scale = 4.0
+
+
+## CPU aus- und einbauen, verbogene Sockel-Pins prüfen und richten (1.5 silber). Zeit zählt nicht zur Richtzeit.
+func _sockel15(f: Fall15, pc: GamingPC) -> void:
+	var zeit: float = f.game_time
+	Schadenskasse.zuruecksetzen()
+	var so: CpuSockel = pc.sockel
+	check(so.prompt().contains("[R] CPU ausbauen"), "Kühler ab: CPU lässt sich ausbauen")
+	so.ausbauen()
+	check(not pc.cpu_da and f.werkzeug.has("CPU (ausgebaut)") and so.visible, "CPU ausgebaut, Sockel mit Pins sichtbar")
+	so.einsetzen("schraeg")
+	check(pc.cpu_da and so.pins_verbogen and Schadenskasse.summe() == 189, "CPU schräg eingesetzt: Sockel-Pins verbogen, Schaden gemeldet")
+	so.ausbauen()
+	if mode == "shot":
+		var cam := Camera3D.new()
+		cam.near = 0.002
+		cam.fov = 35
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		Game.hud.root.visible = false
+		var t: Transform3D = pc.interior.global_transform
+		var z: Vector3 = so.global_position
+		await get_tree().process_frame
+		await _nah(cam, "1_5_09_sockel_pins", z + t.basis * Vector3(0.16, 0.05, -0.04), z)
+		cam.current = false
+		cam.queue_free()
+		Game.hud.root.visible = true
+	f.werkzeug.erase("Lupe")
+	so.pruefen()
+	check(not so.gesehen, "Ohne Lupe sieht man die Pins nicht")
+	f.werkzeug["Lupe"] = true
+	so.pruefen()
+	check(so.gesehen and so.befund() != "", "Mit der Lupe: verbogene Pins entdeckt")
+	f.werkzeug.erase("Pinzette")
+	so.richten()
+	check(so.pins_verbogen, "Ohne Pinzette lässt sich nichts richten")
+	f.werkzeug["Pinzette"] = true
+	so.e()
+	check(not so.pins_verbogen and Schadenskasse.summe() == 0 and Schadenskasse.eintraege().size() == 1, "Pins gerichtet: Vorfall bleibt, kostet nichts mehr")
+	so.einsetzen("richtig")
+	check(pc.cpu_da and not so.pins_verbogen and not f.werkzeug.has("CPU (ausgebaut)"), "CPU richtig eingesetzt")
+	Schadenskasse.zuruecksetzen()
+	f.game_time = zeit
 
 
 ## Pannen am offenen Gaming-PC (1.7, silber/shot): ESD, falsche und zu lange Schrauben, abgerissene Schraube,
@@ -12615,6 +12681,184 @@ func _run510() -> void:
 
 func _check_fortschritt510(medal: String) -> void:
 	check(Auftraege.medaille("5.10") == medal, "Fortschritt gespeichert: 5.10 = %s (%s)" % [medal, Auftraege.medaille("5.10")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.11 „Neue Dose für Werkbank 3 auflegen“
+
+func _run511() -> void:
+	await wait(0.3)
+	var f: Fall511 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[2]
+	var d: LsaDose = f.dose
+	check(f is Fall511 and d != null and d.jack == wb.duct.jacks[3] and int(d.jack.get_meta("panel")) == 12, "Auftrag 5.11: Modul für WB3-4 (Patchpanel 12)")
+	check(not d.jack.visible and d.jack.collision_layer == 0 and d.mbit() == 0, "Dose WB3-4 noch ohne Modul")
+	for q in Fall511.FRAGEN_511:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "shot":
+		await _shot511_werkbank("5_11_01_werkbank")
+	var fa := d.nahansicht()
+	check(fa != null and Feinarbeit.aktiv() == fa and Game.hud.is_modal(), "Feinarbeit-Ansicht offen")
+	await wait(0.3)
+	# Teile liegen auf eigener Ebene: der Spieler-Strahl (Ebene 1) sieht sie nicht
+	check(d._marken[0].collision_layer == Feinarbeit.FEIN_LAYER and d._klemme_k[1].collision_layer == 0, "Teile nur für die Feinarbeit anklickbar, Klemmen erst nach dem Abmanteln")
+	var cam: Camera3D = Game.player.camera
+	if mode == "shot":
+		await _shot511_hover(fa, d._marken[3], "abmantler", "5_11_02_abmanteln")
+	if mode == "silber":
+		# zu kurz: vordere Klemme nicht erreichbar, dann kürzen und neu
+		d.abmanteln(20)
+		d.geflecht()
+		d.folien()
+		d.aufdrillen(1)
+		d.nehmen(2)
+		check(not d.einlegen(1) and d.hand == 2, "20 mm abgemantelt: vordere Klemme nicht erreichbar")
+		check(d.kuerzen() and d.mantel_mm == 0 and d.reserve == LsaDose.RESERVE - 1 and d.ader_klemme[2] == 0, "Kabelende gekürzt, neu beginnen")
+	# Abmanteln über den Mausstrahl an der Markierung (35 mm in Gold, 45 mm sonst)
+	var mm := 35 if gm or mode == "bronze" else 45
+	var marke: Clickable = d._marken[LsaDose.MARKEN.find(mm)]
+	fa.werkzeug_waehlen("abmantler")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var bild := cam.unproject_position(marke.global_position)
+	var getroffen := fa.teil_bei(bild)
+	check(getroffen == marke, "Mausstrahl trifft die Markierung %d mm (%s)" % [mm, getroffen])
+	fa.klick(getroffen)
+	check(d.mantel_mm == mm, "Abgemantelt: %d mm" % d.mantel_mm)
+	check(not d.folien() and not d.folie_ab, "Folien erst nach dem Geflecht")
+	d.geflecht()
+	d.folien()
+	check(d.geflecht_zurueck and d.folie_ab, "Geflecht zurück, Paarfolien gekürzt")
+	for i in 4:
+		d.aufdrillen(i)
+	if mode == "shot":
+		await _shot511_hover(fa, d._ader_k[2], "hand", "5_11_03_paare")
+	# Adern auflegen: Gold/Bronze T568B, Silber T568A (Falle), keine: orange Paar vertauscht
+	var pins: Array = LsaDose.B_PIN if mode != "silber" else LsaDose.A_PIN
+	if mode == "keine":
+		pins = [5, 4, 2, 1, 3, 6, 7, 8]
+	for i in 8:
+		check(d.nehmen(i), "Ader %s in die Hand" % d.ader_name(i))
+		check(d.einlegen(pins[i]), "Ader %s in Klemme %d" % [d.ader_name(i), pins[i]])
+		if mode == "shot" and i == 3:
+			d.nehmen(4)
+			await _shot511_hover(fa, d._klemme_k[5], "hand", "5_11_04_einlegen")
+			d.hand = -1
+			d._neu_bauen()
+	check(not d.kappe_auf(), "Kappe erst, wenn alle Adern eingedrückt sind")
+	fa.werkzeug_waehlen("lsa")
+	for i in 8:
+		check(d.druecken(pins[i]), "Ader %s eingedrückt" % d.ader_name(i))
+	if mode == "silber":
+		var a1 := d.ader_in(1)
+		check(d.herausnehmen(1) and d.neu_aufgelegt == 1 and d.nehmen(a1) and d.einlegen(1) and d.druecken(1), "Ader herausgezogen und neu aufgelegt")
+	if mode != "silber":
+		d.binder()
+	if mode == "shot":
+		await _shot511_hover(fa, d._klemme_k[3], "lsa", "5_11_05_aufgelegt")
+	check(d.kappe_auf() and d.einsetzen(), "Staubkappe auf, Modul eingesetzt")
+	check(Feinarbeit.aktiv() == null and not Game.hud.is_modal(), "Feinarbeit geschlossen")
+	check(d.jack.visible and d.jack.collision_layer == 1, "Dose WB3-4 mit Buchse")
+	var w := d.wiremap()
+	match mode:
+		"silber":
+			check(w["norm"] == "A" and w["gekreuzt"] and d.mbit() == 1000 and d.entdrillung() > LsaDose.ENTDRILL_MAX and not d.schirm_ok(), "T568A: gekreuzt, 1000 Mbit/s (Auto-MDIX), Entdrillung zu lang (%s)" % d.messprotokoll())
+		"keine":
+			check(w["norm"] == "" and w["vertauscht"] == [1, 2] and d.mbit() == 0, "Orange vertauscht: kein Link (%s)" % d.messprotokoll())
+		_:
+			check(w["norm"] == "B" and d.mbit() == 1000 and d.entdrillung() <= LsaDose.ENTDRILL_MAX and d.schirm_ok(), "T568B 1:1, Entdrillung %d mm, Schirm aufgelegt" % roundi(d.entdrillung()))
+	# PC über die neue Dose
+	var patch: Plug = Game.pc.port("rj45").plug.cable.plug_b
+	check(d.jack.try_insert(patch), "Patchkabel vom PC in WB3-4")
+	var bs: Bildschirmmodus = await _start51()
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	if mode == "keine":
+		check(not Game.net.pc_status(Game.pc)["link"] and not f._behoben(), "Kein Link über die falsch aufgelegte Dose")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		check(not d.ausbauen(), "Ausrasten nur ohne Patchkabel")
+		patch.pull_out(null)
+		check(d.ausbauen() and not d.eingesetzt and not d.jack.visible, "Modul ausgerastet")
+		f.ask_question("crimp")
+		f.save_doc({"fa": true, "crimp": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Dose falsch, Crimpen behauptet: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt511("keine")
+		_finish()
+		return
+	var st: Dictionary = Game.net.pc_status(Game.pc)
+	check(st["link"] and int(st["vlan"]) == 20 and int(st["mbit"]) == 1000 and f._behoben(), "PC an WB3-4: Link 1 GBit/s im VLAN 20")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt511("bronze")
+		_finish()
+		return
+	var t := _cmd23(bs, fos, "ping fs01")
+	check(f.nachher and "Antwort von 10.20.0.10" in t, "ping fs01 über WB3-4: Antwort")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_cmd23(bs, fos, "ipconfig")
+		bs.tippen("ping fs01")
+		bs.taste(KEY_ENTER, true)
+		await _os_bild(fos, "5_11_07_ping")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "shot":
+		await _shot511_werkbank("5_11_06_dose")
+	if gm:
+		f.save_doc({"fa": true, "inst": true, "test1": true, "protokoll": true, "kunde": true})
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	else:
+		f.save_doc({"fa": true, "a": true, "test1": true})
+	var r := f.handover()
+	print("Ergebnis 5.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt511(r["medal"])
+	if mode == "shot":
+		await _shot("5_11_08_ergebnis")
+	_finish()
+
+
+func _shot511_werkbank(name: String) -> void:
+	var d: LsaDose = (Game.fall as Fall511).dose
+	var ziel: Vector3 = d.global_position + Vector3(0, 0.05, 0.12)
+	var stand: Vector3 = d.global_position + Vector3(0.25, 0, -0.75)
+	stand.y = 0
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot(name)
+	Engine.time_scale = 4.0
+
+
+## Feinarbeit: Werkzeug wählen, Zeiger auf ein Teil stellen (Hervorhebung und Prompt), Bild.
+func _shot511_hover(fa: Feinarbeit, teil: Clickable, wz: String, name: String) -> void:
+	Engine.time_scale = 1.0
+	fa.werkzeug_waehlen(wz)
+	await get_tree().physics_frame
+	fa._maus = Game.player.camera.unproject_position(teil.global_position)
+	fa._fokus(teil)
+	fa.aktualisieren()
+	await _shot(name)
+	fa._fokus(null)
+	Engine.time_scale = 4.0
+
+
+func _check_fortschritt511(medal: String) -> void:
+	check(Auftraege.medaille("5.11") == medal, "Fortschritt gespeichert: 5.11 = %s (%s)" % [medal, Auftraege.medaille("5.11")])
 
 
 # ---------------------------------------------------------------- Auftrag 4.21 „Neues PDF-Programm auf alle Rechner“
