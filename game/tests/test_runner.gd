@@ -938,8 +938,56 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
 	_finish()
+
+
+## Kunden-PCs mit VGA/DVI (Werkbank 1) und nur USB-C (Werkbank 3); Laufkunden bekommen sie gelegentlich.
+func _bauformen_test() -> void:
+	var arten := {}
+	for t in 60:
+		var a := Tagesauftraege._anschluss("2027-01-%02d" % (t % 28 + 1), t + 1, "Office-PC")
+		arten[a] = arten.get(a, 0) + 1
+	check(Tagesauftraege._anschluss("2027-01-01", 1, "Gaming-PC") == "standard", "Gaming-PCs behalten ihre Grafikkarten-Ausgänge")
+	var k: Dictionary = Tagesauftraege.zufallskunde(RandomNumberGenerator.new(), "2027-01-05", 1) if not Tagesauftraege.pool().is_empty() else {"anschluss": "standard"}
+	check(k.has("anschluss") and (k["anschluss"] == "standard" or k["geraet"] == Tagesauftraege.ANSCHLUSS_GERAET[k["anschluss"]]), "Laufkunde trägt den Anschluss (%s, %s)" % [k.get("anschluss", "?"), k.get("geraet", "?")])
+	check(arten.get("alt", 0) >= 5 and arten.get("usbc", 0) >= 5 and arten.get("standard", 0) >= 20, "Laufkunden: gelegentlich VGA/DVI und USB-C (%s)" % [arten])
+	for b in [["alt", 0, "vga", "dvi"], ["usbc", 2, "usbc", "usbc2"]]:
+		var wb: Workbench = Game.benches[b[1]]
+		var pc := OfficePC.new()
+		pc.bauform = b[0]
+		add_child(pc)
+		pc.global_position = wb.pc_spot()
+		pc.rotation.y = wb.global_rotation.y
+		await get_tree().process_frame
+		check(pc.port(b[2]) != null and pc.port(b[3]) != null and pc.port("dp") == null and pc.port("hdmi") == null, "Bauform %s: Bildausgänge %s und %s, kein DP/HDMI" % [b[0], b[2], b[3]])
+		check(pc.liefert_bild(pc.port(b[2])) and pc.liefert_bild(pc.port(b[3])), "Bauform %s: beide Ausgänge liefern Bild" % b[0])
+		var kab: Dictionary = wb.cables
+		check(kab.has(b[2]) and pc.port(b[2]).try_insert(kab[b[2]].plug_a) and wb.monitor.port_by_type(b[2]).try_insert(kab[b[2]].plug_b), "Bauform %s: Kabel %s an den Monitor von Werkbank %d" % [b[0], b[2], b[1] + 1])
+		var q = wb.monitor.current_source(pc)
+		check(q != null and q[1] == pc.port(b[2]), "Bauform %s: Monitor sieht den PC als Quelle" % b[0])
+		if OS.get_environment("SHOT_DIR") != "":
+			Engine.time_scale = 1.0
+			Game.hud.result_panel.visible = false
+			var cam := Camera3D.new()
+			cam.near = 0.002
+			cam.fov = 40
+			get_tree().current_scene.add_child(cam)
+			cam.current = true
+			Game.hud.root.visible = false
+			pc.rotation.y += PI
+			await get_tree().process_frame
+			var vp: Port = pc.port(b[2])
+			var aus: Vector3 = vp.global_transform.basis.z
+			var mitte: Vector3 = vp.global_position.lerp(pc.port(b[3]).global_position, 0.5)
+			await _nah(cam, "22_bauform_%s" % b[0], mitte + aus * 0.32 + Vector3(0.0, 0.08, 0), mitte + Vector3(0, -0.03, 0))
+			cam.queue_free()
+			Game.hud.root.visible = true
+		kab[b[2]].plug_a.pull_out(null)
+		kab[b[2]].plug_b.pull_out(null)
+		pc.queue_free()
+		await get_tree().process_frame
 
 
 func _screenshots() -> void:

@@ -219,7 +219,7 @@ func _tipp_text() -> String:
 	for c in cycles:
 		mit_bild = mit_bild or c["with_image"]
 	if not mit_bild:
-		return "Ohne Bild kein Funktionstest: Monitor ans Netz (Kabelkanal) und per HDMI oder DisplayPort ans Mainboard anschließen, dann neu starten."
+		return "Ohne Bild kein Funktionstest: Monitor ans Netz (Kabelkanal) und %s, dann neu starten." % _bild_hinweis()
 	if pc.state != OfficePC.S.OFF:
 		return "Fahr den PC ordnungsgemäß herunter: kurz auf die Power-Taste drücken, nicht 4 s halten."
 	if not doc.get("test1", false):
@@ -529,6 +529,16 @@ func _os_restart() -> void:
 	Game.pc.request_restart()
 
 
+## Welcher Bildausgang des Kunden-PCs passt an welche Werkbank.
+func _bild_hinweis() -> String:
+	match Game.pc.get("bauform") if Game.pc else "standard":
+		"alt":
+			return "per VGA oder DVI-D anschließen – der ältere PC hat kein HDMI/DP, das passt nur an den Monitor von Werkbank 1"
+		"usbc":
+			return "per USB-C-Kabel an einen USB-C-Ausgang mit DP-Symbol anschließen – Bild nur über USB-C, passt an den Monitor von Werkbank 3"
+	return "per HDMI oder DisplayPort ans Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten)"
+
+
 func open_ticket() -> void:
 	if finished:
 		return
@@ -680,7 +690,7 @@ func _result_bbcode(r: Dictionary) -> String:
 
 func _idealer_weg() -> String:
 	var s := "Offene Fragen stellen, Gerät annehmen, Sichtprüfung der Rückseite (Nahansicht [F]): Kaltgerätekabel sitzt nicht ganz -> andrücken, Netzteilschalter steht auf O -> auf I stellen. "
-	s += "An einer Werkbank mit passendem Monitor arbeiten, Monitor ans Netz (Kabelkanal), Monitor über DisplayPort oder HDMI am Mainboard anschließen (kein VGA/DVI am Gerät, USB-C nur Daten), Tastatur/Maus an USB. "
+	s += "An einer Werkbank mit passendem Monitor arbeiten, Monitor ans Netz (Kabelkanal), Monitor %s, Tastatur/Maus an USB. " % _bild_hinweis()
 	s += "Starten, OS-Start abwarten, ordnungsgemäß herunterfahren. Alles abstecken, neu verkabeln, zweiter Kaltstart. "
 	s += "Gehäuse bleibt zu. Ticket wahrheitsgemäß dokumentieren, Kunden auf die Ursache hinweisen, übergeben."
 	return s

@@ -194,6 +194,12 @@ static func hardware(pc) -> Dictionary:
 		if pc.get("cmos") != null:
 			hw["ram"] = "32,0 GB (" + str(pc.cmos.ram_text()).trim_prefix("32 GB ") + ")"
 		return hw
+	if pc != null and pc.get("bauform") == "alt":
+		return {"modell": "Kronwerk M1 (2014)", "hersteller": "Kronwerk", "board": "Kronwerk M1-Board", "cpu": "Arkon A4 3200, 2 Kerne, 3,2 GHz",
+			"gpu": "Arkon Onboard-Grafik (VGA, DVI)", "ram": "8,0 GB", "ssd": "Kronwerk SSD 240 GB", "gb": 223.57, "bios": "Kronwerk UEFI 1.12, 14.05.2015"}
+	if pc != null and pc.get("bauform") == "usbc":
+		return {"modell": "Kronwerk M5 (2026)", "hersteller": "Kronwerk", "board": "Kronwerk M5-Board", "cpu": "Arkon X8 9600, 8 Kerne, 4,2 GHz",
+			"gpu": "Arkon Onboard-Grafik (USB-C DP-Alt-Mode)", "ram": "32,0 GB", "ssd": "Kronwerk NVMe SSD 1 TB", "gb": 931.51, "bios": "Kronwerk UEFI 3.01, 02.09.2026"}
 	return {"modell": "Kronwerk M3", "hersteller": "Kronwerk", "board": "Kronwerk M3-Board", "cpu": "Arkon X4 5400, 4 Kerne, 3,6 GHz",
 		"gpu": "Arkon Onboard-Grafik", "ram": "16,0 GB", "ssd": "Kronwerk SSD 512 GB", "gb": 476.94, "bios": "Kronwerk UEFI 2.07, 05.11.2024"}
 
