@@ -122,7 +122,7 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nTRACERT    Zeigt den Weg (Hops) zu einem Ziel.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
 		"robocopy":
@@ -163,6 +163,8 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 			if args.is_empty():
 				return "Syntax: ping [-n Anzahl] Zielname"
 			return ping(os.pc, str(args[args.size() - 1]))
+		"tracert":
+			return tracert(os.pc, str(args[args.size() - 1]) if not args.is_empty() else "")
 		"chkdsk":
 			Game.add_time(90)    # schreibgeschützte Prüfung einer SSD: rund 1–2 Minuten
 			return chkdsk()
@@ -249,7 +251,8 @@ static func _ip_daten(pc) -> Dictionary:
 				if dr != null and dr.ip == fest:
 					# Adresskonflikt (5.5): Fenster OS verwirft die Adresse und nimmt eine APIPA-Adresse, wie Windows
 					return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": "", "vlan": 20, "duplikat": fest}
-				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": "10.20.0.1", "dns": "10.20.0.1", "suffix": "", "vlan": 20}
+				var gw: String = str(pc.get("gw_fest")) if pc.get("gw_fest") != null else "10.20.0.1"
+				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": gw, "dns": "10.20.0.1", "suffix": "", "vlan": 20}
 			if Game.net.dhcp != null:
 				var dh: WerkstattDHCP = Game.net.dhcp
 				dh.automatisch(hostname(pc), _mac(pc))
@@ -353,6 +356,10 @@ static func ping(pc, ziel: String) -> String:
 	if r[1] != "lokal" and d["art"] != "dhcp":
 		_melden(r[1], false)
 		return kopf + "PING: Fehler bei der Übertragung. Allgemeiner Fehler.\n".repeat(4) + _statistik(ip, 0)
+	if r[1] in ["internet", "gateway"] and not gateway_ok(d) and not Game.net.sturm():
+		# Gateway antwortet nicht auf ARP: Fenster OS meldet wie Windows „Zielhost nicht erreichbar“ von der eigenen Adresse
+		_melden(r[1], false)
+		return kopf + ("Antwort von %s: Zielhost nicht erreichbar.\n" % d["ip"]).repeat(4) + _statistik(ip, 4)
 	var erreichbar := true
 	var zeit := "<1ms"
 	var ttl := 128
@@ -381,6 +388,53 @@ static func ping(pc, ziel: String) -> String:
 	for i in 4:
 		t += ("Antwort von %s: Bytes=32 Zeit%s TTL=%d\n" % [ip, zeit, ttl]) if erreichbar else "Zeitüberschreitung der Anforderung.\n"
 	return t + _statistik(ip, 4 if erreichbar else 0, zeit)
+
+
+## Liegt das Standardgateway im Werkstatt-VLAN auf der Firewall? Ein falsch eingetragenes (z. B. der alte Router .254)
+## antwortet nicht (5.8). Gäste-VLAN und Kundennetz: immer richtig.
+static func gateway_ok(d: Dictionary) -> bool:
+	if int(d.get("vlan", 0)) != 20:
+		return true
+	return str(d.get("gateway", "")) == "10.20.0.1"
+
+
+## tracert wie unter Windows: Hops bis zum Ziel; mit falschem Gateway endet es sofort am eigenen PC (5.8).
+static func tracert(pc, ziel: String) -> String:
+	if ziel == "":
+		return "Syntax: tracert Zielname"
+	var d := ip_daten(pc)
+	var r := _ziel(ziel, d)
+	if r.is_empty():
+		return "Der Zielname %s konnte nicht aufgelöst werden." % ziel
+	Game.add_time(15)
+	var ip: String = r[0]
+	var t := "\nRouteverfolgung zu %s über maximal 30 Hops\n\n" % (ip if ip == ziel else "%s [%s]" % [ziel, ip])
+	var ok := true
+	if r[1] == "lokal":
+		t += "  1    <1 ms    <1 ms    <1 ms  %s\n" % ip
+	elif d.get("art", "") != "dhcp":
+		t += "Übertragung fehlgeschlagen. Allgemeiner Fehler.\n"
+		ok = false
+	elif Game.net.sturm():
+		t += "  1     *        *        *     Zeitüberschreitung der Anforderung.\n  2     *        *        *     Zeitüberschreitung der Anforderung.\n"
+		ok = false
+	elif r[1] in ["server", "drucker"] or (r[1] == "gateway" and gateway_ok(d)):
+		t += "  1    <1 ms    <1 ms    <1 ms  %s\n" % ip
+	elif r[1] == "internet" or r[1] == "gateway":
+		if not gateway_ok(d):
+			t += "  1  %s  meldet: Zielhost nicht erreichbar.\n" % d["ip"]
+			ok = false
+		elif not Game.net.uplink_ok():
+			t += "  1    <1 ms    <1 ms    <1 ms  %s\n  2     *        *        *     Zeitüberschreitung der Anforderung.\n" % d["gateway"]
+			ok = false
+		else:
+			t += "  1    <1 ms    <1 ms    <1 ms  %s\n  2     6 ms     5 ms     6 ms  198.51.100.1\n  3    11 ms    12 ms    11 ms  198.51.100.77\n  4    12 ms    12 ms    12 ms  %s\n" % [d["gateway"], ip]
+	else:
+		t += "  1    18 ms    18 ms    19 ms  %s\n" % ip
+	t += "\nAblaufverfolgung beendet."
+	if Game.fall and Game.fall.has_method("tracert_ausgefuehrt"):
+		Game.fall.tracert_ausgefuehrt(r[1], ok)
+	return t
 
 
 ## Der laufende Fall kann Ping-Ergebnisse als Funktionstest werten (Auftrag 2.3).

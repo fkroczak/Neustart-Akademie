@@ -862,7 +862,14 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
 	feld.add_theme_color_override("font_color", TEXT)
 	v.add_child(feld)
-	v.add_child(_label("Subnetzmaske: 255.255.255.0 · Standardgateway: 10.20.0.1", 12))
+	v.add_child(_label("Subnetzmaske: 255.255.255.0", 12))
+	v.add_child(_label("Standardgateway:", 12))
+	var gw_feld := LineEdit.new()
+	gw_feld.text = str(pc.get("gw_fest")) if pc != null and pc.get("gw_fest") != null else "10.20.0.1"
+	gw_feld.placeholder_text = "Standardgateway"
+	gw_feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	gw_feld.add_theme_color_override("font_color", TEXT)
+	v.add_child(gw_feld)
 	var dns_f: String = str(pc.get("dns_fest")) if pc != null and pc.get("dns_fest") != null else ""
 	var gruppe_dns := ButtonGroup.new()
 	var dns_auto := FensterAD._haken(v, "DNS-Serveradresse automatisch beziehen", dns_f == "")
@@ -885,6 +892,10 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 			if not neu.is_valid_ip_address() or not neu.begins_with("10.20.0."):
 				hinweis.text = "Ungültige Adresse für dieses Netz (10.20.0.x)."
 				return
+		var gw_neu := gw_feld.text.strip_edges()
+		if manuell.button_pressed and (not gw_neu.is_valid_ip_address() or not gw_neu.begins_with("10.20.0.")):
+			hinweis.text = "Das Standardgateway muss im selben Netz liegen (10.20.0.x)."
+			return
 		var dns_neu := ""
 		if dns_manuell.button_pressed:
 			dns_neu = dns_feld.text.strip_edges()
@@ -897,6 +908,12 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 				Game.fall.log_event("TCP/IPv4: DNS-Server %s" % ("automatisch" if dns_neu == "" else "fest " + dns_neu))
 				if Game.fall.has_method("dns_server_geaendert"):
 					Game.fall.dns_server_geaendert(dns_neu)
+		if manuell.button_pressed and pc.get("gw_fest") != null and pc.gw_fest != gw_neu:
+			pc.gw_fest = gw_neu
+			if Game.fall:
+				Game.fall.log_event("TCP/IPv4: Standardgateway %s" % gw_neu)
+				if Game.fall.has_method("gateway_geaendert"):
+					Game.fall.gateway_geaendert(gw_neu)
 		pc.ip_fest = neu
 		Game.add_time(Peripherie.eingabe_zeit(30))
 		if Game.fall:
@@ -908,7 +925,7 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	var ab := FensterOSFenster.knopf("Abbrechen")
 	ab.pressed.connect(f.schliessen)
 	v.add_child(_knopfleiste([ok, ab]))
-	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "ok": ok, "dns_auto": dns_auto, "dns_manuell": dns_manuell, "dns": dns_feld})
+	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "gateway": gw_feld, "ok": ok, "dns_auto": dns_auto, "dns_manuell": dns_manuell, "dns": dns_feld})
 	FensterAD._zeigen(os, f)
 	return f
 

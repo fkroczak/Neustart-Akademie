@@ -124,6 +124,8 @@ func _ready() -> void:
 		_run56.call_deferred()
 	elif Game.auftrag == "5.7":
 		_run57.call_deferred()
+	elif Game.auftrag == "5.8":
+		_run58.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -8870,3 +8872,114 @@ func _run57() -> void:
 
 func _check_fortschritt57(medal: String) -> void:
 	check(Auftraege.medaille("5.7") == medal, "Fortschritt gespeichert: 5.7 = %s (%s)" % [medal, Auftraege.medaille("5.7")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.8 „Server ja, Internet nein“
+
+func _ipv4_58(fos: FensterOS) -> Dictionary:
+	fos.starten("ncpa")
+	var nf: FensterOSFenster = fos.oberstes()
+	_finde(nf, Button, "Eigenschaften (IPv4) …").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "ipv4", "Eigenschaften von TCP/IPv4 offen")
+	return d.get_meta("felder")
+
+
+func _run58() -> void:
+	await wait(0.3)
+	var f: Fall58 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall58 and pc.ip_fest == Fall58.ADRESSE and pc.gw_fest == Fall58.FALSCH, "Auftrag 5.8: feste Adresse mit Gateway .254")
+	for q in Fall58.FRAGEN_58:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "konfig"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.0)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var t0 := _cmd23(bs, fos, "ipconfig /all")
+	check("Standardgateway . . . . . . . . . : 10.20.0.254" in t0, "ipconfig /all: Gateway 10.20.0.254")
+	var t1 := _cmd23(bs, fos, "ping fs01")
+	check("Antwort von 10.20.0.10" in t1 and not f.server_nachher, "ping fs01: Antwort (gleiches Netz)")
+	var t2 := _cmd23(bs, fos, "ping www.beispiel.de")
+	check("Antwort von 10.20.0.58: Zielhost nicht erreichbar." in t2 and "Empfangen = 4" in t2 and f.nachgestellt, "ping ins Internet: Zielhost nicht erreichbar vom eigenen PC")
+	if gm:
+		var t3 := _cmd23(bs, fos, "tracert www.beispiel.de")
+		check("10.20.0.58  meldet: Zielhost nicht erreichbar." in t3 and f.tracert_vorher, "tracert endet am eigenen PC")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "5_8_01_tracert")
+	await _fenster_schliessen32(fos)
+	if gm:
+		bs.verlassen()
+		f.firewall_seite()
+		check(f.fw_gelesen and "10.20.0.1 / 24" in Game.hud.dialog_text.text, "Firewall: LAN 10.20.0.1")
+		if mode == "shot":
+			await _shot("5_8_02_firewall")
+		Game.hud.close_dialog()
+		f.on_monitor_click(wb.monitor)
+		await wait(0.4)
+	var fe := _ipv4_58(fos)
+	check(fe["manuell"].button_pressed and fe["ip"].text == Fall58.ADRESSE and fe["gateway"].text == Fall58.FALSCH, "IPv4-Dialog: feste Adresse, Gateway .254")
+	if mode == "keine":
+		f.ask_question("dhcp")
+		fe["auto"].button_pressed = true
+		fe["ok"].pressed.emit()
+		await _fenster_schliessen32(fos)
+		check(f._behoben() and not f._fest_ok() and f.malus.size() == 2, "Auf DHCP umgestellt: Internet, aber Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "dns": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "bronze" and r0["false_claims"].size() == 2, "DHCP statt Gateway: Bronze, falsche Angaben (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt58("bronze")
+		_finish()
+		return
+	(fe["gateway"] as LineEdit).text = "10.30.0.1"
+	fe["ok"].pressed.emit()
+	check(fos.oberstes().id == "ipv4" and pc.gw_fest == Fall58.FALSCH, "Gateway aus fremdem Netz abgelehnt")
+	(fe["gateway"] as LineEdit).text = Fall58.RICHTIG
+	if mode == "shot":
+		await _os_bild(fos, "5_8_03_ipv4")
+	fe["ok"].pressed.emit()
+	await _fenster_schliessen32(fos)
+	check(f._behoben() and f._fest_ok() and pc.gw_fest == Fall58.RICHTIG, "Gateway 10.20.0.1, feste Adresse bleibt")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt58("bronze")
+		_finish()
+		return
+	var t4 := _cmd23(bs, fos, "tracert www.beispiel.de")
+	check("198.51.100.1" in t4 and f.nachher, "tracert ins Internet: Ziel erreicht")
+	var t5 := _cmd23(bs, fos, "ping fs01")
+	check("Antwort von 10.20.0.10" in t5 and f.server_nachher, "ping fs01 weiter erreichbar")
+	if mode == "shot":
+		_cmd23(bs, fos, "tracert www.beispiel.de")
+		await _os_bild(fos, "5_8_04_tracert_ok")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt58(r["medal"])
+	if mode == "shot":
+		await _shot("5_8_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt58(medal: String) -> void:
+	check(Auftraege.medaille("5.8") == medal, "Fortschritt gespeichert: 5.8 = %s (%s)" % [medal, Auftraege.medaille("5.8")])

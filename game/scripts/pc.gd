@@ -222,6 +222,7 @@ func port(id: String) -> Port:
 var projektion := "erweitern"
 var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 var dns_fest := ""  ## fest eingetragener DNS-Server (leer = automatisch per DHCP), 5.6
+var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); richtig ist die Firewall 10.20.0.1
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".
