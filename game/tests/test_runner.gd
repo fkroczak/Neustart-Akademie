@@ -92,6 +92,8 @@ func _ready() -> void:
 		_run47.call_deferred()
 	elif Game.auftrag == "4.8":
 		_run48.call_deferred()
+	elif Game.auftrag == "4.9":
+		_run49.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -563,7 +565,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -7131,3 +7133,107 @@ func _run55() -> void:
 
 func _check_fortschritt55(medal: String) -> void:
 	check(Auftraege.medaille("5.5") == medal, "Fortschritt gespeichert: 5.5 = %s (%s)" % [medal, Auftraege.medaille("5.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.9 „Neuer Kollege hat kein Laufwerk G:“
+
+func _run49() -> void:
+	await wait(0.3)
+	var f: Fall49 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var b: Dictionary = d.finde("m.schulz")
+	check(f is Fall49 and b["ou"] == "Users" and "Anwälte" in b["gruppen"], "Auftrag 4.9: m.schulz im Container Users, Gruppen stimmen")
+	check(d.zugriff("m.schulz", "Ablage") == "Ändern", "Rechte auf die Ablage stimmen (Ändern)")
+	for q in Fall49.FRAGEN_49:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	var fos: FensterOS = Game.hud.bildschirm.os
+	bs = Game.hud.bildschirm
+	if mode == "keine":
+		f.ask_question("domaene")
+		bs.verlassen()
+		f.save_doc({"fa": true, "recht": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Rechte behauptet, nichts getan: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt49("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "gpresult /user m.schulz /r")
+		check("keine RSoP-Daten" in t0 and not f.befund_gp, "gpresult ohne /s: keine RSoP-Daten")
+		var t1 := _cmd23(bs, fos, "gpresult /s kb-pc05 /user m.schulz /r")
+		check(f.befund_gp and "CN=Users" in t1 and "Nicht zutreffend" in t1, "gpresult /s KB-PC05: CN=Users, keine Richtlinien")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("gpresult /s KB-PC05 /user m.schulz /r")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_9_01_gpresult")
+		await _fenster_schliessen32(fos)
+		var gp: FensterOSFenster = fos.starten("gpmc")
+		check(gp != null and gp.has_meta("baum"), "gpmc.msc: Gruppenrichtlinienverwaltung")
+		gp.get_meta("zeigen").call("gpo:Kanzlei – Laufwerke")
+		check(f.gpmc_gelesen and "Mitarbeiter" in (gp.get_meta("text") as Label).text, "GPO „Kanzlei – Laufwerke“: verknüpft mit OU Mitarbeiter")
+		if mode == "shot":
+			await _os_bild(fos, "4_9_02_gpmc")
+		gp.schliessen()
+		ad = fos.starten("dsa")
+	_ad_ou(ad, "Users")
+	check(_ad_waehlen(ad, "m.schulz"), "m.schulz im Container Users gefunden")
+	if mode == "bronze":
+		# ohne Test: nur verschieben
+		pass
+	_finde(ad, Button, "Verschieben").pressed.emit()
+	var vd: FensterOSFenster = fos.oberstes()
+	var vf: Dictionary = vd.get_meta("felder")
+	var wahl: OptionButton = vf["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == "Mitarbeiter":
+			wahl.select(i)
+	vf["ok"].pressed.emit()
+	check(b["ou"] == "Mitarbeiter" and f._behoben(), "m.schulz in die OU Mitarbeiter verschoben")
+	if gm:
+		var t2 := _cmd23(bs, fos, "gpresult /s KB-PC05 /user m.schulz /r")
+		check("CN=Users" in t2, "Vor der neuen Anmeldung: gpresult zeigt noch den alten Stand")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt49("bronze")
+		_finish()
+		return
+	f.talk_customer()
+	f.neu_anmelden()
+	Game.hud.close_dialog()
+	check(f.getestet and b["gp_ou"] == "Mitarbeiter", "Neu angemeldet: Richtlinien greifen")
+	if gm:
+		f.on_monitor_click(Game.benches[1].monitor)
+		var t3 := _cmd23(bs, fos, "gpresult /s KB-PC05 /user m.schulz /r")
+		check("OU=Mitarbeiter" in t3 and "Kanzlei – Laufwerke" in t3, "gpresult nach der Anmeldung: Kanzlei – Laufwerke angewendet")
+		if mode == "shot":
+			await _os_bild(fos, "4_9_03_gpresult_neu")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt49(r["medal"])
+	if mode == "shot":
+		await _shot("4_9_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt49(medal: String) -> void:
+	check(Auftraege.medaille("4.9") == medal, "Fortschritt gespeichert: 4.9 = %s (%s)" % [medal, Auftraege.medaille("4.9")])

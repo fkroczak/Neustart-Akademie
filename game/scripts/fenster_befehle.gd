@@ -30,6 +30,7 @@ const KATALOG := {
 	"fenstersicherheit": ["sicherheit", "Fenster-Sicherheit", "info", 3],
 	"dsa.msc": ["dsa", "Verzeichnis – Benutzer und Computer", "verwaltung", 4],
 	"dnsmgmt.msc": ["dnsmgmt", "DNS-Manager", "verwaltung", 4],
+	"gpmc.msc": ["gpmc", "Gruppenrichtlinienverwaltung", "verwaltung", 4],
 	"admin.wolke365.de": ["wolke", "Wolke 365 Admin Center", "netz", 4],
 	"geraete.wolke365.de": ["geraete", "Wolke 365 Geräteverwaltung", "netz", 4],
 }
@@ -38,7 +39,7 @@ const KATALOG := {
 const ALIASE := {
 	"explorer.exe": "explorer", "cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
 	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
-	"compmgmt": "compmgmt.msc", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc",
+	"compmgmt": "compmgmt.msc", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc", "gpmc": "gpmc.msc",
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
 	"https://geraete.wolke365.de": "geraete.wolke365.de",
 }

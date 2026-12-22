@@ -122,7 +122,7 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
 		"robocopy":
@@ -155,6 +155,8 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 					return Kundendomaene.aktiv.dns.displaydns()
 				return "\nFenster-OS-IP-Konfiguration\n"
 			return ipconfig(os.pc, "/all" in args)
+		"gpresult":
+			return FensterGPO.gpresult(args)
 		"nslookup":
 			return nslookup(os.pc, str(args[0]) if not args.is_empty() else "")
 		"ping":
