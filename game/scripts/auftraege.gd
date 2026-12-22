@@ -29,7 +29,7 @@ const KATALOG := [
 	{"id": "3.5", "kapitel": 3, "titel": "„Bluescreen unter Last“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.6", "kapitel": 3, "titel": "„Startet nur noch in die Reparatur“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.7", "kapitel": 3, "titel": "„Gerät unbekannt“", "richtzeit": 30, "spielbar": true},
-	{"id": "3.8", "kapitel": 3, "titel": "„Vermutlich ein Virus“", "richtzeit": 60, "spielbar": false},
+	{"id": "3.8", "kapitel": 3, "titel": "„Vermutlich ein Virus“", "richtzeit": 60, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software"}
