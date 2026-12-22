@@ -2,6 +2,7 @@ extends Node
 ## Automatischer Durchlauf von Auftrag 1.1 bzw. 1.2 ohne Spielereingaben.
 ## Start: godot --headless --path game -- --test=gold   (oder silber, bronze, keine, shot, menu)
 ## Auftrag 1.2 … 1.5: zusätzlich --auftrag=1.2 usw. (Modi gold, silber, bronze, keine, shot).
+## "frei" prüft das freie Spiel (Schicht mit laufender Kundschaft) über mehrere Szenenwechsel.
 ## "menu" prüft Hauptmenü und Freischaltung über drei Szenenwechsel (Menü -> Auftrag -> Menü).
 
 var mode := "gold"
@@ -17,6 +18,7 @@ func _ready() -> void:
 	Auftraege.pfad = "user://test_fortschritt.cfg"
 	Einstellungen.pfad = "user://test_einstellungen.cfg"
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
+	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	if mode == "tages":
 		Tagesauftraege.zuruecksetzen()
 		_tages_test.call_deferred()
@@ -24,6 +26,10 @@ func _ready() -> void:
 	if mode == "menu":
 		fails = menu_fails
 		_menu_test.call_deferred()
+		return
+	if mode == "frei":
+		fails = menu_fails
+		_frei_test.call_deferred()
 		return
 	Auftraege.zuruecksetzen()
 	if Game.auftrag == "1.2":
@@ -649,6 +655,95 @@ func _menu_test() -> void:
 			check(Game.pc == null and Game.fall == null, "Alte Fall-Referenzen zurückgesetzt")
 			check(not _menu().start_buttons["1.1"].disabled, "1.1 weiterhin startbar")
 			Auftraege.zuruecksetzen()
+			_finish()
+
+
+## Freies Spiel: Freischaltung, Kundenwahl, Abrechnung, nächster Kunde, Schicht beenden.
+func _frei_test() -> void:
+	await wait(0.3)
+	menu_phase += 1
+	match menu_phase:
+		1:
+			Auftraege.zuruecksetzen()
+			Tagesauftraege.zuruecksetzen()
+			FreiesSpiel.zuruecksetzen()
+			check(not FreiesSpiel.freigeschaltet() and FreiesSpiel.kandidaten().is_empty(), "Freies Spiel vor 1.1 gesperrt")
+			var m := _menu()
+			check(m != null and m.menue_buttons.has("frei") and m.menue_buttons["frei"].disabled, "Menüknopf „Freies Spiel“ gesperrt")
+			Auftraege.eintragen("1.1", "bronze")
+			Auftraege.eintragen("1.2", "silber")
+			var ids: Array = FreiesSpiel.kandidaten().map(func(k): return k["id"])
+			check(ids == ["1.1", "1.2", "lauf"], "Kundschaft: bestandene Aufträge und Laufkunden (%s)" % [ids])
+			# Kundenwahl über viele Kunden: beide Arten, nie zweimal derselbe Auftrag hintereinander
+			Game.frei = {"seed": 99, "nr": 0, "lohn": 0, "kunden": [], "letzter": ""}
+			var arten := {}
+			var doppelt := false
+			var lauf_ok := true
+			var vorher := ""
+			for i in 30:
+				var k := FreiesSpiel.kunde_waehlen()
+				arten[k["id"]] = true
+				doppelt = doppelt or k["id"] == vorher
+				vorher = k["id"]
+				if k["art"] == "lauf":
+					lauf_ok = lauf_ok and Game.auftrag == "tag" and not Game.tagesauftrag["fehler"].is_empty() \
+						and Game.tagesauftrag["fehler"].all(func(f): return Fehlerkatalog.nach_id(f).get("auftrag", "") == "1.1")
+				else:
+					lauf_ok = lauf_ok and Game.auftrag == k["id"]
+			check(arten.size() == 3 and not doppelt, "Alle Kundenarten kommen, kein Auftrag zweimal hintereinander")
+			check(lauf_ok, "Laufkunden bringen nur bekannte Fehler mit, Pflichtaufträge setzen Game.auftrag")
+			check(Game.frei["nr"] == 30, "Kunden werden gezählt")
+			check(FreiesSpiel.lohn(20, "bronze") == 30 and FreiesSpiel.lohn(20, "gold") == 36 and FreiesSpiel.lohn(20, "keine") == 0,
+				"Lohn nach Richtzeit, Gold mit Trinkgeld, Reklamation ohne Lohn")
+			# Abrechnung: Gold in 1.1 zahlt Lohn mit Trinkgeld in die Werkstattkasse und zählt im Auftragsbuch
+			Game.frei = {"seed": 1, "nr": 1, "lohn": 0, "kunden": [], "letzter": "1.1"}
+			var f1 := Fall1.new()
+			var l := FreiesSpiel.abrechnen(f1, {"medal": "gold"})
+			f1.free()
+			check(l == 27 and Tagesauftraege.kasse() == 27 and Game.frei["lohn"] == 27, "Gold in 1.1: 27 € in die Werkstattkasse (%d €)" % l)
+			check(Auftraege.medaille("1.1") == "gold", "Bessere Medaille im freien Spiel zählt im Auftragsbuch")
+			Game.frei = {}
+			Hauptmenue.oeffnen(self)
+		2:
+			var m := _menu()
+			check(m != null and not m.menue_buttons["frei"].disabled, "Nach 1.1: „Freies Spiel“ startbar")
+			await _shot("12d_startseite_frei")
+			m.menue_buttons["frei"].pressed.emit()
+		3:
+			check(FreiesSpiel.aktiv() and Game.frei["nr"] == 1 and Game.fall is Fall1 and Game.pc != null, "Schicht läuft, erster Kunde da")
+			check(_menu() == null, "Im freien Spiel kein Hauptmenü")
+			Game.hud.show_help(false)
+			var r: Dictionary = Game.fall.handover()
+			check(r.get("lohn", -1) == 0 and Game.frei["kunden"].size() == 1, "Nicht behoben: kein Lohn, Kunde in der Schicht vermerkt")
+			check(Auftraege.medaille("1.1") == "gold" and Auftraege.medaille("1.2") == "silber", "Reklamation überschreibt keine Medaille")
+			check(Game.hud.again.text == "Nächster Kunde", "Ergebnis bietet „Nächster Kunde“")
+			check(Game.hud.result_text.text.contains("Freies Spiel – Schicht"), "Nachbesprechung zeigt die Schicht")
+			await _shot("40_frei_ergebnis")
+			Game.hud.again.pressed.emit()
+		4:
+			check(FreiesSpiel.aktiv() and Game.frei["nr"] == 2 and Game.fall != null, "Nächster Kunde nach der Übergabe")
+			check(Game.frei["kunden"].size() == 1, "Schicht bleibt über den Szenenwechsel erhalten")
+			Game.hud.show_help(false)
+			aim(Vector3(0, 0, -1.9), Vector3(0, 1.4, -3.75))
+			await wait(0.2)
+			await _shot("41_frei_kunde")
+			Game.fall.handover()
+			var btn: Button = null
+			for b in Game.hud.find_children("*", "Button", true, false):
+				if b.text == "Zum Hauptmenü":
+					btn = b
+			check(btn != null, "Schicht über „Zum Hauptmenü“ beenden")
+			if btn:
+				btn.pressed.emit()
+			else:
+				_finish()
+		5:
+			check(not FreiesSpiel.aktiv() and Game.auftrag == "" and _menu() != null, "Schicht beendet, zurück im Hauptmenü")
+			var st := FreiesSpiel.statistik()
+			check(st["kunden"] == 3 and st["reklamationen"] == 2 and st["umsatz"] == 27 and st["beste_schicht"] == 27, "Gesamtstatistik gespeichert (%s)" % [st])
+			Auftraege.zuruecksetzen()
+			Tagesauftraege.zuruecksetzen()
+			FreiesSpiel.zuruecksetzen()
 			_finish()
 
 

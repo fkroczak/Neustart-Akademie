@@ -29,6 +29,8 @@ var ticket_box: VBoxContainer
 var result_panel: PanelContainer
 var result_text: RichTextLabel
 var _on_restart: Callable
+## Erster Knopf im Ergebnis: „Nochmal spielen“ bzw. im freien Spiel „Nächster Kunde“
+var again: Button
 
 const HELP_TITEL := "Steuerung"
 ## Kompakte Tastenübersicht: [Tasten, Beschreibung]; links Bewegen/Werkstatt, rechts Hilfen
@@ -224,7 +226,7 @@ func _ready() -> void:
 	rv.add_child(result_text)
 	var rb := HBoxContainer.new()
 	rv.add_child(rb)
-	var again := _button("Nochmal spielen", rb)
+	again = _button("Nochmal spielen", rb)
 	again.pressed.connect(func(): if _on_restart.is_valid(): _on_restart.call())
 	var menu := _button("Zum Hauptmenü", rb)
 	menu.pressed.connect(Hauptmenue.oeffnen.bind(self))
@@ -529,8 +531,9 @@ func _save_ticket(on_save: Callable) -> void:
 	_update_mouse()
 
 
-func show_result(bbcode: String, on_restart: Callable, medal := "") -> void:
+func show_result(bbcode: String, on_restart: Callable, medal := "", restart_text := "Nochmal spielen") -> void:
 	_on_restart = on_restart
+	again.text = restart_text
 	var cols := {"gold": Color(0.95, 0.75, 0.2), "silber": Color(0.78, 0.8, 0.84), "bronze": Color(0.75, 0.48, 0.25), "keine": Color(0.75, 0.25, 0.25)}
 	result_badge.visible = medal != ""
 	if medal != "":
