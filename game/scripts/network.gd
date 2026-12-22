@@ -79,6 +79,32 @@ func _switch_link(sp: Port) -> bool:
 	return false
 
 
+## Alle Kabel auf der Strecke ab einer Buchse (über Dose und Patchpanel).
+func strecke(start: Port) -> Array:
+	var kabel: Array = []
+	var p := start
+	for i in 6:
+		if p == null or p.plug == null or not p.plug.seated:
+			break
+		kabel.append(p.plug.cable)
+		var far := _far(p)
+		if far == null or not _net(far) in ["jack", "panel"]:
+			break
+		p = _through(far)
+	return kabel
+
+
+## Ausgehandelte Geschwindigkeit in Mbit/s: 1000, 100 (Paar 4/5 oder 7/8 unterbrochen) oder 0 (kein Link).
+func mbit(start: Port) -> int:
+	var m := 1000
+	for c in strecke(start):
+		for a in c.adern_offen:
+			if a in [1, 2, 3, 6]:
+				return 0
+			m = 100
+	return m
+
+
 func uplink_ok() -> bool:
 	return _net(trace(rack.switch_ports[23])) == "fw"
 
@@ -112,9 +138,12 @@ func port_status(pc, nic: Port) -> Dictionary:
 	var n := int(e.get_meta("idx"))
 	var v := ServerRack.vlan_of(n)
 	var net_ok := uplink_ok()
+	var m := mbit(nic)
+	if m == 0:
+		return {"link": false, "vlan": 0, "mbit": 0, "text": "kein Link (Kabel defekt)"}
 	match int(v[0]):
 		20:
-			return {"link": true, "vlan": 20, "text": "verbunden · VLAN 20 Werkstatt · 10.20.0.57 · %s" % ("Internet OK" if net_ok else "kein Internet (Uplink fehlt)")}
+			return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden%s · VLAN 20 Werkstatt · 10.20.0.57 · %s" % [" (100 Mbit/s)" if m == 100 else "", "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
 		30:
 			return {"link": true, "vlan": 30, "text": "verbunden · VLAN 30 Gäste · 10.30.0.112 · %s, kein Zugriff auf Werkstatt-Server" % ("Internet OK" if net_ok else "kein Internet")}
 		99:

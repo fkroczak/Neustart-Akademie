@@ -294,6 +294,14 @@ const FEHLER := [
 		"pruefweg": "IP-Adresse ablesen, VLAN des Switch-Ports prüfen.",
 		"loesung": "Auf einen Port im Werkstatt-VLAN umpatchen.",
 		"richtzeit": 15, "auftrag": "5.1", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 3)"},
+	{"id": "net-kabel-100mbit", "bereich": "netzwerk", "stufe": 2,
+		"titel": "„Netz ist plötzlich langsam“",
+		"ursache": "Gequetschtes Patchkabel: Adernpaar 7/8 unterbrochen, die Karten handeln nur 100 Mbit/s aus.",
+		"symptom": "Kopieren vom Server rund zehnmal langsamer, sonst alles normal.",
+		"signal": "Übertragungsrate 100 MBit/s statt 1,0 GBit/s; Kabeltester: Ader 7 und 8 offen",
+		"pruefweg": "Übertragungsrate in den Netzwerkverbindungen, Kabeltester.",
+		"loesung": "Patchkabel tauschen, Rate und Kopiergeschwindigkeit prüfen.",
+		"richtzeit": 25, "auftrag": "5.2", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 2)"},
 ]
 
 
