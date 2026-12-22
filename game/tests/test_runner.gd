@@ -161,6 +161,8 @@ func _ready() -> void:
 		_run74.call_deferred()
 	elif Game.auftrag == "7.5":
 		_run75.call_deferred()
+	elif Game.auftrag == "7.7":
+		_run77.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
@@ -9827,6 +9829,102 @@ func _run74() -> void:
 	if mode == "shot":
 		await _shot("7_4_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 7.7 „USV piept – Batterie ersetzen“
+
+func _run77() -> void:
+	await wait(0.3)
+	var f: Fall77 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var u: UsvBatterie = f.usv
+	var rk: ServerRack = Game.net.rack
+	check(f is Fall77 and u != null and u.alarm() and u.pack == "alt" and rk.ups_anzeige.text.begins_with("BATTERIE"), "Auftrag 7.7: USV meldet Batterie ersetzen")
+	for q in Fall77.FRAGEN_77:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.web()
+	check(f.web_gelesen and "FEHLGESCHLAGEN" in Game.hud.dialog_text.text and "11/2021" in Game.hud.dialog_text.text, "Weboberfläche: Selbsttest fehlgeschlagen, Batterie 11/2021")
+	if mode == "shot":
+		await _shot("7_7_01_web")
+	if mode == "keine":
+		check(_bmc_knopf76("stummschalten") and f.stumm and u.alarm(), "Nur stummgeschaltet: Meldung bleibt")
+		Game.hud.close_dialog()
+		f.ask_question("muell")
+		Game.hud.close_dialog()
+		u.taste()
+		check(u.aus and f.ausfall and rk.ups_anzeige.text == "", "USV ausgeschaltet: Schrank stromlos")
+		u.taste()
+		f.save_doc({"fa": true, "stumm": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 2, "Stumm und Ausfall: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt77("keine")
+		_finish()
+		return
+	Game.hud.close_dialog()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_usv77("7_7_02_front")
+	u.blende()
+	check(u.blende_ab and u._pack.collision_layer == 1, "Frontblende ab, Batteriepack erreichbar")
+	if mode == "shot":
+		await _shot_usv77("7_7_03_fach")
+	u.pack_benutzen()
+	check(u.pack == "leer" and u.alt_ausgebaut and not u.aus and rk.ups_anzeige.text.begins_with("KEINE"), "Altes Pack heraus, USV läuft am Netz")
+	if mode == "shot":
+		await _shot_usv77("7_7_04_leer")
+	u.pack_benutzen()
+	check(u.pack == "neu" and u.vorrat == 0 and u.alarm(), "Neues Pack drin, Meldung bis zum Selbsttest")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Blende und Selbsttest: Bronze (%s)" % rb["medal"])
+		_check_fortschritt77("bronze")
+		_finish()
+		return
+	u.blende()
+	f.web()
+	check(_bmc_knopf76("Selbsttest") and u.selbsttest == "bestanden" and not u.alarm(), "Selbsttest bestanden")
+	check(_bmc_knopf76("Installationsdatum") and f.datum and "12/2026" in Game.hud.dialog_text.text, "Installationsdatum gesetzt")
+	check(rk.ups_anzeige.text.begins_with("NETZ OK"), "Display: NETZ OK")
+	if mode == "shot":
+		await _shot("7_7_05_web_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt77(r["medal"])
+	if mode == "shot":
+		await _shot("7_7_06_ergebnis")
+	_finish()
+
+
+func _shot_usv77(name_: String) -> void:
+	var rk: ServerRack = Game.net.rack
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = rk.ups_box.global_transform * Vector3(0.02, 0.0, 0.0)
+	var pos: Vector3 = rk.ups_box.global_transform * Vector3(0.05, 0.35, -0.75)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt77(medal: String) -> void:
+	check(Auftraege.medaille("7.7") == medal, "Fortschritt gespeichert: 7.7 = %s (%s)" % [medal, Auftraege.medaille("7.7")])
 
 
 # ---------------------------------------------------------------- Auftrag 7.6 „Server schreibt plötzlich langsam“

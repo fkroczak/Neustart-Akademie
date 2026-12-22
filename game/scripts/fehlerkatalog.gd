@@ -710,6 +710,14 @@ const FEHLER := [
 		"pruefweg": "Fernwartung (BMC) lesen, Schreibrate vergleichen.",
 		"loesung": "Im Wartungsfenster ordnungsgemäß herunterfahren, Modul tauschen, laden lassen, Write-Back prüfen; nie ohne Schutz erzwingen.",
 		"richtzeit": 30, "auftrag": "7.6", "status": "spielbar", "geraet": "Server RS-220"},
+	{"id": "srv-usv-batterie", "bereich": "hardware", "stufe": 2,
+		"titel": "„USV piept – Batterie ersetzen“",
+		"ursache": "Bleiakkus der USV nach fünf Jahren verbraucht (Kapazität 22 %), Selbsttest fehlgeschlagen.",
+		"symptom": "USV piept alle 30 s, Display „Batterie ersetzen“, Überbrückung nur noch etwa 1 Minute.",
+		"signal": "Weboberfläche: Selbsttest FEHLGESCHLAGEN, Batterie installiert 11/2021",
+		"pruefweg": "Weboberfläche/Display lesen, Batteriealter erfragen, Ersatzpack prüfen.",
+		"loesung": "Batteriepack im laufenden Betrieb tauschen, Selbsttest, Installationsdatum setzen, Altbatterie zur Rücknahme.",
+		"richtzeit": 15, "auftrag": "7.7", "status": "spielbar", "geraet": "USV im Serverschrank"},
 ]
 
 
