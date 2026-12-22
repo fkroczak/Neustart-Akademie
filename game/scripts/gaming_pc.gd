@@ -628,7 +628,7 @@ func ausblasen() -> void:
 	if not _im_gehaeuse("kuehler") or not staub or not _hat("Druckluftspray", "Lüfter & Kühlung"):
 		return
 	set_kuehlung(false, wlp)
-	Game.add_time(120)
+	Game.add_time(120, "reinigen")
 	Game.fall.log_event("Kühler, Lüfter und Staubfilter mit Druckluft gereinigt")
 	Game.msg("Kühlerlamellen, CPU-Lüfter und Frontlüfter ausgeblasen – Lüfter dabei festgehalten, sonst drehen sie über und das Lager leidet.")
 
@@ -734,7 +734,7 @@ func wlp_bearbeiten() -> void:
 			if not _hat("Isopropanol 99,9 %", "Kleinteile"):
 				return
 			set_kuehlung(staub, "entfernt")
-			Game.add_time(120)
+			Game.add_time(120, "reinigen")
 			Game.fall.log_event("Alte Wärmeleitpaste mit Isopropanol entfernt (CPU und Kühlerboden)")
 			Game.msg("Alte Paste mit Isopropanol und fusselfreiem Tuch von CPU und Kühlerboden entfernt.")
 		"entfernt":

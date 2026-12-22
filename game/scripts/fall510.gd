@@ -118,7 +118,7 @@ func _exit_tree() -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 	last_line = "Danke dir! Der PC steht auf Werkbank 2 und ist an. Teste ruhig mit robocopy vom fs01."
 	log_event("Auftrag angenommen, Ticket angelegt")
 

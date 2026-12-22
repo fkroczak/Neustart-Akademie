@@ -22,6 +22,13 @@ func _ready() -> void:
 	Praktikum.pfad = "user://test_praktikum.cfg"
 	Annahmeprotokoll.zufall = false   # Vorschäden nur gezielt im Tages-Test
 	Feedbackbogen.pfad = "user://test_feedback.cfg"
+	# Laufbahn (XP, Skills, Ruf, Werkzeug) startet in jedem Testlauf neu, damit Zeiten und Löhne fest sind
+	Skills.pfad = "user://test_skills.cfg"
+	Ruf.pfad = "user://test_ruf.cfg"
+	Werkzeuge.pfad = "user://test_werkzeuge.cfg"
+	Skills.zuruecksetzen()
+	Ruf.zuruecksetzen()
+	Werkzeuge.zuruecksetzen()
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
 		return
@@ -589,6 +596,7 @@ func _run() -> void:
 	if mode == "shot":
 		await _screenshots()
 		await _peripherie_shots()
+		await _laufbahn_shots()
 		_finish()
 		return
 
@@ -611,6 +619,13 @@ func _run() -> void:
 	print("Ergebnis: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
 	check(r["medal"] == ("gold" if mode == "gold" else "silber"), "Medaille %s (%s)" % [mode, r["medal"]])
 	_check_fortschritt(r["medal"])
+	# Laufbahn: 1.1 hat 15 min Richtzeit = halbe XP (Gold 50, Silber 30), Ruf +4 bzw. +2
+	var xp_soll := 50 if mode == "gold" else 30
+	check(r.get("xp", -1) == xp_soll and Skills.xp() == xp_soll, "XP für %s in 1.1: %d (%d)" % [mode, xp_soll, r.get("xp", -1)])
+	check(r.get("ruf", 0) == (4 if mode == "gold" else 2) and Ruf.punkte() == 20 + r.get("ruf", 0), "Ruf nach %s: %d Punkte" % [mode, Ruf.punkte()])
+	check(Game.hud.result_text.text.contains("[b]Fortschritt[/b]") and Game.hud.result_text.text.contains("von 5 Sternen"), "Nachbesprechung zeigt XP und Ruf")
+	if mode == "gold":
+		await _laufbahn_test(f)
 	_finish()
 
 
@@ -801,6 +816,15 @@ func _menu_test() -> void:
 			check(not m.tages_buttons[0].disabled and m.tages_buttons[0].text == "Annehmen", "Tagesauftrag annehmbar")
 			check(m.kasse_label != null and m.kasse_label.text.contains("Werkstattkasse"), "Werkstattkasse angezeigt")
 			await _shot("12b_tagesauftraege")
+			# Skillbaum und Ruf über das Hauptmenü
+			m.zeige("start")
+			check(m.laufbahn_label != null and m.laufbahn_label.text.begins_with("Stufe "), "Hauptmenü zeigt die Stufe (%s)" % (m.laufbahn_label.text if m.laufbahn_label else "-"))
+			check(m.menue_buttons.has("skillbaum"), "Hauptmenü hat „Skillbaum und Ruf“")
+			m.menue_buttons["skillbaum"].pressed.emit()
+			check(m.skillbaum != null and m.skillbaum.visible and m.skillbaum.knoepfe.size() == Skills.KATALOG.size(), "Skillbaum aus dem Hauptmenü")
+			await _shot("12c_skillbaum")
+			m.skillbaum.schliessen()
+			check(not m.skillbaum.visible, "Skillbaum geschlossen, Menü wieder da")
 			m.zeige("auftraege")
 			await _shot("12_hauptmenue")
 			m.start_buttons["1.1"].pressed.emit()
@@ -1161,6 +1185,9 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	var xp_t := Skills.xp_fuer("silber", f.richtzeit() / 60.0)
+	check(r.get("xp", -1) == xp_t and Skills.xp() == xp_t and r.get("ruf", 0) == 2, "Tagesauftrag bringt %d XP und 2 Rufpunkte" % xp_t)
+	check(Tagesauftraege.KUNDEN[0].size() == 3 and int(Game.tagesauftrag.get("stufe", -1)) <= Ruf.kundenstufe(), "Tageskunde passt zum Ruf")
 	_annahmeprotokoll_test()
 	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
@@ -3136,7 +3163,7 @@ func _peripherie_test(wb: Workbench) -> void:
 	kc.set_value("kasse", "euro", 500)
 	kc.save(Peripherie.kasse_pfad)
 	shop.oeffnen()
-	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 3, "Shop-Startseite: zwei Kategorien und Schließen")
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Startseite: Werkzeug, zwei Kategorien und Schließen")
 	shop.kategorie_zeigen("eingabe")
 	check(Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Seite Tastatur & Maus: drei Sets und Zurück")
 	check(shop.waehlen("komfort"), "Komfortset gekauft")
@@ -14185,3 +14212,163 @@ func _run433() -> void:
 
 func _check_fortschritt433(medal: String) -> void:
 	check(Auftraege.medaille("4.33") == medal, "Fortschritt gespeichert: 4.33 = %s (%s)" % [medal, Auftraege.medaille("4.33")])
+
+
+## Werkzeugshop, XP und Skillbaum, Ruf und Kundenstufen (im Modus gold nach der Übergabe von 1.1).
+func _laufbahn_test(f: Fall1) -> void:
+	# --- Werkzeug kaufen
+	var shop: WerkstattShop = Game.shop
+	var kc := ConfigFile.new()
+	kc.set_value("kasse", "euro", 100)
+	kc.save(Peripherie.kasse_pfad)
+	check(not shop.werkzeug_kaufen("akkuschrauber") and not Werkzeuge.gekauft("akkuschrauber"), "Akkuschrauber zu teuer (100 € von 120 €)")
+	kc.set_value("kasse", "euro", 200)
+	kc.save(Peripherie.kasse_pfad)
+	check(shop.werkzeug_kaufen("akkuschrauber") and Peripherie.kasse() == 80, "Akkuschrauber gekauft, Kasse 80 € (%d €)" % Peripherie.kasse())
+	check(not shop.werkzeug_kaufen("akkuschrauber") and Peripherie.kasse() == 80, "Zweiter Kauf wird abgelehnt und kostet nichts")
+	await get_tree().process_frame
+	var wand: Node3D = Game.benches[0]._werkzeug_wand
+	check(wand.get_child_count() == 1 and wand.get_child(0) is Clickable and wand.get_child(0).inspect_text.contains("Drehmoment"),
+		"Akkuschrauber hängt an der Lochwand von Werkbank 1")
+	shop.oeffnen()
+	shop.werkzeug_zeigen()
+	check(Game.hud.dialog_buttons.get_child_count() == Werkzeuge.KATALOG.size() + 1, "Shop-Seite Werkzeug: %d Werkzeuge und Zurück" % Werkzeuge.KATALOG.size())
+	Game.hud.close_dialog()
+	f.finished = false
+	var t0 := f.game_time
+	Game.add_time(100, "schrauben")
+	check(absf(f.game_time - t0 - 65.0) < 0.01, "Akkuschrauber: 100 s Schrauben dauern 65 s (%.1f)" % (f.game_time - t0))
+	t0 = f.game_time
+	Game.add_time(100)
+	check(absf(f.game_time - t0 - 100.0) < 0.01, "Ohne Arbeitsart zählt die Zeit unverändert")
+	# --- XP und Stufen
+	check(Skills.xp_fuer("gold", 30) == 100 and Skills.xp_fuer("silber", 30) == 60 and Skills.xp_fuer("bronze", 15) == 15 \
+		and Skills.xp_fuer("gold", 90) == 200 and Skills.xp_fuer("gold", 30, true) == 25, "XP je Medaille und Richtzeit")
+	check(Skills.xp_bis(2) == 100 and Skills.xp_bis(3) == 250 and Skills.xp_bis(4) == 450, "Stufen: 100, 250, 450 XP")
+	Skills.zuruecksetzen()
+	check(Skills.stufe() == 1 and Skills.punkte_frei() == 0 and Skills.sperre("montage1") == "Ab Stufe 2.", "Stufe 1 ohne Skillpunkt")
+	check(Skills.gutschreiben(260) == 2 and Skills.stufe() == 3 and Skills.punkte_frei() == 2, "260 XP = Stufe 3, zwei Skillpunkte")
+	check(Skills.sperre("montage2") == "Erst Montage I lernen.", "Montage II braucht Montage I")
+	# --- Skillbaum [K] (Ergebnisfenster zu, sonst ist die HUD modal)
+	Game.hud.result_panel.visible = false
+	var ev := InputEventAction.new()
+	ev.action = "skillbaum"
+	ev.pressed = true
+	Game.hud._unhandled_input(ev)
+	var sb: Skillbaum = Game.hud.skillbaum
+	check(sb != null and sb.visible and Game.hud.is_modal(), "[K] öffnet den Skillbaum")
+	check(sb.knoepfe.size() == Skills.KATALOG.size() and Skills.KATALOG.size() >= 16, "Skillbaum zeigt alle %d Skills in %d Bäumen" % [sb.knoepfe.size(), Skills.BAEUME.size()])
+	sb.waehlen("montage2")
+	check(sb.lernen_knopf.disabled, "Gesperrter Skill: Lernen-Knopf aus")
+	sb.waehlen("montage1")
+	check(not sb.lernen_knopf.disabled, "Lernbarer Skill: Lernen-Knopf an")
+	sb.lernen_knopf.pressed.emit()
+	check(Skills.hat("montage1") and Skills.punkte_frei() == 1, "Montage I über den Skillbaum gelernt")
+	check(sb.knoepfe["montage1"].text.contains("gelernt"), "Knoten zeigt „gelernt“")
+	check(sb.lernen("fragetechnik") == "" and Skills.punkte_frei() == 0 and sb.lernen("sicht") == "Kein Skillpunkt frei.", "Ohne Skillpunkt kein weiterer Skill")
+	t0 = f.game_time
+	Game.add_time(100, "schrauben")
+	check(absf(f.game_time - t0 - 55.25) < 0.01, "Montage I und Akkuschrauber: 100 s Schrauben = 55,25 s (%.2f)" % (f.game_time - t0))
+	t0 = f.game_time
+	f.asked.erase("was")
+	f.ask_question("was")
+	check(absf(f.game_time - t0 - 20.1) < 0.01, "Fragetechnik: Kundenfrage 20 s (%.1f)" % (f.game_time - t0))
+	Game.hud.close_dialog()
+	Game.hud._unhandled_input(ev)
+	check(not sb.visible and not Game.hud.is_modal(), "[K] schließt den Skillbaum wieder")
+	# Fragetechnik II markiert Fangfragen
+	var falle: Dictionary = {}
+	for q in f.fragen():
+		if q.get("falle", false):
+			falle = q
+	check(not f.frage_text(falle).contains("heikel"), "Ohne Fragetechnik II keine Markierung")
+	var cf := ConfigFile.new()
+	cf.load(Skills.pfad)
+	cf.set_value("laufbahn", "skills", ["fragetechnik", "fragetechnik2", "beratung", "kunden", "esd", "elektro"])
+	cf.save(Skills.pfad)
+	check(f.frage_text(falle).ends_with("(heikel)"), "Fragetechnik II: Fangfrage markiert")
+	check(Skills.lohn_faktor() == 1.1 and FreiesSpiel.lohn(20, "bronze") == 30, "Beratung: Lohnfaktor 1,1")
+	# Elektrosicherheit: Seitenteil bleibt zu, solange Strom anliegt
+	var pc: OfficePC = Game.pc
+	pc.c14.try_insert(Game.cables["power"].plug_b)
+	if pc.has_power() and not pc.side_open:
+		pc.toggle_side()
+		check(not pc.side_open, "Elektrosicherheit: Gehäuse unter Spannung bleibt zu")
+	# --- Ruf
+	Ruf.zuruecksetzen()
+	check(Ruf.punkte() == 20 and Ruf.sterne() == 1.0 and Ruf.kundenstufe() == 1, "Neue Werkstatt: 1 Stern, Kleinbetriebe kommen")
+	check(Ruf.verbuchen("keine") == -4 and Ruf.punkte() == 16, "Schwierige Kunden: Reklamation kostet nur 4 statt 8 Punkte")
+	cf.set_value("laufbahn", "skills", [])
+	cf.save(Skills.pfad)
+	check(Ruf.verbuchen("keine") == -8 and Ruf.sterne() == 0.0 and Ruf.text() == "0 von 5 Sternen", "Reklamation: 8 Punkte weniger, 0 Sterne")
+	var idx := Tagesauftraege.kunden_index()
+	var nur_privat := true
+	for i in idx:
+		nur_privat = nur_privat and int(Tagesauftraege.KUNDEN[i][2]) == 0
+	check(nur_privat and idx.size() >= Tagesauftraege.ANZAHL, "Ohne Stern kommen nur Privatkunden (%d)" % idx.size())
+	for i in 16:
+		Ruf.verbuchen("gold")
+	check(Ruf.punkte() == 72 and Ruf.sterne() == 3.5 and Ruf.text() == "3,5 von 5 Sternen" and Ruf.kundenstufe() == 3, "16 × Gold: 3,5 Sterne, Kanzleien kommen (%d)" % Ruf.punkte())
+	Ruf.verbuchen("gold")
+	Ruf.verbuchen("gold")
+	check(Ruf.kundenstufe() == 4, "Ab 4 Sternen kommen Firmenkunden mit Wartungsvertrag")
+	var gross := {}
+	var rng := RandomNumberGenerator.new()
+	for i in 40:
+		rng.seed = 1000 + i
+		var k := Tagesauftraege.zufallskunde(rng, "test", 1)
+		if int(k["stufe"]) == 4:
+			gross = k
+			break
+	check(not gross.is_empty() and gross["lohn"] == roundi(gross["richtzeit"] * Tagesauftraege.LOHN_JE_MINUTE * 1.5),
+		"Firmenkunde zahlt das 1,5-Fache (%s)" % str(gross.get("lohn", "-")))
+	check(gross.is_empty() or gross["fehler"].size() == mini(2, Tagesauftraege.pool().size()), "Firmenkunde bringt zwei Fehler mit")
+	Ruf.zuruecksetzen()
+	Skills.zuruecksetzen()
+	Werkzeuge.zuruecksetzen()
+
+
+## Screenshots: Werkzeug an der Lochwand, Shop-Seite Werkzeug, Skillbaum mit gelernten Skills.
+func _laufbahn_shots() -> void:
+	Game.hud.close_dialog()
+	var cf := ConfigFile.new()
+	cf.set_value("werkzeuge", "gekauft", Werkzeuge.KATALOG.map(func(w): return w["id"]))
+	cf.save(Werkzeuge.pfad)
+	for b in Game.benches:
+		b.werkzeuge_zeigen()
+	await get_tree().process_frame
+	var wand: Node3D = Game.benches[1]._werkzeug_wand
+	var cam := Camera3D.new()
+	cam.fov = 45
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	cam.global_position = wand.global_position + Vector3(0, 0.05, -0.75)
+	cam.look_at(wand.global_position + Vector3(0, -0.08, 0), Vector3.UP)
+	await _shot("25_werkzeug_lochwand")
+	cam.queue_free()
+	Game.player.camera.current = true
+	Game.hud.root.visible = true
+	cf.set_value("werkzeuge", "gekauft", ["akkuschrauber", "stirnlampe"])
+	cf.save(Werkzeuge.pfad)
+	var kc := ConfigFile.new()
+	kc.set_value("kasse", "euro", 135)
+	kc.save(Peripherie.kasse_pfad)
+	Game.shop.werkzeug_zeigen()
+	await _shot("26_shop_werkzeug")
+	Game.hud.close_dialog()
+	Game.hud.result_panel.visible = false
+	var sk := ConfigFile.new()
+	sk.set_value("laufbahn", "xp", 720)
+	sk.set_value("laufbahn", "skills", ["montage1", "sicht", "fragetechnik", "doku"])
+	sk.save(Skills.pfad)
+	var rf := ConfigFile.new()
+	rf.set_value("ruf", "punkte", 52)
+	rf.save(Ruf.pfad)
+	Game.hud.skillbaum_umschalten()
+	Game.hud.skillbaum.waehlen("montage2")
+	await _shot("27_skillbaum")
+	Game.hud.skillbaum_umschalten()
+	Skills.zuruecksetzen()
+	Ruf.zuruecksetzen()
+	Werkzeuge.zuruecksetzen()

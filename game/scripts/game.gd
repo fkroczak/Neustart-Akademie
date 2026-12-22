@@ -43,6 +43,7 @@ func _ready() -> void:
 	_key("tipp", [KEY_T])
 	_key("legen", [KEY_L])
 	_key("hocken", [KEY_C])
+	_key("skillbaum", [KEY_K])
 	# Zeitraffer auf der Taste mit der Aufschrift Z (logisch, damit QWERTZ und QWERTY passen)
 	_key("fast", [KEY_Z], 0, true)
 	Einstellungen.anwenden()
@@ -83,7 +84,12 @@ func msg(t: String) -> void:
 		hud.msg(t)
 
 
-func add_time(sec: float, _reason := "") -> void:
+## Spielzeit für einen Handgriff. art = Arbeitsart („schrauben“, „messen“, „reinigen“, „sicht“,
+## „fragen“, „ticket“, „tipp“, „netz“, „esd“): Gelernte Skills und gekaufte Werkzeuge verkürzen sie
+## (Skills.zeit()). Ohne art zählt die Zeit unverändert.
+func add_time(sec: float, art := "") -> void:
+	if art != "":
+		sec = Skills.zeit(art, sec)
 	if fall:
 		fall.add_time(sec)
 

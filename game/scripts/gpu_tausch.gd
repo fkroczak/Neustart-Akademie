@@ -65,7 +65,7 @@ func ausbauen() -> void:
 			Game.msg("Erst das Monitorkabel von der Grafikkarte abziehen (hinten in den Slotblenden).")
 			return
 	pc.eingriff.emit("gpu")
-	Game.add_time(120)
+	Game.add_time(120, "schrauben")
 	pc.gpu_strom.set_sitzt(false)
 	pc.gpu_eingebaut(false)
 	ausgebaut = true
@@ -89,7 +89,7 @@ func einsetzen() -> void:
 		Game.msg("Keine Karte zur Hand: Die Austauschkarte liegt im Ersatzteilkarton auf der Werkbank.")
 		return
 	pc.eingriff.emit("gpu")
-	Game.add_time(120)
+	Game.add_time(120, "schrauben")
 	if hat_ersatz:
 		Game.fall.werkzeug.erase(ERSATZ)
 		pc.gpu_vram_defekt = false

@@ -91,12 +91,12 @@ static func aktiv(kat := "eingabe") -> String:
 
 ## Dauer eines Handgriffs am PC (Tippen, Klicken) mit dem aktiven Tastatur-Maus-Set.
 static func eingabe_zeit(sek: float) -> float:
-	return sek * float(daten(aktiv("eingabe"))["faktor"])
+	return sek * float(daten(aktiv("eingabe"))["faktor"]) * Skills.faktor("eingabe")
 
 
 ## Ladezeit eines Diagnose-Werkzeugs vom aktiven Boot-Stick.
 static func boot_zeit(sek: float) -> float:
-	return sek * float(daten(aktiv("boot"))["faktor"])
+	return sek * float(daten(aktiv("boot"))["faktor"]) * Skills.faktor("boot")
 
 
 static func gekauft(id: String) -> bool:

@@ -92,6 +92,10 @@ func _bronze_text() -> String:
 	return "Fehler behoben: Gerät startet"
 
 
+func _bisher_beste() -> String:
+	return Tagesauftraege.medaille(auftrag)
+
+
 func _ergebnis_speichern(r: Dictionary) -> void:
 	lohn = Tagesauftraege.eintragen(auftrag, r["medal"])
 	r["lohn"] = lohn

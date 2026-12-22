@@ -136,7 +136,7 @@ func _ssd_einbauen() -> void:
 	pc.schrauben.eingesetzt("ssd")
 	_ssd_mesh.visible = true
 	_sd_aktiv()
-	Game.add_time(120)
+	Game.add_time(120, "schrauben")
 	Game.fall.log_event("SSD 500 GB in den 2,5\"-Schacht eingesetzt")
 	Game.msg("SSD in die 2,5\"-Halterung gesetzt. Zwei M3-Schrauben festziehen, dann SATA-Strom (vom Netzteil) und SATA-Datenkabel (SATA2) anschließen.")
 
@@ -153,7 +153,7 @@ func _ssd_ausbauen() -> void:
 	ssd = false
 	_ssd_mesh.visible = false
 	_sd_aktiv()
-	Game.add_time(90)
+	Game.add_time(90, "schrauben")
 	Game.fall.log_event("SSD aus dem 2,5\"-Schacht ausgebaut")
 	Game.msg("SSD aus der Halterung genommen.")
 
@@ -223,7 +223,7 @@ func _hdd_ausbauen() -> void:
 		if c is MeshInstance3D or c is Label3D:
 			c.visible = false
 	_kabel_mesh.visible = false
-	Game.add_time(120)
+	Game.add_time(120, "schrauben")
 	Game.fall.werkzeug["Altplatte"] = true
 	Game.fall.log_event("Alte HDD abgeklemmt und ausgebaut (bleibt Eigentum des Kunden)")
 	Game.msg("Alte HDD aus dem Laufwerkskäfig gezogen. Sie gehört dem Kunden – mit zurückgeben.")

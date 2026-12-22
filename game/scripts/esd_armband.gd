@@ -49,7 +49,7 @@ func umschalten() -> void:
 	angelegt = true
 	_traeger = self
 	_band.visible = false
-	Game.add_time(10)
+	Game.add_time(10, "esd")
 	if Game.fall:
 		Game.fall.log_event("ESD-Armband angelegt")
 	Game.msg("ESD-Armband angelegt und geerdet. Du kannst jetzt Bauteile berühren.")

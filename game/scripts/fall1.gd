@@ -193,7 +193,7 @@ func _objective() -> String:
 func tipp() -> String:
 	if finished:
 		return ""
-	add_time(30)
+	Game.add_time(30, "tipp")   # Skill Ausschlussverfahren: 15 s
 	var t := _tipp_text()
 	log_event("Tipp genutzt")
 	return t
@@ -239,7 +239,7 @@ func talk_customer() -> void:
 	if not ticket_created:
 		for q in fragen():
 			if not asked.has(q["id"]):
-				opts.append([q["frage"], ask_question.bind(q["id"])])
+				opts.append([frage_text(q), ask_question.bind(q["id"])])
 		Annahmeprotokoll.vorschaden()
 		if not Annahmeprotokoll.fotografiert:
 			opts.append(["Gerät mit dem Kunden ansehen, Vorschäden fotografieren (Annahmeprotokoll)", _vorschaeden_fotografieren])
@@ -258,13 +258,20 @@ func talk_customer() -> void:
 	Game.hud.show_dialog(k["name"], last_line, opts, k["kuerzel"], k["rolle"])
 
 
+## Text einer Kundenfrage im Gespräch; mit dem Skill Fragetechnik II sind Fangfragen markiert.
+func frage_text(q: Dictionary) -> String:
+	if q.get("falle", false) and Skills.hat("fragetechnik2"):
+		return q["frage"] + "   (heikel)"
+	return q["frage"]
+
+
 func ask_question(id: String) -> void:
 	for q in fragen():
 		if q["id"] == id:
 			asked[id] = true
 			if q.get("falle", false):
 				malus.append([-5, "Fangfrage gestellt: " + q["frage"]])
-			add_time(30)
+			Game.add_time(30, "fragen")
 			last_line = "„%s“\n\nNotiz: %s" % [q["antwort"], q["notiz"]]
 			log_event("Kundenfrage: " + q["frage"])
 	talk_customer()
@@ -272,7 +279,7 @@ func ask_question(id: String) -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))   # Ticket tippen: schneller mit besserer Tastatur
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")   # Ticket tippen: schneller mit besserer Tastatur
 	last_line = "Alles klar, ich warte hier vorne. Danke!"
 	log_event("Gerät angenommen, Ticket angelegt")
 	Game.hud.close_dialog()
@@ -318,17 +325,48 @@ func handover() -> Dictionary:
 	Schadenskasse.zuruecksetzen()
 	Annahmeprotokoll.abrechnen(self)
 	result = evaluate()
+	var bisher := _bisher_beste()
 	if FreiesSpiel.aktiv():
 		# Freies Spiel: Lohn in die Werkstattkasse, danach kommt der nächste Kunde
 		FreiesSpiel.abrechnen(self, result)
+		var fs := _fortschritt_buchen(result, bisher)
 		var s := _result_bbcode(result)
 		var i := s.find("[b]Kriterien[/b]")
-		s = s.insert(i, FreiesSpiel.bbcode() + "\n") if i >= 0 else s + FreiesSpiel.bbcode()
+		s = s.insert(i, FreiesSpiel.bbcode() + "\n" + fs) if i >= 0 else s + FreiesSpiel.bbcode() + fs
 		Game.hud.show_result(s, FreiesSpiel.naechster.bind(self), result["medal"], "Nächster Kunde")
 	else:
 		_ergebnis_speichern(result)
-		Game.hud.show_result(_result_bbcode(result), restart, result["medal"])
+		var fs := _fortschritt_buchen(result, bisher)
+		var s := _result_bbcode(result)
+		var i := s.find("[b]Kriterien[/b]")
+		s = s.insert(i, fs) if i >= 0 else s + fs
+		Game.hud.show_result(s, restart, result["medal"])
 	return result
+
+
+## Beste frühere Medaille dieses Auftrags ("" = noch nie abgeschlossen). FallTages überschreibt das.
+func _bisher_beste() -> String:
+	return Auftraege.medaille(auftrag_id())
+
+
+## Erfahrung und Ruf für das Ergebnis verbuchen (Skills, Ruf); legt xp, stufen, ruf in r ab und
+## gibt den Abschnitt „Fortschritt“ für die Nachbesprechung zurück. Wer einen Auftrag ohne
+## bessere Medaille wiederholt, bekommt nur ein Viertel der XP; im freien Spiel zählt jeder Kunde voll.
+func _fortschritt_buchen(r: Dictionary, bisher: String) -> String:
+	var medal: String = r["medal"]
+	var wdh: bool = not FreiesSpiel.aktiv() and bisher != "" and Auftraege.RANG.get(bisher, 0) >= Auftraege.RANG.get(medal, 0)
+	var x := Skills.xp_fuer(medal, richtzeit() / 60.0, wdh)
+	var neu := Skills.gutschreiben(x)
+	var ruf := Ruf.verbuchen(medal)
+	r["xp"] = x
+	r["stufen"] = neu
+	r["ruf"] = ruf
+	var s := "[b]Fortschritt[/b]  +%d XP%s  ·  Stufe %d" % [x, " (wiederholt, ein Viertel)" if wdh else "", Skills.stufe()]
+	if neu > 0:
+		s += "  [color=#ffd34d]Neue Stufe! Skillbaum [K]: %d Skillpunkt%s frei[/color]" % [Skills.punkte_frei(), "" if Skills.punkte_frei() == 1 else "e"]
+	s += "\n[b]Ruf[/b]  %s%d  ·  %s%s\n\n" % ["+" if ruf >= 0 else "", ruf, Ruf.text(),
+		"  [color=#ff9b6b]Reklamation – das spricht sich herum.[/color]" if medal == "keine" else ""]
+	return s
 
 
 ## Speichert das Ergebnis (Pflichtauftrag: Auftragsbuch). FallTages überschreibt das.
@@ -576,7 +614,7 @@ func open_ticket() -> void:
 
 func save_doc(d: Dictionary) -> void:
 	if d != doc:
-		add_time(Peripherie.eingabe_zeit(60))
+		Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 		log_event("Ticket dokumentiert")
 	doc = d
 
