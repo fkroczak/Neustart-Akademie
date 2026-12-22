@@ -168,7 +168,7 @@ func taste(code: int, gedrueckt: bool) -> void:
 		return
 	# UEFI-Setup und POST-Tasten gehen an die Firmware, nicht an Fenster OS
 	if gedrueckt and Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
-			and code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10]:
+			and (code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10] or (code >= KEY_1 and code <= KEY_9) or (code >= KEY_KP_1 and code <= KEY_KP_9)):
 		Game.pc.bios_taste(code)
 		_aktualisieren()
 		return

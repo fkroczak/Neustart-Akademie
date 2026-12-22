@@ -210,6 +210,9 @@ static func _geraete_manager(os) -> Control:
 		if _ist_gpu(os, it):
 			os.meldung(titel, os.pc.gpu_treiber.eigenschaften(), "info")
 			return
+		if _ist_netz(os, it):
+			os.meldung(titel, os.pc.netz_treiber.eigenschaften(), "info")
+			return
 		os.meldung(titel, "Gerätestatus\n\n" + (problem if problem != "" else "Das Gerät ist betriebsbereit."), "fehler" if problem != "" else "info"))
 	upd.pressed.connect(func():
 		var alt: Tree = v.get_child(0)
@@ -217,6 +220,10 @@ static func _geraete_manager(os) -> Control:
 		if _ist_gpu(os, it):
 			os.meldung("Treiber aktualisieren", os.pc.gpu_treiber.treiber_aktualisieren(), "info")
 			_baum_neu(os, v)
+			return
+		if _ist_netz(os, it):
+			Game.add_time(Peripherie.eingabe_zeit(20))
+			os.meldung("Treiber aktualisieren", "Die besten Treiber für Ihr Gerät sind bereits installiert.", "info")
 			return
 		if it == null or not it.get_metadata(0) is Array or os.pc == null or not os.pc.get("nic"):
 			os.meldung("Treiber aktualisieren", "Die besten Treiber für Ihr Gerät sind bereits installiert.", "info")
@@ -236,6 +243,28 @@ static func _geraete_manager(os) -> Control:
 				return
 			_deinstallieren_dialog(os, v))
 		knoepfe.append(dein)
+	if os.pc != null and os.pc.get("netz_treiber") != null:
+		var zur := FensterOSFenster.knopf("Vorheriger Treiber")
+		zur.pressed.connect(func():
+			var it: TreeItem = (v.get_child(0) as Tree).get_selected()
+			if it == null:
+				return
+			if not _ist_netz(os, it) or os.pc.netz_treiber.vorher == "":
+				os.meldung("Vorheriger Treiber", "Für dieses Gerät ist kein vorheriger Treiber vorhanden.", "info")
+				return
+			var f: FensterOSFenster = os.meldung("Treiberpaket zurücksetzen", "Warum setzen Sie den Treiber zurück?\n\n(x) Die vorherige Treiberversion hat besser funktioniert.\n\nVorherige Version: %s" % NetzTreiber.ALT, "warnung")
+			var leiste: HBoxContainer = f.inhalt.get_child(f.inhalt.get_child_count() - 1)
+			var ja: Button = leiste.get_child(0)
+			ja.text = "Ja"
+			ja.pressed.connect(func():
+				os.meldung("Vorheriger Treiber", os.pc.netz_treiber.zuruecksetzen(), "info")
+				_baum_neu(os, v))
+			var nein := FensterOSFenster.knopf("Nein")
+			nein.pressed.connect(f.schliessen)
+			leiste.add_child(nein)
+			f.id = "zuruecksetzen"
+			f.reset_size())
+		knoepfe.append(zur)
 	v.add_child(_knopfleiste(knoepfe))
 	return v
 
@@ -243,6 +272,11 @@ static func _geraete_manager(os) -> Control:
 static func _ist_gpu(os, it: TreeItem) -> bool:
 	return it != null and it.get_metadata(0) is Array and str(it.get_metadata(0)[0]) == "gpu" \
 		and os.pc != null and os.pc.get("gpu_treiber") != null
+
+
+static func _ist_netz(os, it: TreeItem) -> bool:
+	return it != null and it.get_metadata(0) is Array and str(it.get_metadata(0)[0]) == "onboard" \
+		and os.pc != null and os.pc.get("netz_treiber") != null
 
 
 static func _baum_neu(os, v: VBoxContainer) -> void:

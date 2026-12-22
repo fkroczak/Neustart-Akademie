@@ -66,6 +66,8 @@ func _ready() -> void:
 		_run32.call_deferred()
 	elif Game.auftrag == "3.3":
 		_run33.call_deferred()
+	elif Game.auftrag == "3.4":
+		_run34.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -4338,3 +4340,183 @@ func _run33() -> void:
 
 func _check_fortschritt33(medal: String) -> void:
 	check(Auftraege.medaille("3.3") == medal, "Fortschritt gespeichert: 3.3 = %s (%s)" % [medal, Auftraege.medaille("3.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.4 „Bluescreen nach Treiber-Update“
+
+func _warte34(cond: Callable, sek := 120.0) -> bool:
+	var t0 := 0.0
+	while not cond.call() and t0 < sek:
+		await wait(0.2)
+		t0 += 0.2
+	return cond.call()
+
+
+## Von „Automatische Reparatur“ bis zur Seite „Starteinstellungen“ und Neustart in die Startauswahl.
+func _zu_starteinstellungen34(pc: GamingPC, bs: Bildschirmmodus) -> void:
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])           # Erweiterte Optionen
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])           # Problembehandlung
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])           # Erweiterte Optionen
+	check(pc.winre != null and pc.winre.seite == "erweitert", "Wiederherstellung: Erweiterte Optionen")
+	for i in 5:
+		bs.taste(KEY_DOWN, true)
+	bs.taste(KEY_ENTER, true)                          # Starteinstellungen
+	check(pc.winre.seite == "starteinstellungen", "Starteinstellungen")
+	bs.taste(KEY_ENTER, true)                          # Neu starten
+	check(await _warte34(func(): return pc.winre != null and pc.winre.seite == "auswahl", 90.0), "Neustart: Liste der Starteinstellungen")
+
+
+func _run34() -> void:
+	await wait(0.3)
+	var f: Fall34 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var nt: NetzTreiber = pc.netz_treiber
+	check(f is Fall34 and nt != null and nt.instabil(), "Auftrag 3.4: fehlerhafter Netzwerktreiber %s" % NetzTreiber.NEU)
+	for q in Fall34.FRAGEN_34:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	var patch: Cable = wb.spawn_patch(null)
+	check(pc.port("rj45").try_insert(patch.plug_a) and wb.duct.jacks[0].try_insert(patch.plug_b), "Patchkabel: PC an Dose WB2-1")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	check(await _warte34(func(): return pc.bsod), "Bluescreen kurz nach dem Start")
+	check(pc.bsod_code == "DRIVER_IRQL_NOT_LESS_OR_EQUAL" and "Fehlerursache: vl25x64.sys" in pc.bios_text() and f.bsod_gesehen, "Stoppcode DRIVER_IRQL_NOT_LESS_OR_EQUAL, Fehlerursache vl25x64.sys")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_4_01_bluescreen")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	if mode == "keine":
+		pc.force_off()
+		f.ask_question("reset")
+		f.save_doc({"fa": true, "reset": true, "nic": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„zurückgesetzt“ und „Netzwerkkarte“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt34("keine")
+		_finish()
+		return
+	# Zweiter Fehlstart, danach Automatische Reparatur
+	check(await _warte34(func(): return not pc.bsod and pc.state == OfficePC.S.RUNNING and pc.winre == null, 90.0), "Neustart nach dem Bluescreen")
+	check(await _warte34(func(): return pc.bsod), "Zweiter Bluescreen")
+	check(await _warte34(func(): return pc.winre != null, 120.0) and pc.winre.seite == "auto", "Nach zwei Fehlstarts: Automatische Reparatur")
+	await wait(0.5)
+	check(m2.zeigt_firmware() and "Automatische Reparatur" in pc.bios_text(), "Monitor zeigt die Wiederherstellungsumgebung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_4_02_reparatur")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	f.on_monitor_click(m2)
+	if mode == "bronze":
+		# Mit Netzwerktreibern wird genau der kaputte Treiber geladen
+		await _zu_starteinstellungen34(pc, bs)
+		bs.taste(KEY_5, true)
+		check(pc.abgesichert == "netzwerk" and f.abgesichert_netz, "Abgesicherter Modus mit Netzwerktreibern")
+		check(await _warte34(func(): return pc.bsod), "Auch mit Netzwerktreibern: Bluescreen")
+		check(await _warte34(func(): return not pc.bsod and pc.state == OfficePC.S.RUNNING and pc.winre == null, 90.0), "Neustart")
+		check(await _warte34(func(): return pc.bsod), "Wieder Bluescreen")
+		check(await _warte34(func(): return pc.winre != null, 120.0), "Wieder Automatische Reparatur")
+	if mode == "silber":
+		_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER])
+		bs.taste(KEY_ENTER, true)   # Starthilfe
+		check("Starthilfe konnte den PC nicht reparieren" in pc.bios_text(), "Starthilfe ohne Erfolg")
+		for i in 3:
+			bs.taste(KEY_ESCAPE, true)
+			bs.taste(KEY_ESCAPE, false)
+		check(pc.winre.seite == "auto", "Mit Esc zurück zur Startseite")
+	await _zu_starteinstellungen34(pc, bs)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("3_4_03_starteinstellungen")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_4, true)
+	check(pc.abgesichert == "minimal" and f.abgesichert_ok, "4: abgesicherter Modus ohne Netzwerktreiber")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0) and pc.winre == null, "Abgesicherter Modus: Desktop")
+	await wait(4.0)
+	check(not pc.bsod and pc.nic_name() == "", "Kein Bluescreen, Netzwerktreiber nicht geladen")
+	var dm: Array = _devmgmt23(fos, "Valtor")
+	check(dm[2] != null, "Geräte-Manager: Valtor-Controller")
+	if gm:
+		_knopf32(dm[0], "Eigenschaften")
+		check(nt.befund_version and NetzTreiber.NEU in str(fos.oberstes().inhalt.get_child(0).get_child(1).text), "Eigenschaften: Treiber %s aus Fenster Update" % NetzTreiber.NEU)
+		if mode == "shot":
+			await _os_bild(fos, "3_4_04_eigenschaften")
+		fos.oberstes().schliessen()
+	_knopf32(dm[0], "Vorheriger Treiber")
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg != null and dlg.id == "zuruecksetzen", "Rückfrage „Treiberpaket zurücksetzen“")
+	var ja: Button = _finde(dlg, Button, "Ja")
+	ja.pressed.emit()
+	await get_tree().process_frame
+	check(nt.version == NetzTreiber.ALT and f._behoben(), "Netzwerktreiber auf %s zurückgesetzt" % NetzTreiber.ALT)
+	if mode == "shot":
+		await _os_bild(fos, "3_4_05_zurueckgesetzt")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_restart()
+	check(await _warte34(func(): return pc.state == OfficePC.S.POST, 60.0), "Neustart")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and pc.abgesichert == "" and pc.winre == null, "Normaler Start bis zum Desktop")
+	await wait(4.0)
+	check(not pc.bsod and m2.shows_desktop() and pc.nic_name() == Netzwerkkarte.ONBOARD, "Kein Bluescreen mehr, Netzwerkadapter aktiv")
+	if mode != "bronze":
+		f.on_monitor_click(m2)
+		var t4 := _cmd23(bs, fos, "ping 10.20.0.1")
+		check("Verloren = 0" in t4 and f.ping_ok, "ping auf das Gateway erfolgreich")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt34("bronze")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start")
+	await wait(4.0)
+	check(not pc.bsod and m2.shows_desktop(), "Auch beim zweiten Start kein Bluescreen")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren (2)")
+	f.save_doc({"fa": true, "abg": gm, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt34(r["medal"])
+	if mode == "shot":
+		await _shot("3_4_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt34(medal: String) -> void:
+	check(Auftraege.medaille("3.4") == medal, "Fortschritt gespeichert: 3.4 = %s (%s)" % [medal, Auftraege.medaille("3.4")])
