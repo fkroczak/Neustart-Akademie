@@ -193,6 +193,36 @@ static func _systeminfo(pc) -> Array:
 
 
 static func _geraete_manager(os) -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var t := _geraete_baum(os)
+	v.add_child(t)
+	var eig := FensterOSFenster.knopf("Eigenschaften")
+	var upd := FensterOSFenster.knopf("Treiber aktualisieren")
+	eig.pressed.connect(func():
+		var it: TreeItem = (v.get_child(0) as Tree).get_selected()
+		if it == null:
+			return
+		var problem: String = str(it.get_metadata(0)[1]) if it.get_metadata(0) is Array else ""
+		os.meldung("Eigenschaften von %s" % it.get_text(0).trim_prefix("(!) "), "Gerätestatus\n\n" + (problem if problem != "" else "Das Gerät ist betriebsbereit."), "fehler" if problem != "" else "info"))
+	upd.pressed.connect(func():
+		var alt: Tree = v.get_child(0)
+		var it: TreeItem = alt.get_selected()
+		if it == null or not it.get_metadata(0) is Array or os.pc == null or not os.pc.get("nic"):
+			os.meldung("Treiber aktualisieren", "Die besten Treiber für Ihr Gerät sind bereits installiert.", "info")
+			return
+		var text: String = os.pc.nic.treiber_aktualisieren(str(it.get_metadata(0)[0]))
+		os.meldung("Treiber aktualisieren", text, "info")
+		var neu := _geraete_baum(os)
+		v.add_child(neu)
+		v.move_child(neu, 0)
+		alt.queue_free())
+	v.add_child(_knopfleiste([eig, upd]))
+	return v
+
+
+## Baumansicht des Geräte-Managers; Netzwerkgeräte kommen beim Gaming-PC aus der Simulation (Warnsymbol „(!)“).
+static func _geraete_baum(os) -> Tree:
 	var pc = os.pc
 	var hw := hardware(pc)
 	var t := Tree.new()
@@ -216,12 +246,32 @@ static func _geraete_manager(os) -> Control:
 		kats.insert(4, ["Tastaturen", ["HID-Tastatur"]])
 	if pc != null and pc.has_mouse():
 		kats.insert(4, ["Mäuse und andere Zeigegeräte", ["HID-konforme Maus"]])
+	# Netzwerkgeräte mit Status (Gaming-PC): [Kategorie, Name, Problem, Kennung]
+	var netz: Array = pc.nic.geraete() if pc != null and pc.get("nic") != null else []
+	if pc != null and pc.get("nic") != null:
+		for k in kats:
+			if k[0] == "Netzwerkadapter":
+				k[1] = []
+		pc.nic.geraete_angezeigt()
+	if netz.any(func(g): return g[0] == "Andere Geräte"):
+		kats.insert(0, ["Andere Geräte", []])
 	for k in kats:
 		var it := t.create_item(wurzel)
 		it.set_text(0, k[0])
-		it.collapsed = k[0] not in ["Bildschirmadapter", "Netzwerkadapter"]
-		for g in k[1]:
-			t.create_item(it).set_text(0, g)
+		var eintraege: Array = k[1].duplicate()
+		for g in netz:
+			if g[0] == k[0]:
+				eintraege.append(g)
+		it.collapsed = k[0] not in ["Bildschirmadapter", "Netzwerkadapter", "Andere Geräte"]
+		for g in eintraege:
+			var e := t.create_item(it)
+			if g is Array:
+				e.set_text(0, ("(!) " if g[2] != "" else "") + str(g[1]))
+				e.set_metadata(0, [g[3], g[2]])
+				if g[2] != "":
+					e.set_custom_color(0, Color(0.7, 0.45, 0.0))
+			else:
+				e.set_text(0, g)
 	return t
 
 
@@ -482,6 +532,10 @@ static func _systemsteuerung(os, f: FensterOSFenster) -> void:
 
 static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
 	var d := FensterCmd.ip_daten(os.pc)
+	if d["art"] == "kein_adapter":
+		f.inhalt.add_child(_label("Keine Netzwerkverbindungen vorhanden.\nEin Adapter, der nicht startet oder keinen Treiber hat, erscheint hier nicht – Geräte-Manager prüfen (devmgmt.msc)."))
+		f.set_meta("status", "kein Adapter")
+		return
 	var status := "Netzwerkkabel wurde entfernt"
 	match d["art"]:
 		"dhcp":
@@ -492,7 +546,7 @@ static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
 	h.add_theme_constant_override("separation", 12)
 	f.inhalt.add_child(h)
 	h.add_child(FensterSymbol.neu("netz" if d["art"] != "getrennt" else "netz_aus", 40, AKZENT))
-	var l := _label("Ethernet\n%s\nKronwerk Gigabit-Netzwerkadapter" % status)
+	var l := _label("Ethernet\n%s\n%s" % [status, FensterCmd.adapter_name(os.pc)])
 	h.add_child(l)
 	var det := FensterOSFenster.knopf("Details …")
 	det.pressed.connect(func(): os.meldung("Netzwerkverbindungsdetails", FensterCmd.ipconfig(os.pc, true).strip_edges(), "info"))

@@ -20,6 +20,7 @@ var pc = null                  ## GamingPC
 var batterie := "ok"           ## "ok", "leer", "ab", "neu"
 var zeit_gesetzt := true       ## Echtzeituhr gestellt
 var xmp := true                ## Speicherprofil XMP I (DDR5-6000) statt Auto (DDR5-4800)
+var onboard_lan := true        ## Onboard-LAN-Controller aktiviert
 var fehler := false            ## CMOS-Prüfsumme falsch: POST hält mit „Press F1 to Run SETUP“
 var auswahl := 0               ## Zeile im UEFI-Setup
 var _entwurf := {}             ## ungespeicherte Änderungen im Setup
@@ -72,6 +73,7 @@ func loeschen() -> void:
 		return
 	zeit_gesetzt = false
 	xmp = false
+	onboard_lan = true
 	fehler = true
 	_reset_zeit = _jetzt()
 	if Game.fall and Game.fall.ticket_created:
@@ -106,20 +108,26 @@ func post_meldung() -> String:
 
 func setup_oeffnen() -> void:
 	auswahl = 0
-	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp}
+	_entwurf = {"zeit": zeit_gesetzt, "xmp": xmp, "lan": onboard_lan}
 
 
 func setup_taste(code: int) -> bool:
 	match code:
-		KEY_UP, KEY_DOWN:
-			auswahl = 1 - auswahl
+		KEY_UP:
+			auswahl = (auswahl + 2) % 3
+			Game.add_time(1)
+		KEY_DOWN:
+			auswahl = (auswahl + 1) % 3
 			Game.add_time(1)
 		KEY_ENTER, KEY_KP_ENTER:
 			Game.add_time(Peripherie.eingabe_zeit(10) if auswahl == 0 else 3)
-			if auswahl == 0:
-				_entwurf["zeit"] = true
-			else:
-				_entwurf["xmp"] = not _entwurf["xmp"]
+			match auswahl:
+				0:
+					_entwurf["zeit"] = true
+				1:
+					_entwurf["xmp"] = not _entwurf["xmp"]
+				2:
+					_entwurf["lan"] = not _entwurf["lan"]
 		KEY_F10:
 			speichern()
 			return true
@@ -130,12 +138,16 @@ func speichern() -> void:
 	if _entwurf["zeit"] and not zeit_gesetzt:
 		zeit_gesetzt = true
 	xmp = _entwurf["xmp"]
+	var lan_vorher := onboard_lan
+	onboard_lan = _entwurf.get("lan", onboard_lan)
 	fehler = false
 	strom_weg_seit_speichern = false
 	Game.add_time(5)
 	if Game.fall:
 		Game.fall.log_event("UEFI: gespeichert (F10) – Uhr %s, Speicherprofil %s" % [
 			"gestellt" if zeit_gesetzt else "NICHT gestellt", "XMP I" if xmp else "Auto"])
+		if lan_vorher != onboard_lan:
+			Game.fall.log_event("UEFI: Onboard-LAN-Controller %s" % ("aktiviert" if onboard_lan else "deaktiviert"))
 	gespeichert.emit()
 
 
@@ -146,6 +158,7 @@ func bios_text() -> String:
 	var uhr := uhr_text() if z == zeit_gesetzt else "wird gestellt"
 	s += "%s Systemdatum/-zeit:  %s\n" % ["  >" if auswahl == 0 else "   ", uhr]
 	s += "%s Speicherprofil:  %s\n" % ["  >" if auswahl == 1 else "   ", "XMP I (DDR5-6000)" if x else "Auto (DDR5-4800)"]
+	s += "%s Onboard-LAN-Controller:  %s\n" % ["  >" if auswahl == 2 else "   ", "Aktiviert" if _entwurf.get("lan", onboard_lan) else "Deaktiviert"]
 	s += "    CMOS-Batterie:  %s\n\n" % ("OK" if spannung() >= MIN_SPANNUNG else "Schwach")
 	s += "Pfeile wählen · Enter ändern · F10 Speichern · Esc Verwerfen"
 	return s
