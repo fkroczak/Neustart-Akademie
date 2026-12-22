@@ -54,6 +54,8 @@ func _ready() -> void:
 		_run22.call_deferred()
 	elif Game.auftrag == "2.3":
 		_run23.call_deferred()
+	elif Game.auftrag == "2.4":
+		_run24.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -3291,3 +3293,185 @@ func _grafik_test() -> void:
 	Einstellungen.detailstufe = vorher
 	Einstellungen.anwenden()
 
+
+
+# ---------------------------------------------------------------- Auftrag 2.4 „Nach BIOS-Update startet nichts“
+
+func _run24() -> void:
+	await wait(0.3)
+	var f: Fall24 = Game.fall
+	var pc: GamingPC = Game.pc
+	var fb: BiosFlashback = pc.flashback
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	check(f is Fall24 and fb.bios_defekt and fb.version == "1.42", "Auftrag 2.4: Firmware defekt (1.42)")
+	check(fb.port == pc.port("usb2_2") and "Flashback" in fb.port.label_text, "Flashback-Port markiert")
+	for q in Fall24.FRAGEN_24:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "update"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	await wait(2.5)
+	check(pc._kein_post and pc.state == OfficePC.S.POST and f.kein_post_gesehen and pc.screen_state() == "", "Kein POST: Lüfter an, kein Bild")
+	if mode == "shot":
+		await _shot24_led()
+	pc.press_power()
+	check(pc._kein_post, "Kurzer Druck: keine Reaktion")
+	fb.starten()
+	check(not fb.laeuft, "Flashback bei laufendem Gerät: nein")
+	pc.force_off()
+	check(pc.state == OfficePC.S.OFF and not pc._kein_post, "4 s Power: aus")
+	if mode == "keine":
+		f.ask_question("board_tausch")
+		f.save_doc({"fa": true, "nach": true, "cmos": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 1 and f.malus.size() == 1, "„CMOS-Reset“ falsch, Fangfrage kostet Punkte")
+		_check_fortschritt24("keine")
+		_finish()
+		return
+	# Werkstatt-PC: BIOS-Datei laden
+	var opts: Array = f.werkstatt_pc_optionen()
+	check(opts.size() == 1, "Werkstatt-PC bietet die Herstellerseite an")
+	f.bios_laden("B650 Pro")
+	check(f.bios_stick.is_empty(), "Ohne Stick kein Download")
+	f.werkzeug_nehmen("USB-Stick 16 GB")
+	if mode == "silber":
+		f.bios_laden("B650M Pro")
+		f.renamer()
+		check(pc.port_frei_aktion(fb.port), "BIOS-Stick in den Flashback-Port")
+		fb.starten()
+		check(not fb.laeuft and fb.fehlversuche == 1 and fb.bios_defekt, "Datei fürs falsche Board: Flashback-LED dauerhaft, kein Schreiben")
+		fb.abziehen()
+	(opts[0][1] as Callable).call()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot("2_4_02_herstellerseite")
+		Engine.time_scale = 4.0
+	f.bios_laden("B650 Pro")
+	Game.hud.close_dialog()
+	check(f.bios_stick["board"] == "B650 Pro" and f.bios_stick["name"] != "VALTOR.ROM", "Datei B650 Pro auf dem Stick (noch nicht umbenannt)")
+	if mode == "bronze":
+		check(pc.port_frei_aktion(pc.port("usb3_1")), "BIOS-Stick in einen anderen USB-Port")
+		fb.starten()
+		check(not fb.laeuft and fb.bios_defekt, "Falscher Port: kein Flashback")
+		fb.abziehen()
+	else:
+		check(pc.port_frei_aktion(fb.port), "BIOS-Stick in den Flashback-Port")
+		fb.starten()
+		check(not fb.laeuft, "Nicht umbenannt: kein Flashback")
+		fb.abziehen()
+	f.renamer()
+	check(f.bios_stick["name"] == "VALTOR.ROM" and fb.datei_gueltig(), "BIOS-Renamer: VALTOR.ROM")
+	check(pc.port_frei_aktion(fb.port), "BIOS-Stick in den Flashback-Port")
+	fb.starten()
+	check(fb.laeuft, "Flashback läuft, LED blinkt")
+	fb.abziehen()
+	check(fb.stick_port == fb.port, "Stick lässt sich während des Flashens nicht ziehen")
+	if mode == "shot":
+		await _shot24_flashback()
+	fb.vorspulen()
+	check(not fb.bios_defekt and fb.version == "1.50" and not pc.cmos.xmp, "Firmware 1.50 geschrieben, Einstellungen auf Werkszustand")
+	fb.abziehen()
+	pc.press_power()
+	if mode != "bronze":
+		await _bis_firmware(m2)
+		f.on_monitor_click(m2)
+		bs.taste(KEY_F2, true)
+		check(pc.bios_offen and f.version_geprueft and "BIOS-Version:  1.50" in pc.bios_text(), "UEFI-Setup: BIOS-Version 1.50")
+		if gm:
+			bs.taste(KEY_DOWN, true)
+			bs.taste(KEY_ENTER, true)
+			check("XMP I" in pc.bios_text(), "XMP wieder eingeschaltet")
+			if mode == "shot":
+				Engine.time_scale = 1.0
+				await wait(0.3)
+				await _shot("2_4_04_uefi")
+				Engine.time_scale = 4.0
+			bs.taste(KEY_F10, true)
+			check(pc.cmos.xmp, "Gespeichert (F10)")
+		else:
+			bs.taste(KEY_ESCAPE, true)
+			bs.taste(KEY_ESCAPE, false)
+		bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "OS startet")
+	await wait(1.0)
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "flash": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt24("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "nach": gm, "board": gm, "flash": true, "version": true, "xmp": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	for c in r["criteria"]:
+		if not c[0]:
+			print("  offen: ", c[1])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt24(r["medal"])
+	if mode == "shot":
+		await _shot("2_4_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt24(medal: String) -> void:
+	check(Auftraege.medaille("2.4") == medal, "Fortschritt gespeichert: 2.4 = %s (%s)" % [medal, Auftraege.medaille("2.4")])
+
+
+## Debug-LEDs durch die Glasseite: CPU leuchtet.
+func _shot24_led() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc._debug_leds["CPU"].global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.45, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	await _shot("2_4_01_debug_led")
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+## Rückseite: BIOS-Stick im Flashback-Port, LED blinkt.
+func _shot24_flashback() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.rotate_180()
+	await wait(0.8)
+	var p: Port = pc.flashback.port
+	var back := p.global_transform.basis.z
+	var ziel := p.global_position + Vector3(0, -0.06, 0)
+	aim(Vector3(ziel.x + back.x * 0.5, 0, ziel.z + back.z * 0.5), ziel)
+	Game.player.inspecting = true
+	await _shot("2_4_03_flashback")
+	Game.player.inspecting = false
+	pc.rotate_180()
+	await wait(0.8)
+	Engine.time_scale = 4.0

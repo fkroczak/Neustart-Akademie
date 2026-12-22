@@ -170,6 +170,8 @@ static func hardware(pc) -> Dictionary:
 			# Auftrag 2.1: System auf einer 500-GB-HDD (bzw. nach dem Klonen auf der SSD)
 			hw["ssd"] = "Kronwerk SSD 500 GB SATA" if sp.boot_quelle() == "ssd" else "Kronwerk HDD 500 GB SATA"
 			hw["gb"] = 465.76
+		if pc.get("flashback") != null:
+			hw["bios"] = "Valtor UEFI %s" % pc.flashback.version + (", 12.11.2026" if pc.flashback.version == "1.50" else ", 12.03.2025")
 		if pc.get("cmos") != null:
 			hw["ram"] = "32,0 GB (" + str(pc.cmos.ram_text()).trim_prefix("32 GB ") + ")"
 		return hw

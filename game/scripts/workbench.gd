@@ -149,6 +149,8 @@ func _fill_drawers() -> void:
 	pe.add_item("Ersatz-USB-Tastatur", Vector3(0.44, 0.022, 0.14), Vector3(0, 0, 0.1), Color(0.12, 0.12, 0.13), "Werkstatt-Tastatur (QWERTZ).")
 	_peripherie_lade = pe
 	bootstick_setzen(Peripherie.aktiv("boot"))
+	pe.add_item("USB-Stick 16 GB (FAT32)", Vector3(0.017, 0.007, 0.045), Vector3(-0.05, 0, 0.3), Color(0.2, 0.4, 0.85),
+		"Leerer USB-Stick, FAT32 formatiert. Für BIOS-Dateien (Flashback) oder Treiber.", _nehmen("USB-Stick 16 GB"))
 	pe.add_item("USB-Maus", Vector3(0.06, 0.035, 0.105), Vector3(0.1, 0, 0.3), Color(0.12, 0.12, 0.13), "Werkstatt-Maus.")
 	var kab: Drawer = by["Kabel"]
 	kab.add_item("Patchkabel Cat 6A, 2 m (blau)", Vector3(0.12, 0.03, 0.12), Vector3(-0.12, 0, 0.12), Color(0.15, 0.35, 0.8),

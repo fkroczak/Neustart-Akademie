@@ -19,7 +19,7 @@ const KATALOG := [
 	{"id": "2.1", "kapitel": 2, "titel": "„PC wird immer langsamer, klickt“", "richtzeit": 90, "spielbar": true},
 	{"id": "2.2", "kapitel": 2, "titel": "„Zufällige Abstürze“", "richtzeit": 75, "spielbar": true},
 	{"id": "2.3", "kapitel": 2, "titel": "„Kein Internet“", "richtzeit": 45, "spielbar": true},
-	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": false},
+	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": true},
 	{"id": "2.5", "kapitel": 2, "titel": "„Neue Grafikkarte, kein Bild“", "richtzeit": 30, "spielbar": false},
 	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": false},
 ]

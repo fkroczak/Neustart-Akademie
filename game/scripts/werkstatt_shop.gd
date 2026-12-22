@@ -60,6 +60,9 @@ func oeffnen() -> void:
 		var aktiv := Peripherie.daten(Peripherie.aktiv(kat))
 		text += "\n\n%s – in Benutzung: %s" % [Peripherie.KATEGORIEN[kat], aktiv["name"]]
 		opts.append([Peripherie.KATEGORIEN[kat], func(): kategorie_zeigen(kat)])
+	# Fälle können eigene Aufgaben am Werkstatt-PC anbieten (z. B. BIOS-Datei laden, Auftrag 2.4)
+	if Game.fall and Game.fall.has_method("werkstatt_pc_optionen"):
+		opts = Game.fall.werkstatt_pc_optionen() + opts
 	opts.append(["Schließen", func(): Game.hud.close_dialog()])
 	Game.hud.show_dialog("Werkstatt-Shop", text, opts, "", "Arbeitsplatz-Ausstattung")
 
