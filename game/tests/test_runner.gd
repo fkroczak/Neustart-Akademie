@@ -902,6 +902,29 @@ func _praktikum_test() -> void:
 	cs.schliessen()
 	await get_tree().process_frame
 	Praktikum.wiederholen(17)
+	# Lernkarten (Stationen 4/6/12): Fragensätze und UI-Durchlauf
+	check(Lernkarten.SETS.has("raid") and Lernkarten.SETS.has("ssd") and Lernkarten.SETS.has("tcpudp"), "Lernkarten: drei Fragensätze vorhanden")
+	for sid in Lernkarten.SETS:
+		for k in Lernkarten.SETS[sid]:
+			check(int(k["richtig"]) >= 0 and int(k["richtig"]) < k["optionen"].size(), "Lernkarte %s: richtige Antwort gültig" % sid)
+	check(Praktikum.station(6).get("set", "") == "raid", "RAID-Station nutzt den raid-Fragensatz")
+	pm.app_oeffnen(6, "lernkarten")
+	await get_tree().process_frame
+	var lk: Lernkarten = pm.app_screen
+	check(lk != null and lk.fragen.size() == Lernkarten.SETS["raid"].size(), "Lernkarten mit allen RAID-Fragen")
+	await _shot("30e_lernkarten")
+	# Erst eine falsche Antwort, dann die richtigen durch
+	var falsch := 1 if lk.richtige_antwort() != 1 else 0
+	lk._antwort(falsch)
+	check(lk.richtige_antwort() == Lernkarten.SETS["raid"][0]["richtig"], "Falsche Antwort bleibt bei der Frage")
+	var schutz := 0
+	while lk.richtige_antwort() != -1 and schutz < 20:
+		await lk._antwort(lk.richtige_antwort())
+		schutz += 1
+	check(Praktikum.erledigt(6), "Lernkarten-Station nach allen Fragen erledigt")
+	lk.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(6)
 	pm._fill()
 	await get_tree().process_frame
 	# Erledigt/Wiederholen mit gespeichertem Fortschritt
