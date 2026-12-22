@@ -32,6 +32,7 @@ var _untertitel: Label
 ## Zurück ins Hauptmenü (vom Ergebnisfenster).
 static func oeffnen(n: Node) -> void:
 	Game.auftrag = ""
+	Game.frei = {}   # beendet eine Schicht im freien Spiel
 	n.get_tree().reload_current_scene.call_deferred()
 
 
@@ -116,6 +117,7 @@ func _seite_start(sv: VBoxContainer) -> void:
 	sp.custom_minimum_size.y = 60
 	sv.add_child(sp)
 	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
+			["frei", "Freies Spiel", "Laufende Kundschaft aus allen bestandenen Aufträgen"],
 			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
 			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Tastenleiste"],
 			["beenden", "Beenden", ""]]:
@@ -126,6 +128,10 @@ func _seite_start(sv: VBoxContainer) -> void:
 		b.tooltip_text = e[2]
 		menue_buttons[e[0]] = b
 	menue_buttons["spielen"].pressed.connect(zeige.bind("auftraege"))
+	menue_buttons["frei"].pressed.connect(func(): FreiesSpiel.starten(self))
+	if not FreiesSpiel.freigeschaltet():
+		menue_buttons["frei"].disabled = true
+		menue_buttons["frei"].text = "Freies Spiel (ab Bronze in 1.1)"
 	menue_buttons["tages"].pressed.connect(zeige.bind("tages"))
 	menue_buttons["einstellungen"].pressed.connect(zeige.bind("einstellungen"))
 	menue_buttons["beenden"].pressed.connect(func(): get_tree().quit())

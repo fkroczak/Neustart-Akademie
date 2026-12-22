@@ -31,6 +31,8 @@ func hat(id: String) -> bool:
 
 
 func titel() -> String:
+	if FreiesSpiel.aktiv():
+		return "Laufkunde: %s" % auftrag.get("titel", "")
 	return "Tagesauftrag %d: %s" % [auftrag.get("nr", 1), auftrag.get("titel", "")]
 
 
@@ -39,6 +41,8 @@ func richtzeit() -> float:
 
 
 func ticket_nr() -> String:
+	if FreiesSpiel.aktiv():
+		return "#%s-F%d" % [Tagesauftraege.heute().replace("-", ""), auftrag.get("nr", 1)]
 	return "#%s-T%d" % [str(auftrag.get("datum", "")).replace("-", ""), auftrag.get("nr", 1)]
 
 
@@ -87,6 +91,8 @@ func _ergebnis_speichern(r: Dictionary) -> void:
 
 
 func _extra_bbcode(_r: Dictionary) -> String:
+	if FreiesSpiel.aktiv():
+		return ""   # Lohn steht im Schicht-Abschnitt
 	return "\n[b]Lohn:[/b] %d €    [b]Werkstattkasse:[/b] %d €\n" % [lohn, Tagesauftraege.kasse()]
 
 

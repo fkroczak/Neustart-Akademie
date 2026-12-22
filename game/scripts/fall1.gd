@@ -293,8 +293,16 @@ func handover() -> Dictionary:
 	log_event("Übergabe und Abrechnung")
 	finished = true
 	result = evaluate()
-	_ergebnis_speichern(result)
-	Game.hud.show_result(_result_bbcode(result), restart, result["medal"])
+	if FreiesSpiel.aktiv():
+		# Freies Spiel: Lohn in die Werkstattkasse, danach kommt der nächste Kunde
+		FreiesSpiel.abrechnen(self, result)
+		var s := _result_bbcode(result)
+		var i := s.find("[b]Kriterien[/b]")
+		s = s.insert(i, FreiesSpiel.bbcode() + "\n") if i >= 0 else s + FreiesSpiel.bbcode()
+		Game.hud.show_result(s, FreiesSpiel.naechster.bind(self), result["medal"], "Nächster Kunde")
+	else:
+		_ergebnis_speichern(result)
+		Game.hud.show_result(_result_bbcode(result), restart, result["medal"])
 	return result
 
 

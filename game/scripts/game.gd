@@ -6,6 +6,8 @@ extends Node
 var auftrag := ""
 ## Gewählter Tagesauftrag (Tagesauftraege.fuer_tag()); gilt, wenn auftrag == "tag"
 var tagesauftrag: Dictionary = {}
+## Laufende Schicht im freien Spiel (FreiesSpiel); leer = kein freies Spiel
+var frei: Dictionary = {}
 var hud = null
 var player = null
 var pc = null
