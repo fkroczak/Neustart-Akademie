@@ -154,6 +154,8 @@ func _ready() -> void:
 		_run66.call_deferred()
 	elif Game.auftrag == "4.16":
 		_run416.call_deferred()
+	elif Game.auftrag == "4.17":
+		_run417.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9681,3 +9683,103 @@ func _testbuchung416(wf: FensterOSFenster) -> String:
 
 func _check_fortschritt416(medal: String) -> void:
 	check(Auftraege.medaille("4.16") == medal, "Fortschritt gespeichert: 4.16 = %s (%s)" % [medal, Auftraege.medaille("4.16")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.17 „Notebook fragt nach dem Wiederherstellungsschlüssel“
+
+func _run417() -> void:
+	await wait(0.3)
+	var f: Fall417 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	var neu: Dictionary = k.finde(Fall417.GERAET)
+	var alt: Dictionary = k.finde(Fall417.ALT)
+	check(f is Fall417 and neu["schluessel_id"] != alt["schluessel_id"] and neu["schluessel_id"].length() == 8 and alt["verschluesselt"], "Auftrag 4.17: zwei verschlüsselte Notebooks von Herrn Kaiser")
+	var fragen: Array = ["was", "rueckruf"]
+	if gm:
+		fragen = ["was", "id", "seit", "rueckruf"]
+	elif mode == "bronze":
+		fragen = ["was", "id"]
+	elif mode == "keine":
+		fragen = ["was", "kennwort"]
+	for q in fragen:
+		f.ask_question(q)
+	check(neu["schluessel_id"] in f.fragen()[1]["antwort"], "Schlüssel-ID in der Antwort")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung")
+	if mode in ["silber", "keine"]:
+		check(_schluessel417(fos, gf, Fall417.ALT).contains(alt["schluessel_id"]), "Schlüssel des alten Notebooks angezeigt")
+		f.vorlesen()
+		check(not f.entsperrt and f.falsch_vorgelesen == 1, "Falsches Gerät: Schlüssel passt nicht")
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "abgeschaltet": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 2, "Kennwort erfragt, falscher Schlüssel: keine Medaille (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt417("keine")
+		_finish()
+		return
+	var t1 := _schluessel417(fos, gf, Fall417.GERAET)
+	check(neu["schluessel_id"] in t1 and neu["schluessel"].substr(0, 27) in t1, "Schlüssel und Schlüssel-ID von NB-KAISER-01")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_17_01_schluessel")
+	fos.oberstes().schliessen()
+	f.talk_customer()
+	f.vorlesen()
+	check(f.entsperrt and f._behoben(), "Richtiger Schlüssel: Notebook startet")
+	check((f.malus.size() == 1) == (mode == "bronze"), "Ohne Rückruf: Abzug (%s)" % [f.malus])
+	Game.hud.close_dialog()
+	if gm:
+		var alter_schluessel: String = neu["schluessel"]
+		_wolke_waehlen46(gf, Fall417.GERAET)
+		_finde(gf, Button, "Schlüssel rotieren").pressed.emit()
+		check(f.rotiert and neu["schluessel"] != alter_schluessel, "Schlüssel rotiert, alter Schlüssel ungültig")
+		if mode == "shot":
+			await _os_bild(fos, "4_17_02_rotiert")
+			Engine.time_scale = 4.0
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Identitätsprüfung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt417("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "ident": true, "id": gm, "inst": true, "rot": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.17: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt417(r["medal"])
+	if mode == "shot":
+		await _shot("4_17_03_ergebnis")
+	_finish()
+
+
+func _schluessel417(fos: FensterOS, gf: FensterOSFenster, geraet: String) -> String:
+	check(_wolke_waehlen46(gf, geraet), "%s markiert" % geraet)
+	_finde(gf, Button, "Wiederherstellungsschlüssel").pressed.emit()
+	var m: FensterOSFenster = fos.oberstes()
+	var t := ""
+	for c in m.find_children("*", "Label", true, false):
+		t += (c as Label).text + "\n"
+	return t
+
+
+func _check_fortschritt417(medal: String) -> void:
+	check(Auftraege.medaille("4.17") == medal, "Fortschritt gespeichert: 4.17 = %s (%s)" % [medal, Auftraege.medaille("4.17")])

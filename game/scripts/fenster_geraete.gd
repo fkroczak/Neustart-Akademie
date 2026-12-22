@@ -101,8 +101,18 @@ static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGer
 			Game.add_time(10)
 			if Game.fall and Game.fall.has_method("schluessel_angesehen"):
 				Game.fall.schluessel_angesehen(n, g["schluessel"] != "")
-			os.meldung("Wiederherstellungsschlüssel – %s" % n, ("Wiederherstellungsschlüssel für das Systemlaufwerk C:\n\n%s\n%s\n\nNur nach Identitätsprüfung herausgeben." % [g["schluessel"].substr(0, 27), g["schluessel"].substr(28)]) if g["schluessel"] != "" else "Für dieses Gerät ist kein Wiederherstellungsschlüssel gespeichert.", "info"))
-	seite.add_child(FensterKonsolen._knopfleiste([k_d, k_s, k_w]))
+			os.meldung("Wiederherstellungsschlüssel – %s" % n, ("Wiederherstellungsschlüssel für das Systemlaufwerk C:\nSchlüssel-ID: %s\n\n%s\n%s\n\nNur nach Identitätsprüfung herausgeben." % [g.get("schluessel_id", ""), g["schluessel"].substr(0, 27), g["schluessel"].substr(28)]) if g["schluessel"] != "" else "Für dieses Gerät ist kein Wiederherstellungsschlüssel gespeichert.", "info"))
+	var k_r := FensterOSFenster.knopf("Schlüssel rotieren")
+	k_r.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			var g: Dictionary = k.finde(n)
+			if g["schluessel"] == "":
+				os.meldung("Schlüssel rotieren", "%s ist nicht verschlüsselt." % n, "warnung")
+				return
+			k.schluessel_rotieren(n)
+			os.meldung("Schlüssel rotieren", "%s erzeugt beim nächsten Kontakt einen neuen Wiederherstellungsschlüssel.\nNeue Schlüssel-ID: %s\nDer herausgegebene Schlüssel ist damit ungültig." % [n, g["schluessel_id"]], "info"))
+	seite.add_child(FensterKonsolen._knopfleiste([k_d, k_s, k_w, k_r]))
 
 
 static func details(os, name: String) -> FensterOSFenster:
