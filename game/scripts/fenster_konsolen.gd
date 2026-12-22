@@ -226,6 +226,8 @@ static func _geraete_manager(os) -> Control:
 			return
 		var problem: String = str(it.get_metadata(0)[1]) if it.get_metadata(0) is Array else ""
 		var titel := "Eigenschaften von %s" % it.get_text(0).trim_prefix("(!) ")
+		if Game.fall and Game.fall.has_method("geraet_eigenschaften") and Game.fall.geraet_eigenschaften(os, it.get_text(0).trim_prefix("(!) ")):
+			return
 		if _ist_gpu(os, it):
 			os.meldung(titel, os.pc.gpu_treiber.eigenschaften(), "info")
 			return

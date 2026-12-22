@@ -37,6 +37,7 @@ const KATALOG := [
 	{"id": "3.9", "kapitel": 3, "titel": "„Laufwerk C: voll, Updates scheitern“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.10", "kapitel": 3, "titel": "„Updates gehen nicht mehr“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.11", "kapitel": 3, "titel": "„Externe Festplatte wird nicht angezeigt“", "richtzeit": 20, "spielbar": true},
+	{"id": "3.12", "kapitel": 3, "titel": "„PC wacht nachts von selbst auf“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.1", "kapitel": 4, "titel": "„Neue Mitarbeiterin“ (Benutzerkonto)", "richtzeit": 15, "spielbar": true},
 	{"id": "4.2", "kapitel": 4, "titel": "„Passwort vergessen, Konto gesperrt“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.3", "kapitel": 4, "titel": "„Mitarbeiterin verlässt die Firma“", "richtzeit": 20, "spielbar": true},

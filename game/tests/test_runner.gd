@@ -86,6 +86,8 @@ func _ready() -> void:
 		_run310.call_deferred()
 	elif Game.auftrag == "3.11":
 		_run311.call_deferred()
+	elif Game.auftrag == "3.12":
+		_run312.call_deferred()
 	elif Game.auftrag == "4.22":
 		_run422.call_deferred()
 	elif Game.auftrag == "4.1":
@@ -5239,6 +5241,129 @@ func _run39() -> void:
 
 func _check_fortschritt39(medal: String) -> void:
 	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.12 „PC wacht nachts von selbst auf“
+
+## Geräte-Manager: Gerät suchen, „Eigenschaften“, Haken „aus dem Standby aktivieren“ setzen.
+func _wecken312(fos: FensterOS, geraet: String, an: bool, offen := false) -> bool:
+	var dm: FensterOSFenster = fos.starten("devmgmt")
+	var baum: Tree = _finde(dm, Tree)
+	var gefunden := false
+	for k in baum.get_root().get_children():
+		for it in k.get_children():
+			if it.get_text(0) == geraet:
+				it.select(0)
+				gefunden = true
+	if not gefunden:
+		dm.schliessen()
+		return false
+	_finde(dm, Button, "Eigenschaften").pressed.emit()
+	await get_tree().process_frame
+	var e: FensterOSFenster = fos.oberstes()
+	if e == null or e.id != "energieverwaltung":
+		return false
+	var ef: Dictionary = e.get_meta("felder")
+	(ef["wecken"] as CheckBox).button_pressed = an
+	if offen:
+		return true
+	(ef["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	dm.schliessen()
+	await get_tree().process_frame
+	return true
+
+
+func _run312() -> void:
+	await wait(0.3)
+	var f: Fall312 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall312 and f._armed().size() == 3, "Auftrag 3.12: Maus, Tastatur und Netzwerkkarte dürfen wecken (%s)" % [f._armed()])
+	for q in Fall312.FRAGEN_312:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.port("usb2_2").try_insert(kab["mouse"].plug_a) and pc.has_mouse(), "Tastatur und Maus an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	f.on_monitor_click(m2)
+	if mode == "keine":
+		f.ask_question("nie")
+		var t0: String = FensterCmd.ausfuehren(fos, "powercfg /change standby-timeout-ac 0")
+		check(t0 == "" and f.standby_aus and f.malus.size() == 2, "Energiesparmodus abgeschaltet: Abzug (%s)" % [f.malus])
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "netzteil": true, "nie": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Ursache nicht behoben: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt312("keine")
+		_finish()
+		return
+	var lw: String = FensterCmd.ausfuehren(fos, "powercfg /lastwake")
+	check(f.befund and Fall312.MAUS in lw, "powercfg /lastwake: Weckquelle Maus")
+	var dq: String = FensterCmd.ausfuehren(fos, "powercfg /devicequery wake_armed")
+	check(Fall312.MAUS in dq and Fall312.TASTATUR in dq and not f.gegenprobe, "wake_armed vorher: Maus, Tastatur, Netzwerkkarte")
+	if mode == "shot":
+		fos.ausfuehren("cmd")
+		await get_tree().process_frame
+		var cmdf: FensterOSFenster = fos.oberstes()
+		_cmd23(bs, fos, "powercfg /lastwake")
+		_cmd23(bs, fos, "powercfg /devicequery wake_armed")
+		await _os_bild(fos, "3_12_01_powercfg")
+		cmdf.schliessen()
+		await get_tree().process_frame
+	if mode == "shot":
+		check(await _wecken312(fos, Fall312.MAUS, false, true), "Energieverwaltung der Maus geöffnet")
+		await _os_bild(fos, "3_12_02_energieverwaltung")
+		(fos.oberstes().get_meta("felder")["ok"] as Button).pressed.emit()
+		await _fenster_schliessen32(fos)
+	else:
+		check(await _wecken312(fos, Fall312.MAUS, false), "Maus: Aktivieren aus dem Standby aus")
+	check(f._behoben() and f.wecken[Fall312.TASTATUR], "Maus weckt nicht mehr, Tastatur weiter")
+	if mode != "bronze":
+		var dq2: String = FensterCmd.ausfuehren(fos, "powercfg /devicequery wake_armed")
+		check(f.gegenprobe and not Fall312.MAUS in dq2 and Fall312.TASTATUR in dq2, "Gegenprobe: %s" % dq2.replace("\n", ", "))
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Gegenprobe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt312("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt312(r["medal"])
+	if mode == "shot":
+		await _shot("3_12_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt312(medal: String) -> void:
+	check(Auftraege.medaille("3.12") == medal, "Fortschritt gespeichert: 3.12 = %s (%s)" % [medal, Auftraege.medaille("3.12")])
 
 
 # ---------------------------------------------------------------- Auftrag 3.11 „Externe Festplatte wird nicht angezeigt“
