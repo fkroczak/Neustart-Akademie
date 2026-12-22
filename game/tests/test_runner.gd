@@ -122,6 +122,8 @@ func _ready() -> void:
 		_run72.call_deferred()
 	elif Game.auftrag == "7.3":
 		_run73.call_deferred()
+	elif Game.auftrag == "7.4":
+		_run74.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -7724,3 +7726,98 @@ func _shot_server73(name: String, nah: bool) -> void:
 
 func _check_fortschritt73(medal: String) -> void:
 	check(Auftraege.medaille("7.3") == medal, "Fortschritt gespeichert: 7.3 = %s (%s)" % [medal, Auftraege.medaille("7.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.4 „Server meldet Lüfterfehler“
+
+func _run74() -> void:
+	await wait(0.3)
+	var f: Fall74 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var hw: ServerHw = f.hw
+	check(f is Fall74 and hw != null and hw.zustand == "an" and hw.luefter == ["ok", "ok", "defekt", "ok"], "Auftrag 7.4: Server läuft, Lüfter 3 defekt")
+	check(hw.drehzahl(2) == 0 and hw.drehzahl(0) > ServerHw.DREHZAHL, "Lüfter 3 steht, die anderen drehen hoch")
+	for q in Fall74.FRAGEN_74:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if gm:
+		f.bmc()
+		check(f.log_gelesen and "VERLOREN" in Game.hud.dialog_text.text, "Fernwartung: Lüfter 3 0 U/min, Redundanz verloren")
+		if mode == "shot":
+			await _shot("7_4_01_bmc")
+		Game.hud.close_dialog()
+	if mode == "bronze":
+		hw.taste()
+		check(hw.zustand == "aus" and f.ausgeschaltet, "Heruntergefahren: Ausfallzeit")
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(hw.ausgezogen, "Server auf den Schienen herausgezogen")
+	if gm:
+		hw.esd.umschalten()
+	hw.deckel_umschalten()
+	check(hw.deckel_offen and hw.zustand == ("aus" if mode == "bronze" else "an"), "Deckel ab (%s)" % hw.zustand)
+	if mode == "keine":
+		hw._offen_t = ServerHw.THERMO_SEK - 1.0
+		var t := 0.0
+		while hw.zustand == "an" and t < 5.0:
+			await wait(0.1)
+			t += 0.1
+		check(hw.zustand == "aus" and f.thermik and f.malus.size() == 1, "Deckel zu lange offen: Schutzabschaltung, Abzug")
+		f.ask_question("runter")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt74("keine")
+		_finish()
+		return
+	if mode == "shot":
+		await _shot_server73("7_4_02_luefter", true)
+	if mode == "silber":
+		hw.luefter_benutzen(0)
+		check(hw.luefter[0] == "leer" and f.falsch_gezogen and f.malus.size() == 1, "Falscher Lüfter gezogen: Abzug")
+		hw.luefter_benutzen(0)
+		check(hw.luefter[0] == "ok", "Lüfter 1 wieder eingesetzt")
+	hw.luefter_benutzen(2)
+	check(hw.luefter[2] == "leer" and hw.luefter_alt == 1, "Lüftermodul 3 gezogen")
+	hw.luefter_benutzen(2)
+	check(hw.luefter.count("ok") == 4 and hw.luefter_vorrat == 0, "Ersatzmodul eingesetzt")
+	check(mode == "bronze" or hw.drehzahl(2) == ServerHw.DREHZAHL, "Neuer Lüfter dreht (%d U/min)" % hw.drehzahl(2))
+	hw.deckel_umschalten()
+	check(not hw.deckel_offen, "Deckel wieder zu")
+	if mode == "bronze":
+		hw.einschalten()
+		hw.vorspulen()
+		await wait(0.2)
+		check(f._behoben() and hw.ausgezogen, "Server läuft wieder, steht noch auf den Schienen")
+		f.save_doc({"fa": true, "aus": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Mit Ausfallzeit, nicht eingeschoben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt74("bronze")
+		_finish()
+		return
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(not hw.ausgezogen and hw.zustand == "an" and not f.ausgeschaltet, "Eingeschoben, ohne Ausfallzeit")
+	f.bmc()
+	check(f.geprueft and "Voll redundant" in Game.hud.dialog_text.text, "Fernwartung: voll redundant")
+	if mode == "shot":
+		await _shot("7_4_03_bmc_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt74(r["medal"])
+	if mode == "shot":
+		await _shot("7_4_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt74(medal: String) -> void:
+	check(Auftraege.medaille("7.4") == medal, "Fortschritt gespeichert: 7.4 = %s (%s)" % [medal, Auftraege.medaille("7.4")])
