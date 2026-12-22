@@ -156,6 +156,8 @@ func _ready() -> void:
 		_run74.call_deferred()
 	elif Game.auftrag == "7.5":
 		_run75.call_deferred()
+	elif Game.auftrag == "7.6":
+		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
 	elif Game.auftrag == "2.10":
@@ -8696,6 +8698,106 @@ func _run74() -> void:
 	if mode == "shot":
 		await _shot("7_4_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 7.6 „Server schreibt plötzlich langsam“
+
+func _bmc_knopf76(text: String) -> bool:
+	for b in Game.hud.dialog_buttons.get_children():
+		if text in b.text:
+			b.pressed.emit()
+			return true
+	return false
+
+
+func _run76() -> void:
+	await wait(0.3)
+	var f: Fall76 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var hw: ServerHw = f.hw
+	check(f is Fall76 and hw != null and hw.zustand == "an" and f.modul == "defekt" and f.schreibrate() == Fall76.MB_WT, "Auftrag 7.6: Cache-Schutzmodul defekt, %d MB/s" % f.schreibrate())
+	for q in Fall76.FRAGEN_76:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.bmc()
+	check(f.log_gelesen and "Write-Through" in Game.hud.dialog_text.text, "Fernwartung: Cache-Schutzmodul FEHLER, Write-Through")
+	if mode == "shot":
+		await _shot("7_6_01_bmc")
+	if mode == "keine":
+		f.ask_question("erzwingen")
+		f.bmc()
+		check(_bmc_knopf76("erzwingen"), "Knopf „Write-Back erzwingen“")
+		check(f.erzwungen and f.schreibrate() == Fall76.MB_WB and f.malus.size() == 2, "Write-Back erzwungen: schnell, aber ohne Schutz (%s)" % [f.malus])
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "erzwingen": true, "platte": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Modul nicht getauscht: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt76("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		check(_bmc_knopf76("hart"), "Knopf „Sofort ausschalten“")
+		check(hw.zustand == "aus" and f.hart_aus, "Hart ausgeschaltet: Abzug")
+	else:
+		check(_bmc_knopf76("Ordnungsgemäß"), "Knopf „Ordnungsgemäß herunterfahren“")
+		check(hw.zustand == "aus" and not f.hart_aus, "Ordnungsgemäß heruntergefahren")
+	Game.hud.close_dialog()
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	if gm:
+		hw.esd.umschalten()
+	hw.deckel_umschalten()
+	check(hw.deckel_offen and f._knoten.collision_layer == 1, "Deckel ab, Modul erreichbar")
+	if mode == "shot":
+		await _shot_server73("7_6_02_modul", true)
+	f.benutzen()
+	check(f.modul == "leer" and f.alt == 1, "Altes Modul ausgebaut")
+	f.benutzen()
+	check(f.modul == "neu" and f.vorrat == 0, "Neues Modul eingesetzt")
+	hw.deckel_umschalten()
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(not hw.deckel_offen and not hw.ausgezogen, "Deckel zu, eingeschoben")
+	hw.einschalten()
+	hw.vorspulen()
+	await wait(0.2)
+	check(hw.zustand == "an" and f.modul == "neu", "Server läuft, Modul lädt")
+	f.bmc()
+	check("Lädt" in Game.hud.dialog_text.text and "Write-Through" in Game.hud.dialog_text.text and not f.geprueft, "Fernwartung: Modul lädt, noch Write-Through")
+	Game.hud.close_dialog()
+	f.vorspulen()
+	await wait(0.3)
+	check(f.modul == "ok" and f.schreibrate() == Fall76.MB_WB, "Modul geladen: Write-Back, %d MB/s" % f.schreibrate())
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Hart aus, ohne Prüfung: Bronze, „ordnungsgemäß“ falsch (%s, %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt76("bronze")
+		_finish()
+		return
+	f.bmc()
+	check(f.geprueft and "Write-Back" in Game.hud.dialog_text.text, "Fernwartung: Write-Back, Schreibrate normal")
+	if mode == "shot":
+		await _shot("7_6_03_bmc_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt76(r["medal"])
+	if mode == "shot":
+		await _shot("7_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt76(medal: String) -> void:
+	check(Auftraege.medaille("7.6") == medal, "Fortschritt gespeichert: 7.6 = %s (%s)" % [medal, Auftraege.medaille("7.6")])
 
 
 func _check_fortschritt74(medal: String) -> void:

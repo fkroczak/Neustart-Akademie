@@ -646,6 +646,14 @@ const FEHLER := [
 		"pruefweg": "Fragen (seit wann, Konzept, Benachrichtigung), Weboberfläche der Sicherung: Verlauf, Speicher, Einstellungen.",
 		"loesung": "Aufbewahrung laut Konzept, Bereinigung, Job von Hand, Wiederherstellung testen, Benachrichtigung einschalten; nicht alle Punkte löschen.",
 		"richtzeit": 60, "auftrag": "7.5", "status": "spielbar", "geraet": "Server fs01, Sicherungs-NAS"},
+	{"id": "srv-cache-modul", "bereich": "server", "stufe": 3,
+		"titel": "„Server schreibt plötzlich langsam“",
+		"ursache": "Das Cache-Schutzmodul (Superkondensator) des RAID-Controllers ist ausgefallen; der Controller schreibt nur noch Write-Through.",
+		"symptom": "Speichern auf dem Server sehr langsam, Lesen normal.",
+		"signal": "Fernwartung: Cache-Schutzmodul FEHLER, Richtlinie Write-Through",
+		"pruefweg": "Fernwartung (BMC) lesen, Schreibrate vergleichen.",
+		"loesung": "Im Wartungsfenster ordnungsgemäß herunterfahren, Modul tauschen, laden lassen, Write-Back prüfen; nie ohne Schutz erzwingen.",
+		"richtzeit": 30, "auftrag": "7.6", "status": "spielbar", "geraet": "Server RS-220"},
 ]
 
 
