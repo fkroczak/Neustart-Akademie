@@ -148,6 +148,8 @@ func _ready() -> void:
 		_run74.call_deferred()
 	elif Game.auftrag == "7.5":
 		_run75.call_deferred()
+	elif Game.auftrag == "2.9":
+		_run29.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9300,3 +9302,163 @@ func _run75() -> void:
 
 func _check_fortschritt75(medal: String) -> void:
 	check(Auftraege.medaille("7.5") == medal, "Fortschritt gespeichert: 7.5 = %s (%s)" % [medal, Auftraege.medaille("7.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 2.9 „USB-Buchsen vorne gehen nicht mehr“
+
+func _run29() -> void:
+	await wait(0.3)
+	var f: Fall29 = Game.fall
+	var pc: GamingPC = Game.pc
+	var fu: FrontUsb = pc.front_usb
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var vorn1: Port = pc.port("front_usb1")
+	var vorn2: Port = pc.port("front_usb2")
+	var hinten: Port = pc.port("usb3_1")
+	check(f is Fall29 and not fu.sitzt and pc.eps_sitzt and fu.ist_front(vorn1) and not fu.ist_front(hinten), "Auftrag 2.9: Header-Stecker der Front abgerutscht")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall29.FRAGEN_29:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "stick"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.werkzeug.has(Fall29.STICK) and "USB-Stick der Kundin" in f.usb_prompt(vorn1), "Stick der Kundin dabei, Prompt an der Frontbuchse")
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet normal")
+	if gm or mode == "silber":
+		check(pc.port_frei_aktion(vorn1), "Stick vorn eingesteckt")
+		await wait(0.3)
+		check(f.vorne_tot and f.front_ok.is_empty(), "Vorn: Stick bleibt dunkel")
+		if mode == "shot":
+			Game.hud.show_help(false)
+			var k: Vector3 = vorn1.global_position
+			var vor: Vector3 = -pc.global_transform.basis.z.normalized()
+			aim(Vector3(k.x, 0, k.z) + vor * 0.5, k)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			aim(Game.player.global_position, k)
+			await wait(0.3)
+			await _shot("2_9_01_vorn_dunkel")
+	if gm:
+		f.stick_abziehen()
+		check(pc.port_frei_aktion(hinten), "Gegenprobe: Stick hinten eingesteckt")
+		await wait(0.3)
+		check(f.hinten_ok, "Hinten erkannt: Stick und Treiber in Ordnung")
+		f.stick_abziehen()
+	if mode == "keine":
+		f.ask_question("board")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "board": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2 and f.malus.size() == 1, "Ohne Reparatur: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt29("keine")
+		_finish()
+		return
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	fu.aufstecken()
+	check(not fu.sitzt, "Bei geschlossenem Gehäuse kommt man nicht an den Header")
+	pc.toggle_side()
+	if mode == "shot":
+		await _shot29_header()
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	elif mode != "bronze":
+		fu._inspect()
+	check(fu.befund == (mode != "bronze"), "Header in der Nahansicht geprüft")
+	fu.aufstecken()
+	check(fu.sitzt, "Header-Stecker sitzt")
+	if mode == "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
+		check(pc.port_frei_aktion(vorn1), "Stick vorn")
+		await wait(0.3)
+		check(f.front_ok.size() == 1 and not f.strom_ok, "Vorn erkannt, aber unter Spannung gearbeitet")
+		f.save_doc({"fa": true, "sicht": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Bronze, Befund ohne Nahansicht falsch (%s, %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt29("bronze")
+		_finish()
+		return
+	check(f.strom_ok and f.esd_ok == gm, "Stromlos gearbeitet, ESD %s" % ("ja" if gm else "nein"))
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	if mode == "silber":
+		check(f.stick_port == vorn1, "Stick steckt noch vorn")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(0.5)
+	if gm:
+		check(pc.port_frei_aktion(vorn1), "Stick vorn links")
+		await wait(0.3)
+	check(f.front_ok.size() == 1, "Stick vorn erkannt")
+	f.stick_abziehen()
+	check(pc.port_frei_aktion(vorn2), "Stick in die zweite Frontbuchse")
+	await wait(0.3)
+	check(f.front_ok.size() == 2, "Beide Frontbuchsen erkannt")
+	if mode == "shot":
+		await _shot("2_9_03_vorn_ok")
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "gegen": gm, "esd": gm, "sicht": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt29(r["medal"])
+	if mode == "shot":
+		await _shot("2_9_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt29(medal: String) -> void:
+	check(Auftraege.medaille("2.9") == medal, "Fortschritt gespeichert: 2.9 = %s (%s)" % [medal, Auftraege.medaille("2.9")])
+
+
+## Nahansicht auf den abgerutschten USB-3.2-Header.
+func _shot29_header() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc.interior.global_transform * Vector3(-GamingPC.GW / 2 + 0.016, 0.215, -0.074)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.3, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await get_tree().process_frame
+	var ziel = Game.player.pick_target()
+	check(ziel != null and str(ziel.display_name).begins_with("USB-3.2-Header"), "Header lässt sich anvisieren (%s)" % (ziel.display_name if ziel else "nichts"))
+	Game.player.inspecting = true
+	if ziel != null and ziel.inspect_cb.is_valid():
+		ziel.inspect_cb.call()
+	else:
+		pc.front_usb._inspect()
+	await _shot("2_9_02_header")
+	Game.player.inspecting = false
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
