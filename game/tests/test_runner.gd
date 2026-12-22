@@ -146,6 +146,8 @@ func _ready() -> void:
 		_run73.call_deferred()
 	elif Game.auftrag == "7.4":
 		_run74.call_deferred()
+	elif Game.auftrag == "7.5":
+		_run75.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9230,3 +9232,71 @@ func _run65() -> void:
 
 func _check_fortschritt65(medal: String) -> void:
 	check(Auftraege.medaille("6.5") == medal, "Fortschritt gespeichert: 6.5 = %s (%s)" % [medal, Auftraege.medaille("6.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.5 „Datensicherung schlägt seit Tagen fehl“
+
+func _run75() -> void:
+	await wait(0.3)
+	var f: Fall75 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var s: WerkstattSicherung = f.s
+	check(f is Fall75 and s.letzter_status().begins_with("Fehler") and s.frei() < WerkstattSicherung.PUNKT_TB, "Auftrag 7.5: Ziel voll, Jobs fehlgeschlagen")
+	for q in Fall75.FRAGEN_75:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "konzept"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.konsole()
+	check(f.gelesen and "unbegrenzt" in Game.hud.dialog_text.text and "Zielspeicher voll" in Game.hud.dialog_text.text, "Weboberfläche: Ziel voll, Aufbewahrung unbegrenzt")
+	if mode == "shot":
+		await _shot("7_5_01_konsole")
+	if mode == "keine":
+		f.ask_question("alle")
+		s.alle_loeschen()
+		s.job_starten()
+		check(f._behoben() and s.alle_geloescht and f.malus.size() == 2, "Alle Punkte gelöscht: Job läuft, aber Abzug")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "nas": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "bronze" and r0["false_claims"].size() == 2, "Historie gelöscht: nur Bronze (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt75("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		s.aufbewahrung_setzen(90)
+		check("voll" in s.job_starten() and not f._behoben(), "90 Tage löschen nichts: Job scheitert weiter")
+	s.aufbewahrung_setzen(30)
+	check(s.punkte == 30 and s.frei() > 4.0, "Aufbewahrung 30 Tage: 31 alte Punkte bereinigt")
+	check(s.job_starten() == "Erfolgreich" and f._behoben(), "Job von Hand erfolgreich")
+	if mode == "bronze":
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Wiederherstellungstest: Bronze (%s)" % rb["medal"])
+		_check_fortschritt75("bronze")
+		_finish()
+		return
+	check("Erfolgreich" in s.wiederherstellung_testen() and s.test_ok, "Wiederherstellung getestet")
+	if gm:
+		s.benachrichtigung_setzen(true)
+	f.konsole()
+	if mode == "shot":
+		await _shot("7_5_02_konsole_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "mail": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt75(r["medal"])
+	if mode == "shot":
+		await _shot("7_5_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt75(medal: String) -> void:
+	check(Auftraege.medaille("7.5") == medal, "Fortschritt gespeichert: 7.5 = %s (%s)" % [medal, Auftraege.medaille("7.5")])

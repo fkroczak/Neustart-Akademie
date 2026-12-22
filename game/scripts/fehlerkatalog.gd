@@ -510,6 +510,14 @@ const FEHLER := [
 		"pruefweg": "Fernwartung (Lüfter, Ereignisse), Lüfter-LED bei offenem Deckel.",
 		"loesung": "Im laufenden Betrieb: herausziehen, Deckel ab, Lüftermodul 3 tauschen, Deckel binnen 2 min zu, Redundanz prüfen.",
 		"richtzeit": 30, "auftrag": "7.4", "status": "spielbar", "geraet": "Rackserver RS-220"},
+	{"id": "srv-sicherung", "bereich": "server", "stufe": 2,
+		"titel": "„Datensicherung schlägt seit Tagen fehl“",
+		"ursache": "Nach einem Update der Sicherungssoftware steht die Aufbewahrung auf „unbegrenzt“ und die Benachrichtigung ist aus; das Sicherungsziel läuft voll, die Jobs schlagen unbemerkt fehl.",
+		"symptom": "Sicherung von fs01 seit drei Nächten rot, niemand wurde benachrichtigt.",
+		"signal": "Job-Verlauf: „Zielspeicher voll (0 B frei)“; 61 Wiederherstellungspunkte, Aufbewahrung unbegrenzt",
+		"pruefweg": "Fragen (seit wann, Konzept, Benachrichtigung), Weboberfläche der Sicherung: Verlauf, Speicher, Einstellungen.",
+		"loesung": "Aufbewahrung laut Konzept, Bereinigung, Job von Hand, Wiederherstellung testen, Benachrichtigung einschalten; nicht alle Punkte löschen.",
+		"richtzeit": 60, "auftrag": "7.5", "status": "spielbar", "geraet": "Server fs01, Sicherungs-NAS"},
 ]
 
 
