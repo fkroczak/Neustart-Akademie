@@ -315,6 +315,8 @@ static func ping(pc, ziel: String) -> String:
 			erreichbar = Kundendomaene.aktiv.dns.ist_online(ip)
 			zeit = "=18ms"   # über den VPN-Tunnel
 			ttl = 127
+	if Game.net.sturm() and r[1] != "lokal":
+		erreichbar = false   # Broadcast-Sturm: Netz überlastet (5.4)
 	_melden(r[1], erreichbar)
 	if r[1] == "kunde" and Game.fall and Game.fall.has_method("kunde_ping"):
 		Game.fall.kunde_ping(ziel, ip, erreichbar)

@@ -7,6 +7,7 @@ extends Node
 const UPDATE := 0.2
 
 var rack: ServerRack
+var stp := true   ## Spanning Tree (RSTP) auf dem Switch; aus = Schleifen führen zum Broadcast-Sturm (5.4)
 var dhcp: WerkstattDHCP = null   ## DHCP-Server der Firewall für VLAN 20, nur in Fällen, die ihn simulieren (5.3)
 var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 var _t := 0.0
@@ -22,8 +23,10 @@ func _process(delta: float) -> void:
 	if _t < UPDATE or rack == null:
 		return
 	_t = 0.0
+	var im_sturm := sturm()
 	for sp in rack.switch_ports:
-		sp.set_led(_switch_link(sp))
+		# Im Broadcast-Sturm flackern alle Ports mit Link im Gleichtakt
+		sp.set_led(_switch_link(sp) and (not im_sturm or randf() < 0.5))
 	var pc = Game.pc
 	if pc:
 		for nic in nic_ports(pc):
@@ -77,7 +80,31 @@ func _switch_link(sp: Port) -> bool:
 			return true
 		"nic":
 			return e.device.has_power() and (not e.device.has_method("nic_fehler") or e.device.nic_fehler(e) == "")
+		"switch":
+			return true
 	return false
+
+
+func port_link(sp: Port) -> bool:
+	return _switch_link(sp)
+
+
+## Schleife: ein Switch-Port, dessen Strecke wieder an einem Switch-Port endet. [Port a, Port b] oder [].
+func schleife() -> Array:
+	if rack == null:
+		return []
+	for sp in rack.switch_ports:
+		var e := trace(sp)
+		if _net(e) == "switch" and e != sp:
+			var a := int(sp.get_meta("idx"))
+			var b := int(e.get_meta("idx"))
+			return [mini(a, b), maxi(a, b)]
+	return []
+
+
+## Broadcast-Sturm: Schleife ohne Spanning Tree. Dann geht im Werkstatt-VLAN nichts mehr.
+func sturm() -> bool:
+	return not stp and not schleife().is_empty()
 
 
 ## Alle Kabel auf der Strecke ab einer Buchse (über Dose und Patchpanel).
@@ -151,6 +178,8 @@ func port_status(pc, nic: Port) -> Dictionary:
 		return {"link": false, "vlan": 0, "mbit": 0, "text": "kein Link (Kabel defekt)"}
 	match int(v[0]):
 		20:
+			if sturm():
+				return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden · VLAN 20 Werkstatt · Netz überlastet (Broadcast-Sturm), keine Antworten"}
 			return {"link": true, "vlan": 20, "mbit": m, "text": "verbunden%s · VLAN 20 Werkstatt · %s · %s" % [" (100 Mbit/s)" if m == 100 else "", _ip20(), "Internet OK" if net_ok else "kein Internet (Uplink fehlt)"]}
 		30:
 			return {"link": true, "vlan": 30, "text": "verbunden · VLAN 30 Gäste · 10.30.0.112 · %s, kein Zugriff auf Werkstatt-Server" % ("Internet OK" if net_ok else "kein Internet")}
