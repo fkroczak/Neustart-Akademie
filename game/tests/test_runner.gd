@@ -76,6 +76,14 @@ func _ready() -> void:
 		_run37.call_deferred()
 	elif Game.auftrag == "3.8":
 		_run38.call_deferred()
+	elif Game.auftrag == "4.1":
+		_run41.call_deferred()
+	elif Game.auftrag == "4.2":
+		_run42.call_deferred()
+	elif Game.auftrag == "4.3":
+		_run43.call_deferred()
+	elif Game.auftrag == "4.4":
+		_run44.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -5134,3 +5142,435 @@ func _run38() -> void:
 
 func _check_fortschritt38(medal: String) -> void:
 	check(Auftraege.medaille("3.8") == medal, "Fortschritt gespeichert: 3.8 = %s (%s)" % [medal, Auftraege.medaille("3.8")])
+
+
+# ---------------------------------------------------------------- Kapitel 4: Domäne (gemeinsame Helfer)
+
+## Admin-PC starten und Verzeichnis – Benutzer und Computer öffnen (OU Mitarbeiter).
+func _admin_start() -> FensterOSFenster:
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(Game.fall.pc_on_bench and pc.c14.plug != null and pc.port("rj45").plug != null, "Admin-PC steht verkabelt auf Werkbank 2")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Admin-PC startet bis zum Desktop")
+	await wait(1.5)
+	Game.fall.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	bs.os.druecken(KEY_R, true)
+	bs.os.tippen("dsa.msc")
+	bs.os.druecken(KEY_ENTER)
+	var ad = bs.os.oberstes()
+	check(ad != null and ad.id == "dsa" and ad.has_meta("liste"), "Win+R > dsa.msc: Verzeichnis – Benutzer und Computer")
+	return ad
+
+
+func _ad_waehlen(ad: FensterOSFenster, sam: String) -> bool:
+	var liste: Tree = ad.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if str(it.get_metadata(0)) == sam:
+			it.select(0)
+			return true
+	return false
+
+
+func _ad_ou(ad: FensterOSFenster, ou: String) -> void:
+	ad.get_meta("ou")["ou"] = ou
+	ad.get_meta("neu_laden").call()
+
+
+# ---------------------------------------------------------------- Auftrag 4.1 „Neue Mitarbeiterin“
+
+func _run41() -> void:
+	await wait(0.3)
+	var f: Fall41 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall41 and d != null and d.finde("j.wolf") == null, "Auftrag 4.1: Domäne kanzlei-berg.local ohne j.wolf")
+	check(fos.ist_gebaut("dsa"), "dsa.msc im Fall verfügbar")
+	for q in Fall41.FRAGEN_41:
+		if (gm and not q.get("falle", false)) or q["id"] in ["name", "abteilung"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("admin")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(f.ad_geoeffnet_flag, "Fall merkt: Verwaltungstool offen")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_1_01_dsa")
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "anlage": true, "admin": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Ohne Konto: keine Medaille, zwei falsche Angaben (%s)" % r0["medal"])
+		_check_fortschritt41("keine")
+		_finish()
+		return
+	if gm:
+		check(_ad_waehlen(ad, "o.aydin"), "Kollege o.aydin markiert")
+		_finde(ad, Button, "Eigenschaften").pressed.emit()
+		check(f.vorbild, "Vorbild: Eigenschaften von o.aydin")
+		fos.oberstes().schliessen()
+	# Neuer Benutzer: erst mit zu schwachem Kennwort, dann richtig
+	_finde(ad, Button, "Neuer Benutzer").pressed.emit()
+	var nb: FensterOSFenster = fos.oberstes()
+	check(nb != null and nb.id == "ad_neu", "Dialog „Neues Objekt – Benutzer“")
+	var fe: Dictionary = nb.get_meta("felder")
+	# Tippen wie am echten PC: Fokus im Vornamen, Tab ins nächste Feld
+	fos.tippen("Jana")
+	fos.druecken(KEY_TAB)
+	fos.tippen("Wolf")
+	check(fe["vorname"].text == "Jana" and fe["nachname"].text == "Wolf", "Vorname und Nachname getippt (Tab wechselt das Feld)")
+	var sam: String = "j.wolf" if mode != "bronze" else "jana.wolf"
+	fe["sam"].text = sam
+	fe["kw"].text = "wolf2026"
+	fe["kw2"].text = "wolf2026"
+	fe["ok"].pressed.emit()
+	check(d.finde(sam) == null and fos.oberstes().id != "ad_neu", "Zu schwaches Kennwort: Richtlinie lehnt ab")
+	if mode == "shot":
+		await _os_bild(fos, "4_1_02_richtlinie")
+	fos.oberstes().schliessen()
+	fe["kw"].text = "Start!Kanzlei26"
+	fe["kw2"].text = "Start!Kanzlei26"
+	if mode == "shot":
+		await _os_bild(fos, "4_1_03_neuer_benutzer")
+	fe["ok"].pressed.emit()
+	var b = d.finde(sam)
+	check(b != null and b["ou"] == "Mitarbeiter" and b["aendern"] and b["aktiviert"], "Benutzer %s angelegt (OU Mitarbeiter, Kennwortänderung)" % sam)
+	# Gruppen
+	check(_ad_waehlen(ad, sam), "Neuer Benutzer in der Liste")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	var wahl: OptionButton = gf["wahl"]
+	for g in (["Alle Mitarbeiter", "Buchhaltung"] if mode != "bronze" else ["Buchhaltung"]):
+		for i in wahl.item_count:
+			if wahl.get_item_text(i) == g:
+				wahl.select(i)
+		gf["hinzu"].pressed.emit()
+	if mode == "silber":
+		for i in wahl.item_count:
+			if wahl.get_item_text(i) == "Domänen-Admins":
+				wahl.select(i)
+		gf["hinzu"].pressed.emit()
+		check("Domänen-Admins" in b["gruppen"] and f.malus.size() == 1, "Versehentlich Domänen-Admins: Abzug")
+		var liste: Tree = gf["liste"]
+		for it in liste.get_root().get_children():
+			if it.get_text(0) == "Domänen-Admins":
+				it.select(0)
+		gf["weg"].pressed.emit()
+		check("Domänen-Admins" not in b["gruppen"], "Domänen-Admins wieder entfernt")
+	if mode == "shot":
+		await _os_bild(fos, "4_1_04_gruppen")
+	gd.schliessen()
+	check("Buchhaltung" in b["gruppen"], "Gruppe Buchhaltung zugewiesen")
+	if gm:
+		_ad_waehlen(ad, sam)
+		_finde(ad, Button, "Eigenschaften").pressed.emit()
+		check(f.geprueft, "Eigenschaften von j.wolf kontrolliert")
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Falsches Namensschema (jana.wolf): Bronze (%s)" % rb["medal"])
+		_check_fortschritt41("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "anlage": true, "gruppen": true, "pruef": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt41(r["medal"])
+	if mode == "shot":
+		await _shot("4_1_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt41(medal: String) -> void:
+	check(Auftraege.medaille("4.1") == medal, "Fortschritt gespeichert: 4.1 = %s (%s)" % [medal, Auftraege.medaille("4.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.2 „Passwort vergessen, Konto gesperrt“
+
+func _run42() -> void:
+	await wait(0.3)
+	var f: Fall42 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var b = d.finde("t.kaiser")
+	check(f is Fall42 and b["gesperrt"], "Auftrag 4.2: t.kaiser gesperrt")
+	for q in Fall42.FRAGEN_42:
+		if (gm and not q.get("falle", false)) or (q["id"] == "was") or (q["id"] == "ausweis" and mode == "silber"):
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("wunsch")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(_ad_waehlen(ad, "t.kaiser"), "t.kaiser in der OU Mitarbeiter")
+	check(ad.get_meta("liste").get_selected().get_text(2) == "Gesperrt", "Liste zeigt Status „Gesperrt“")
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "loesch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Ohne Lösung: keine Medaille, falsche Angabe, Fangfrage (%s)" % r0["medal"])
+		_check_fortschritt42("keine")
+		_finish()
+		return
+	if gm:
+		_finde(ad, Button, "Eigenschaften").pressed.emit()
+		check(f.befund, "Eigenschaften: gesperrt nach 5 Fehlversuchen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_2_01_gesperrt")
+		fos.oberstes().schliessen()
+		_ad_waehlen(ad, "t.kaiser")
+	_finde(ad, Button, "Kennwort zurücksetzen").pressed.emit()
+	var kd: FensterOSFenster = fos.oberstes()
+	check(kd != null and kd.id == "ad_kennwort", "Dialog „Kennwort zurücksetzen“")
+	var fe: Dictionary = kd.get_meta("felder")
+	check(not fe["entsperren"].disabled and fe["aendern"].button_pressed, "„Kontosperre aufheben“ wählbar, Änderungspflicht vorbelegt")
+	fe["kw"].text = "Urlaub-Ende42"
+	fe["kw2"].text = "Urlaub-Ende42"
+	fe["entsperren"].button_pressed = true
+	if mode == "shot":
+		await _os_bild(fos, "4_2_02_zuruecksetzen")
+	fe["ok"].pressed.emit()
+	check(not b["gesperrt"] and b["aendern"] and f._behoben(), "Kennwort zurückgesetzt, Sperre aufgehoben")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.size() >= 1, "Ohne Identitätsprüfung: Bronze mit Abzug (%s)" % rb["medal"])
+		_check_fortschritt42("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "id": true, "befund": gm, "inst": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt42(r["medal"])
+	if mode == "shot":
+		await _shot("4_2_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt42(medal: String) -> void:
+	check(Auftraege.medaille("4.2") == medal, "Fortschritt gespeichert: 4.2 = %s (%s)" % [medal, Auftraege.medaille("4.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.3 „Mitarbeiterin verlässt die Firma“
+
+func _run43() -> void:
+	await wait(0.3)
+	var f: Fall43 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var b = d.finde("s.lorenz")
+	check(f is Fall43 and b != null and b["aktiviert"], "Auftrag 4.3: s.lorenz noch aktiv")
+	for q in Fall43.FRAGEN_43:
+		if (gm and not q.get("falle", false)) or q["id"] in ["wann", "daten"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(_ad_waehlen(ad, "s.lorenz"), "s.lorenz markiert")
+	if mode == "keine":
+		f.ask_question("loeschen")
+		_finde(ad, Button, "Löschen").pressed.emit()
+		var dl: FensterOSFenster = fos.oberstes()
+		check(dl != null and dl.id == "ad_loeschen", "Rückfrage „wirklich löschen?“")
+		_finde(dl, Button, "Ja").pressed.emit()
+		check(d.finde("s.lorenz") == null, "Konto gelöscht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "loesch": true, "daten": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 2, "Gelöscht statt deaktiviert: keine Medaille, Abzüge (%s)" % r0["medal"])
+		_check_fortschritt43("keine")
+		_finish()
+		return
+	_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+	check(not b["aktiviert"], "Konto deaktiviert")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur deaktiviert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt43("bronze")
+		_finish()
+		return
+	_ad_waehlen(ad, "s.lorenz")
+	_finde(ad, Button, "Kennwort zurücksetzen").pressed.emit()
+	var kd: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = kd.get_meta("felder")
+	fe["kw"].text = "Abschied#Akte-2612"
+	fe["kw2"].text = "Abschied#Akte-2612"
+	fe["aendern"].button_pressed = false
+	fe["ok"].pressed.emit()
+	check(f.kennwort_neu, "Kennwort geändert")
+	fos.oberstes().schliessen()
+	_ad_waehlen(ad, "s.lorenz")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	for g in b["gruppen"].duplicate():
+		for it in (gf["liste"] as Tree).get_root().get_children():
+			if it.get_text(0) == g:
+				it.select(0)
+		gf["weg"].pressed.emit()
+	check(b["gruppen"].is_empty(), "Alle Gruppen entfernt")
+	gd.schliessen()
+	_ad_waehlen(ad, "s.lorenz")
+	_finde(ad, Button, "Verschieben").pressed.emit()
+	var vd: FensterOSFenster = fos.oberstes()
+	var vf: Dictionary = vd.get_meta("felder")
+	var wahl: OptionButton = vf["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == "Ausgeschieden":
+			wahl.select(i)
+	vf["ok"].pressed.emit()
+	check(b["ou"] == "Ausgeschieden" and f._sauber(), "In die OU Ausgeschieden verschoben")
+	_ad_ou(ad, "Ausgeschieden")
+	check(_ad_waehlen(ad, "s.lorenz"), "OU Ausgeschieden zeigt s.lorenz")
+	if gm:
+		_finde(ad, Button, "Eigenschaften").pressed.emit()
+		check(f.geprueft, "Kontrolle: Eigenschaften von s.lorenz")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_3_01_eigenschaften")
+		fos.oberstes().schliessen()
+		if mode == "shot":
+			await _os_bild(fos, "4_3_02_ausgeschieden")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "deakt": true, "gruppen": true, "pruef": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt43(r["medal"])
+	if mode == "shot":
+		await _shot("4_3_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt43(medal: String) -> void:
+	check(Auftraege.medaille("4.3") == medal, "Fortschritt gespeichert: 4.3 = %s (%s)" % [medal, Auftraege.medaille("4.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.4 „Kein Zugriff auf den Ordner“
+
+func _zugriff44(fos: FensterOS, sam: String) -> String:
+	fos.druecken(KEY_R, true)
+	fos.tippen("fsmgmt.msc /computer=SRV-DC01")
+	fos.druecken(KEY_ENTER)
+	var fs = fos.oberstes()
+	check(fs != null and fs.id == "srvfs", "fsmgmt.msc /computer=SRV-DC01: Freigaben des Servers")
+	var liste: Tree = fs.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == "Buchhaltung":
+			it.select(0)
+	_finde(fs, Button, "Berechtigungen").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = dlg.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == sam:
+			wahl.select(i)
+	fe["pruefen"].pressed.emit()
+	return fe["ergebnis"].text
+
+
+func _run44() -> void:
+	await wait(0.3)
+	var f: Fall44 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall44 and d.zugriff("s.lorenz", "Buchhaltung") == "Kein Zugriff" and d.zugriff("s.lorenz", "Ablage") == "Ändern", "Auftrag 4.4: s.lorenz ohne Zugriff auf Buchhaltung, Ablage geht")
+	for q in Fall44.FRAGEN_44:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "warum"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("jeder")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "jeder": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Ohne Lösung: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt44("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := await _zugriff44(fos, "s.lorenz")
+		check(f.gelesen and f.vorher and "Kein Zugriff" in t0, "Vorher: Berechtigungen gelesen, effektiver Zugriff s.lorenz = kein Zugriff")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_4_01_berechtigungen")
+		await _fenster_schliessen32(fos)
+		ad = fos.starten("dsa")
+	check(_ad_waehlen(ad, "s.lorenz"), "s.lorenz markiert")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	var wahl: OptionButton = gf["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == "Buchhaltung":
+			wahl.select(i)
+	gf["hinzu"].pressed.emit()
+	gd.schliessen()
+	check(f._behoben(), "s.lorenz in der Gruppe Buchhaltung: Zugriff Ändern")
+	if mode != "bronze":
+		await _fenster_schliessen32(fos)
+		var t1 := await _zugriff44(fos, "s.lorenz")
+		check(f.nachher and "Ändern" in t1, "Nachher: effektiver Zugriff = Ändern")
+		if mode == "shot":
+			await _os_bild(fos, "4_4_02_effektiv")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Prüfung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt44("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt44(r["medal"])
+	if mode == "shot":
+		await _shot("4_4_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt44(medal: String) -> void:
+	check(Auftraege.medaille("4.4") == medal, "Fortschritt gespeichert: 4.4 = %s (%s)" % [medal, Auftraege.medaille("4.4")])

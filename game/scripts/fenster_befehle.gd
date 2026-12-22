@@ -26,13 +26,14 @@ const KATALOG := {
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
 	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],
 	"fenstersicherheit": ["sicherheit", "Fenster-Sicherheit", "info", 3],
+	"dsa.msc": ["dsa", "Verzeichnis – Benutzer und Computer", "verwaltung", 4],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt
 const ALIASE := {
 	"explorer.exe": "explorer", "cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
 	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
-	"compmgmt": "compmgmt.msc", "services": "services.msc",
+	"compmgmt": "compmgmt.msc", "services": "services.msc", "dsa": "dsa.msc",
 }
 
 

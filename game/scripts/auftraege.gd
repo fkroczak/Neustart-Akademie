@@ -30,9 +30,17 @@ const KATALOG := [
 	{"id": "3.6", "kapitel": 3, "titel": "„Startet nur noch in die Reparatur“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.7", "kapitel": 3, "titel": "„Gerät unbekannt“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.8", "kapitel": 3, "titel": "„Vermutlich ein Virus“", "richtzeit": 60, "spielbar": true},
+	{"id": "4.1", "kapitel": 4, "titel": "„Neue Mitarbeiterin“ (Benutzerkonto)", "richtzeit": 15, "spielbar": true},
+	{"id": "4.2", "kapitel": 4, "titel": "„Passwort vergessen, Konto gesperrt“", "richtzeit": 15, "spielbar": true},
+	{"id": "4.3", "kapitel": 4, "titel": "„Mitarbeiterin verlässt die Firma“", "richtzeit": 20, "spielbar": true},
+	{"id": "4.4", "kapitel": 4, "titel": "„Kein Zugriff auf den Ordner“", "richtzeit": 20, "spielbar": true},
+	{"id": "4.5", "kapitel": 4, "titel": "„Intranet nicht erreichbar“", "richtzeit": 30, "spielbar": false},
+	{"id": "4.6", "kapitel": 4, "titel": "„Postfach für die neue Kollegin“", "richtzeit": 20, "spielbar": false},
+	{"id": "4.7", "kapitel": 4, "titel": "„Neues Notebook ins Firmennetz“", "richtzeit": 30, "spielbar": false},
 ]
 
-const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software"}
+const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",
+	4: "Kapitel 4 – Benutzer & Domäne (Administration)"}
 const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
 
 ## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.
