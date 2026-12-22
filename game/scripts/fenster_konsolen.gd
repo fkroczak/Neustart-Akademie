@@ -596,7 +596,7 @@ static func _druckverwaltung(os) -> Control:
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_label("Drucker", 15, AKZENT))
 	var zeilen := func() -> Array:
-		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.auftraege_anzahl()) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
+		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.auftraege_anzahl()) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), dr.treiber if dr else Drucker.TREIBER[0]],
 			["Fenster Druck als PDF", "Bereit", "0", "PORTPROMPT:", "Fenster Druck als PDF"]]
 	var t := _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge", "Anschluss", "Treibername"], zeilen.call(), [140, 220, 70, 130, 200])
 	var hinweis := _label("", 12, Color(0.6, 0.35, 0.0), 700)
@@ -635,10 +635,36 @@ static func _druckverwaltung(os) -> Control:
 			hinweis.text = "Anschluss IP_%s eingerichtet." % a
 			neu_fuellen.call())
 	feld.text_submitted.connect(func(_x): port.pressed.emit())
-	v.add_child(_knopfleiste([test, schlange, feld, port]))
+	var treiber := FensterOSFenster.knopf("Treiber ändern")
+	treiber.pressed.connect(func():
+		if dr != null:
+			_treiber_dialog(os, dr, neu_fuellen))
+	v.add_child(_knopfleiste([test, schlange, treiber, feld, port]))
 	v.add_child(hinweis)
 	v.add_child(t)
 	return v
+
+
+## Treiber der Druckwarteschlange wählen (6.7): installierte Treiber im Treiberspeicher.
+static func _treiber_dialog(os, dr: Drucker, fertig: Callable) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Treiber ändern – Werkstatt-Laser", "verwaltung")
+	f.id = "druckertreiber"
+	f.custom_minimum_size = Vector2(480, 0)
+	f.text("Installierte Treiber (Treiberspeicher):", 13, AKZENT)
+	f.text("Aktuell: %s" % dr.treiber, 12)
+	for t in Drucker.TREIBER:
+		var tn: String = t
+		var b := FensterOSFenster.knopf(tn, tn == dr.treiber)
+		b.pressed.connect(func():
+			dr.treiber_setzen(tn)
+			f.schliessen()
+			fertig.call())
+		f.inhalt.add_child(b)
+	f.text("Den Treiber wählen, der zu Modell und Druckersprache passt (siehe Konfigurationsseite).", 11, Color(0.4, 0.4, 0.45))
+	os._fenster_ebene.add_child(f)
+	f.reset_size()
+	f.position = ((Vector2(FensterOS.BREITE, FensterOS.HOEHE - FensterOS.LEISTE) - f.size) / 2).round()
+	return f
 
 
 static func _programme(os) -> Control:

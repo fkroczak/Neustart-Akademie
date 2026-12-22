@@ -90,6 +90,26 @@ func finde(sam: String) -> Variant:
 	return null
 
 
+## Umbenennen (4.18): Vorname, Nachname, Anzeigename und Anmeldename; Gruppen und Rechte bleiben (gleiches Objekt).
+func umbenennen(sam: String, vorname: String, nachname: String, sam_neu: String) -> String:
+	var b = finde(sam)
+	if b == null:
+		return "Benutzer nicht gefunden."
+	sam_neu = sam_neu.strip_edges().to_lower()
+	if vorname.strip_edges() == "" or nachname.strip_edges() == "" or sam_neu == "":
+		return "Vorname, Nachname und Benutzeranmeldename müssen angegeben werden."
+	if sam_neu != b["sam"] and finde(sam_neu) != null:
+		return "Der Anmeldename „%s“ ist in der Domäne bereits vorhanden." % sam_neu
+	var alt: String = b["sam"]
+	b["vorname"] = vorname.strip_edges()
+	b["nachname"] = nachname.strip_edges()
+	b["anzeige"] = "%s %s" % [b["vorname"], b["nachname"]]
+	b["sam"] = sam_neu
+	Game.add_time(Peripherie.eingabe_zeit(45))
+	_log("Umbenannt", sam_neu, "vorher %s, Anzeigename „%s“" % [alt, b["anzeige"]])
+	return ""
+
+
 func in_ou(ou: String) -> Array:
 	return benutzer.filter(func(b): return b["ou"] == ou)
 

@@ -306,7 +306,7 @@ func adresse_belegt(adresse: String) -> bool:
 	for n in raeume:
 		if raeume[n]["adresse"] == a:
 			return true
-	return false
+	return alias_zu(a) != ""
 
 
 ## Legt eine Gruppe an; Rückgabe = Fehlermeldung oder "". Alias ohne @Domäne.
@@ -377,6 +377,8 @@ func testmail_extern(adresse: String) -> String:
 			t = "Zugestellt im Gruppenpostfach „%s“. Im Posteingang der Mitglieder (%s) erscheint sie nicht – nur in der Gruppenunterhaltung." % [n, _kurz(g["mitglieder"])]
 		else:
 			t = "Zugestellt an %d Mitglied(er), jeweils im eigenen Posteingang: %s." % [g["mitglieder"].size(), _kurz(g["mitglieder"])]
+	elif alias_zu(a) != "":
+		t = "Zugestellt an %s (zusätzliche Adresse %s)." % [alias_zu(a), a]
 	elif adresse_belegt(a):
 		t = "Zugestellt an %s." % a
 	else:
@@ -434,3 +436,52 @@ func testbuchung(name: String) -> Array:
 		ergebnisse.append("%s–%s (%s): %s" % [anfrage[0], anfrage[1], anfrage[2], text])
 	_log("Testbuchung", r["adresse"], " / ".join(ergebnisse.map(func(e): return str(e).get_slice(": ", 1).get_slice(" –", 0))))
 	return ergebnisse
+
+
+# ---------------------------------------------------------------- Benutzername ändern (4.18)
+
+## Benutzer, zu dem eine zusätzliche Adresse (Alias) gehört, sonst "".
+func alias_zu(adresse: String) -> String:
+	var a := adresse.strip_edges().to_lower()
+	for b in benutzer:
+		if a in b.get("aliase", []):
+			return b["upn"]
+	return ""
+
+
+## Benutzername und primäre Adresse ändern. alias_behalten: alte Adresse bleibt als zusätzliche Adresse.
+## Postfachrechte und Gruppen hängen am Objekt und wandern mit.
+func benutzername_aendern(upn: String, anzeige: String, alias_neu: String, alias_behalten: bool) -> String:
+	var b = finde(upn)
+	if b == null:
+		return "Benutzer nicht gefunden."
+	alias_neu = alias_neu.strip_edges().to_lower().get_slice("@", 0)
+	if anzeige.strip_edges() == "" or alias_neu == "" or " " in alias_neu or not alias_neu.is_valid_filename():
+		return "Bitte Anzeigename und einen gültigen Benutzernamen eingeben."
+	var neu := "%s@%s" % [alias_neu, MANDANT]
+	var alt: String = b["upn"]
+	if neu != alt and adresse_belegt(neu) and alias_zu(neu) != alt:
+		return "Die Adresse %s ist bereits vergeben." % neu
+	var aliase: Array = b.get("aliase", []).duplicate()
+	aliase.erase(neu)
+	if alias_behalten and neu != alt and not alt in aliase:
+		aliase.append(alt)
+	if not alias_behalten:
+		aliase.erase(alt)
+	b["aliase"] = aliase
+	b["upn"] = neu
+	b["anzeige"] = anzeige.strip_edges()
+	for n in freigegeben:
+		for k in ["vollzugriff", "senden_als"]:
+			var l: Array = freigegeben[n][k]
+			var i := l.find(alt)
+			if i >= 0:
+				l[i] = neu
+	for n in gruppen:
+		var m: Array = gruppen[n]["mitglieder"]
+		var i := m.find(alt)
+		if i >= 0:
+			m[i] = neu
+	Game.add_time(Peripherie.eingabe_zeit(45))
+	_log("Benutzername geändert", neu, "vorher %s, alte Adresse %s" % [alt, "bleibt als Alias" if alias_behalten else "entfernt"])
+	return ""

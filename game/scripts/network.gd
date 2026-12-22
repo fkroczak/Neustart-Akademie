@@ -14,6 +14,10 @@ var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 ## Port Security (5.7): Switch-Port -> {aktiv, sticky (gelernte MAC, "" = lernt die nächste), errdisabled, verstoesse, gespeichert}.
 ## Wie bei verwalteten Switches: höchstens eine MAC je Port, Verstoß = Port wird abgeschaltet (err-disabled).
 var port_security: Dictionary = {}
+## Fremder DHCP-Server (5.9): Ein Heimrouter mit LAN-Port im Werkstatt-VLAN verteilt 192.168.178.x. DHCP-Snooping
+## lässt DHCP-Antworten nur vom vertrauenswürdigen Uplink (Port 24) durch. `fremd_lease`: der PC hält eine fremde Lease.
+var dhcp_snooping := false
+var fremd_lease := false
 var _t := 0.0
 
 
@@ -87,7 +91,7 @@ func _switch_link(sp: Port) -> bool:
 			return true
 		"nic":
 			return e.device.has_power() and (not e.device.has_method("nic_fehler") or e.device.nic_fehler(e) == "")
-		"switch":
+		"switch", "router":
 			return true
 	return false
 
@@ -138,6 +142,22 @@ func mbit(start: Port) -> int:
 				return 0
 			m = 100
 	return m
+
+
+## Switch-Port (1–16, VLAN 20), an dem ein fremder DHCP-Server (Heimrouter) hängt, sonst -1.
+func fremd_dhcp_port() -> int:
+	if rack == null:
+		return -1
+	for sp in rack.switch_ports:
+		var n := int(sp.get_meta("idx"))
+		if n <= 16 and not gesperrt(n) and _net(trace(sp)) == "router":
+			return n
+	return -1
+
+
+## Antwortet der fremde DHCP-Server Clients im Werkstatt-VLAN (er ist schneller als die Firewall)?
+func fremd_dhcp_aktiv() -> bool:
+	return not dhcp_snooping and fremd_dhcp_port() >= 0
 
 
 func uplink_ok() -> bool:

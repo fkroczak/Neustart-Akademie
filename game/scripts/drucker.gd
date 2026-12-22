@@ -24,6 +24,11 @@ var scan_kennwort := "Scan#Werk-2024"
 var server_kennwort := "Scan#Werk-2024"
 var scan_protokoll: Array = []
 var scans := 0
+## Druckertreiber am Werkstatt-PC (6.7): Das Gerät spricht PCL 6 und PCL 5e, kein PostScript.
+const TREIBER := ["Kronwerk LaserPro 400 PCL6", "Kronwerk LaserPro 200 PCL5", "Kronwerk Universal PS"]
+var treiber: String = TREIBER[0]
+## Ausgabefach: zuletzt gedruckte Seiten (Beschreibung), neueste zuerst
+var ausgabe: Array = []
 var _anzeige: Label3D
 var _led: MeshInstance3D
 
@@ -131,6 +136,7 @@ func bedienfeld() -> void:
 	var t := "Display:  %s\n\nTCP/IPv4:  %s\nAdresse:  %s\nSubnetzmaske:  255.255.255.0\nGateway:  10.20.0.1\n\nZähler: %d Seiten" % [status_display(), "DHCP (automatisch)" if dhcp else "Manuell", ip, seiten]
 	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, [
 		["Scannen > In Ordner (%s)" % scan_pfad, func(): scannen(); bedienfeld()],
+		["Ausgabefach ansehen", ausgabefach],
 		["Berichte > Konfigurationsseite drucken", konfigseite],
 		["Berichte > Scan-Protokoll", protokoll_zeigen],
 		["Einstellungen > Netzwerk > TCP/IPv4", tcpip],
@@ -141,7 +147,7 @@ func bedienfeld() -> void:
 func konfigseite() -> void:
 	Game.add_time(40)
 	seiten += 1
-	var t := "KONFIGURATIONSSEITE · Kronwerk LaserPro M400dn\n\nFirmware: 2026.11.3 (Update am 20.12.2026, Netzwerk auf Werkseinstellungen)\nHostname: WERKSTATT-LASER\nMAC-Adresse: %s\nIPv4-Konfiguration: %s\nIPv4-Adresse: %s\nSubnetzmaske: 255.255.255.0\nStandardgateway: 10.20.0.1\n%s\nRAW-Port 9100: aktiv · IPP: aktiv\nGedruckte Seiten: %d" % [MAC, "DHCP" if dhcp else "Manuell", ip, "DHCP-Server: 10.20.0.1 · Lease: 8 Tage" if dhcp else "", seiten]
+	var t := "KONFIGURATIONSSEITE · Kronwerk LaserPro M400dn\n\nFirmware: 2026.11.3 (Update am 20.12.2026, Netzwerk auf Werkseinstellungen)\nHostname: WERKSTATT-LASER\nMAC-Adresse: %s\nIPv4-Konfiguration: %s\nIPv4-Adresse: %s\nSubnetzmaske: 255.255.255.0\nStandardgateway: 10.20.0.1\n%s\nDruckersprachen: PCL 6, PCL 5e (kein PostScript)\nDuplexeinheit: installiert · Fach 2: 500 Blatt\nRAW-Port 9100: aktiv · IPP: aktiv\nGedruckte Seiten: %d" % [MAC, "DHCP" if dhcp else "Manuell", ip, "DHCP-Server: 10.20.0.1 · Lease: 8 Tage" if dhcp else "", seiten]
 	if Game.fall and Game.fall.has_method("drucker_konfig"):
 		Game.fall.drucker_konfig(dhcp)
 	Game.hud.show_dialog("Werkstatt-Laser · Konfigurationsseite", t, [["Zurück zum Bedienfeld", bedienfeld], ["Schließen", func(): Game.hud.close_dialog()]], "", "ausgedruckt")
@@ -225,11 +231,48 @@ func testseite() -> bool:
 		warteschlange = 0
 		if spooler != null:
 			spooler.auftraege.clear()
+		_ausgeben()
 	if Game.fall:
 		Game.fall.log_event("Testseite: %s" % ("gedruckt" if ok else "Fehler, Drucker antwortet nicht"))
 		if Game.fall.has_method("drucker_testseite"):
 			Game.fall.drucker_testseite(ok)
 	return ok
+
+
+## Was im Ausgabefach landet, hängt vom Treiber ab (6.7).
+func _ausgeben() -> void:
+	var t := ""
+	match treiber:
+		"Kronwerk Universal PS":
+			seiten += 13
+			t = "14 Seiten Zeichensalat: „%!PS-Adobe-3.0 … %%Creator: Kronwerk Universal … /showpage“ – der PostScript-Code ist als Text gedruckt."
+		"Kronwerk LaserPro 200 PCL5":
+			t = "Testseite lesbar. Darauf: „Treiber: Kronwerk LaserPro 200 PCL5 · Duplexeinheit: nicht installiert · Fach 2: nicht verfügbar“."
+		_:
+			t = "Testseite sauber. Darauf: „Treiber: Kronwerk LaserPro 400 PCL6 · Duplexeinheit: installiert · Fach 2: 500 Blatt“."
+	ausgabe.push_front(t)
+
+
+func ausgabefach() -> void:
+	Game.add_time(10)
+	if Game.fall and Game.fall.has_method("ausgabe_angesehen"):
+		Game.fall.ausgabe_angesehen(ausgabe[0] if not ausgabe.is_empty() else "")
+	var t := "Ausgabefach (oben auf dem Gerät):\n\n"
+	if ausgabe.is_empty():
+		t += "leer"
+	for i in mini(ausgabe.size(), 3):
+		t += "%s %s\n\n" % ["Oben:" if i == 0 else "Darunter:", ausgabe[i]]
+	Game.hud.show_dialog("Werkstatt-Laser · Ausgabefach", t, [["Zurück zum Bedienfeld", bedienfeld], ["Schließen", func(): Game.hud.close_dialog()]], "", "Papier")
+
+
+## Treiber der Warteschlange am PC wechseln (Druckverwaltung).
+func treiber_setzen(t: String) -> void:
+	treiber = t
+	Game.add_time(Peripherie.eingabe_zeit(60))
+	if Game.fall:
+		Game.fall.log_event("Druckertreiber am PC: " + t)
+		if Game.fall.has_method("drucker_treiber"):
+			Game.fall.drucker_treiber(t)
 
 
 func anschluss_aendern(adresse: String) -> void:

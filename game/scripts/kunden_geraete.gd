@@ -9,7 +9,7 @@ extends RefCounted
 const MIN_VERSION := "11.4"
 const AKTUELL := "11.4.2610"
 
-## Geräte: {name, benutzer, os, verschluesselt, gruppen, sync, schluessel}
+## Geräte: {name, benutzer, os, verschluesselt, gruppen, sync, schluessel, schluessel_id (erste Gruppe der Kennung, wie sie der Wiederherstellungsbildschirm zeigt)}
 var geraete: Array = []
 const GRUPPEN := {
 	"Notebooks": "Laufwerkverschlüsselung, Update-Ring Standard",
@@ -42,7 +42,25 @@ static func neu() -> KundenGeraete:
 
 static func _g(name: String, benutzer: String, os: String, versch: bool, gruppen: Array) -> Dictionary:
 	return {"name": name, "benutzer": benutzer, "os": os, "verschluesselt": versch, "gruppen": gruppen.duplicate(),
-		"sync": "heute 07:12", "schluessel": schluessel_fuer(name) if versch else ""}
+		"sync": "heute 07:12", "schluessel": schluessel_fuer(name) if versch else "", "schluessel_id": id_fuer(name) if versch else ""}
+
+
+## Schlüssel-ID (Kennung des Wiederherstellungsschlüssels): 8 Hex-Ziffern, die auch der Wiederherstellungsbildschirm zeigt.
+static func id_fuer(name: String) -> String:
+	return ("%08X" % (absi(hash(name + "#id")) % 0xFFFFFFFF))
+
+
+## Nach dem Herausgeben eines Schlüssels: neuen Schlüssel erzeugen lassen (der alte ist danach ungültig).
+func schluessel_rotieren(name: String) -> void:
+	var g = finde(name)
+	if g == null or not g["verschluesselt"]:
+		return
+	var n: int = g.get("rotiert", 0) + 1
+	g["rotiert"] = n
+	g["schluessel"] = schluessel_fuer("%s#%d" % [name, n])
+	g["schluessel_id"] = id_fuer("%s#%d" % [name, n])
+	Game.add_time(30)
+	_melden("Schlüssel rotiert", name, "neue Schlüssel-ID " + g["schluessel_id"])
 
 
 ## Wiederherstellungsschlüssel wie bei der Laufwerkverschlüsselung unter Windows: 8 Blöcke à 6 Ziffern.
@@ -114,6 +132,7 @@ func synchronisieren(name: String) -> void:
 		if "Laufwerkverschlüsselung" in profile and not g["verschluesselt"]:
 			g["verschluesselt"] = true
 			g["schluessel"] = schluessel_fuer(g["name"])
+			g["schluessel_id"] = id_fuer(g["name"])
 			dauer += 600
 		if "Update-Ring" in profile and g["os"] != AKTUELL:
 			g["os"] = AKTUELL
