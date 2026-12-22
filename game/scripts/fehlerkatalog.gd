@@ -326,6 +326,14 @@ const FEHLER := [
 		"pruefweg": "Druckverwaltung, ping, Konfigurationsseite am Drucker.",
 		"loesung": "Feste Adresse am Drucker wieder eintragen (außerhalb des DHCP-Bereichs), Testseite.",
 		"richtzeit": 20, "auftrag": "6.1", "status": "spielbar", "geraet": "Netzwerkdrucker"},
+	{"id": "os-zweiter-monitor", "bereich": "os", "stufe": 1,
+		"titel": "„Zweiter Monitor bleibt schwarz“",
+		"ursache": "Monitor-Eingang fest auf DisplayPort, Kabel steckt in HDMI; Projizieren auf „Nur PC-Bildschirm“.",
+		"symptom": "Zweiter Monitor zeigt „Kein Signal“, erster läuft.",
+		"signal": "Monitormenü: Eingang DisplayPort; Anzeigeeinstellungen: 2 Bildschirme erkannt, „Nur auf 1 anzeigen“",
+		"pruefweg": "Kabel und Strom, Monitormenü (Eingang), Anzeigeeinstellungen bzw. Win+P.",
+		"loesung": "Eingang auf HDMI bzw. Automatisch, Win+P „Erweitern“.",
+		"richtzeit": 15, "auftrag": "6.2", "status": "spielbar", "geraet": "Arbeitsplatz Werkbank 2"},
 ]
 
 

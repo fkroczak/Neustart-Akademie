@@ -683,6 +683,8 @@ func taste_event(e: InputEventKey) -> void:
 				starten("explorer")
 			KEY_X:
 				winx_umschalten()
+			KEY_P:
+				starten("projizieren")
 			KEY_D:
 				ausfuehren("desktop")
 			KEY_S:

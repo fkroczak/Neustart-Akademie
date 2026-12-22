@@ -218,6 +218,37 @@ func port(id: String) -> Port:
 	return ports[id]
 
 
+## Mehrere Bildschirme (Win+P): "pc" Nur PC-Bildschirm, "duplizieren", "erweitern", "zweiter" Nur zweiter Bildschirm.
+var projektion := "erweitern"
+
+
+## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".
+func bild_modus(mon) -> String:
+	if not mon.zweitbildschirm:
+		return "aus" if projektion == "zweiter" else "haupt"
+	match projektion:
+		"pc":
+			return "aus"
+		"erweitern":
+			return "erweitert"
+	return "haupt"
+
+
+## Erkannte Bildschirme an diesem PC (Kabel steckt, Monitor hat Strom; die Eingangswahl des Monitors spielt keine Rolle).
+func erkannte_bildschirme() -> Array:
+	var liste: Array = []
+	for m in Game.monitors:
+		if not is_instance_valid(m) or not m.has_power():
+			continue
+		for p in m.ports:
+			if p.plug != null and p.plug.seated:
+				var o = p.plug.cable.other(p.plug)
+				if o != null and o.state == "plugged" and o.seated and o.port.device == self and liefert_bild(o.port):
+					liste.append(m)
+					break
+	return liste
+
+
 # ---------------------------------------------------------------- Simulation
 
 func has_power() -> bool:
