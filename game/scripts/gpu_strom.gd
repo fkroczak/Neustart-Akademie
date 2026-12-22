@@ -41,6 +41,11 @@ func baue(p: GamingPC) -> void:
 	set_sitzt(true)
 
 
+## Clickable am Stecker (die Verkabelung übernimmt Abziehen und Aufsetzen).
+func stecker_clickable() -> Clickable:
+	return _stecker.get_parent()
+
+
 func _inspect() -> String:
 	if not sitzt:
 		befund = true

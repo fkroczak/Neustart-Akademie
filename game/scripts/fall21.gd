@@ -115,10 +115,12 @@ func _objective() -> String:
 		if not smart_vorher:
 			return "Ursache prüfen: PC starten, im Startmenü „smart“ suchen (Laufwerksdiagnose) oder in cmd smartctl -H -A /dev/sda."
 		return "HDD fällt aus: SSD einbauen (Netz trennen, ESD, Gehäuse öffnen)."
+	if not sp.ssd_erkannt() and not sp.ssd_geklont:
+		return "SSD anschließen: SATA-Strom vom Netzteil und SATA-Datenkabel an SATA2."
 	if not sp.ssd_geklont:
 		return "System klonen: Boot-Stick einstecken, beim Start [F12], Clonezilla device-device HDD auf SSD."
 	if sp.hdd_da:
-		return "Klon fertig. Alte HDD ausbauen (Netz trennen, ESD), sie geht an den Kunden zurück."
+		return "Klon fertig. Alte HDD abklemmen (SATA-Strom, Datenkabel) und ausbauen (Netz trennen, ESD), sie geht an den Kunden zurück."
 	if pc.side_open:
 		return "Gehäuse schließen, von der SSD starten und prüfen."
 	return "Teste das Gerät, dokumentiere im Ticket [N] und übergib es mit der Altplatte dem Kunden."
@@ -137,6 +139,8 @@ func _tipp_text() -> String:
 		if pc.has_power():
 			return "Netzstecker ziehen, ESD-Armband anlegen, Glas-Seitenteil abnehmen."
 		return "SSD aus „Ersatzteile“ und ein SATA-Datenkabel aus „Kabel“ nehmen, dann am 2,5\"-Schacht [E] einbauen."
+	if not sp.ssd_erkannt() and not sp.ssd_geklont:
+		return "An der SSD den SATA-Stromstecker [E] aufstecken und das Datenkabel [E] an SSD und SATA2 stecken."
 	if not sp.ssd_geklont:
 		if pc.boot_stick == null:
 			return "Boot-Stick aus der Schublade „Peripherie“ nehmen und in einen freien USB-Port stecken [E]."
@@ -144,7 +148,7 @@ func _tipp_text() -> String:
 			return "Clonezilla: device-device, Expert, Quelle sda (HDD), Ziel sdb (SSD), Parameter -rescue – sonst bricht der Klon an den defekten Sektoren ab."
 		return "Gehäuse zu, Netz an, einschalten und beim Startbildschirm am Monitor [F12]: USB-Stick wählen."
 	if sp.hdd_da:
-		return "Clonezilla mit poweroff beenden, Netzstecker ziehen, ESD-Armband, HDD ausbauen [R]. Ohne Altplatte startet der PC von der SSD."
+		return "Clonezilla mit poweroff beenden, Netzstecker ziehen, ESD-Armband. An der HDD SATA-Strom und Datenkabel abziehen [R], dann die HDD ausbauen [R]. Ohne Altplatte startet der PC von der SSD."
 	return super()
 
 

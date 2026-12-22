@@ -94,9 +94,9 @@ func optionen() -> Array:
 			return [["Beginner  (Standardparameter)", false], ["Expert  (eigene Parameter)", true]]
 		"quelle", "ziel":
 			var l: Array = []
-			if sp.hdd_da:
+			if sp.hdd_erkannt():
 				l.append(["sda  500 GB  HDD (SATA1)", "sda"])
-			if sp.ssd:
+			if sp.ssd_erkannt():
 				l.append(["sdb  500 GB  SSD (SATA2)", "sdb"])
 			l.append(["sdc  16 GB  USB-Stick (Clonezilla live)", "sdc"])
 			if schritt == "ziel":

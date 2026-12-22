@@ -22,7 +22,10 @@ var hdd_da := true             ## HDD eingebaut und angeschlossen
 var nvme_da := true            ## NVMe-SSD in M2_1 (Barebone-Montage 2.6: erst nach dem Einbau)
 var nvme_os := true            ## Fenster OS auf der NVMe-SSD installiert
 var os_sata_modus := "AHCI"    ## Controller-Modus, in dem das System installiert wurde (Auftrag 3.1)
-var ssd := false               ## 2,5"-SSD an SATA2 eingebaut
+var ssd := false               ## 2,5"-SSD im Schacht verschraubt
+var ssd_daten := false         ## SATA-Datenkabel steckt an SSD und SATA2
+var _kabel_vorher := ""        ## intaktes SATA1-Kabel abgezogen ("ok"/"neu"), liegt bereit zum Wiederanstecken
+var _sd: Clickable
 var ssd_geklont := false       ## vollständiger Klon des Systems auf der SSD
 var hdd_geloescht := false     ## HDD vom (leeren) Ziel überschrieben – Kundendaten verloren
 var _hdd: Clickable
@@ -58,24 +61,38 @@ func baue(pc_, ix: float) -> Datentraeger:
 	Build.box(_ssd_mesh, Vector3(0.07, 0.007, 0.1), Vector3.ZERO, Color(0.2, 0.2, 0.22))
 	var sll := Build.label(_ssd_mesh, "SSD 500 GB", Vector3(0, 0.0038, 0), 24, Color(0.85, 0.85, 0.88), 0.00035)
 	sll.rotation_degrees.x = -90
-	Build.box(_ssd_mesh, Vector3(0.008, 0.0015, 0.06), Vector3(-0.03, 0.006, -0.06), Color(0.75, 0.1, 0.1))   # SATA-Datenkabel
+	# Anschlüsse an der Stirnseite (7-polig Daten, 15-polig Strom)
+	Build.box(_ssd_mesh, Vector3(0.012, 0.005, 0.002), Vector3(-0.02, 0.0, -0.0505), Color(0.1, 0.1, 0.1))
+	Build.box(_ssd_mesh, Vector3(0.024, 0.005, 0.002), Vector3(0.01, 0.0, -0.0505), Color(0.1, 0.1, 0.1))
 	_ssd_mesh.visible = false
 	Build.collider(sl, Vector3(0.08, 0.02, 0.11))
-	sl.prompt_cb = func(_p): return "2,5\"-SSD an SATA2 (500 GB) – [F] ansehen" if ssd else "2,5\"-Laufwerksschacht (frei) – [E] SSD einbauen und an SATA2 anschließen"
+	sl.prompt_cb = func(_p): return _ssd_prompt()
 	sl.on_interact = func(_p): _ssd_einbauen()
+	sl.on_alt = func(_p): _ssd_ausbauen()
 	sl.inspect_cb = func(): return "2,5\"-Schacht auf der Netzteilabdeckung. Eine SATA-SSD braucht zwei Kabel: SATA-Strom (15-polig, vom Netzteil) und SATA-Daten (7-polig, zum Mainboard).%s" % (
-		"\nEingebaut: SATA-SSD 500 GB an SATA2%s." % (", geklontes System" if ssd_geklont else ", leer") if ssd else "")
+		"\nEingebaut: SATA-SSD 500 GB%s. SATA-Strom %s, Datenkabel %s." % [", geklontes System" if ssd_geklont else ", leer", "steckt" if pc.verkabelung.ssd_strom else "fehlt", "an SATA2" if ssd_daten else "fehlt"] if ssd else "")
+	# SATA-Datenstecker an der SSD (Kabel zu SATA2)
+	var sd := Clickable.new()
+	sd.display_name = "SATA-Datenkabel (SSD)"
+	sd.position = Vector3(0.0, 0.109, 0.012)
+	add_child(sd)
+	_sd = sd
+	Build.collider(sd, Vector3(0.016, 0.014, 0.02))
+	_sd_aktiv()
+	sd.prompt_cb = func(_p): return _ssd_daten_prompt()
+	sd.on_interact = func(_p): _ssd_daten_e()
+	sd.on_alt = func(_p): _ssd_daten_r()
+	sd.inspect_cb = func(): return "SATA-Datenkabel, 7-polig, L-förmig codiert, mit Metall-Rastnase. Verbindet die SSD mit dem Mainboard-Port SATA2.\nZustand: %s" % ("steckt, Rastnasen eingerastet" if ssd_daten else "kein Datenkabel")
 	# SATA-Datenkabel (rot, flach) von der Platte zum Port SATA1 am unteren Mainboardrand
 	var k := Clickable.new()
 	k.display_name = "SATA-Datenkabel"
 	k.position = Vector3((ix + 0.02) / 2.0, 0.135, -0.07)
 	add_child(k)
+	# Kabel und Stecker zeichnet NetzteilKabel; diese Kästen bleiben als unsichtbare Platzhalter
 	_kabel_mesh = Build.box(k, Vector3(0.09, 0.0015, 0.008), Vector3.ZERO, Color(0.75, 0.1, 0.1))
 	_knick = Build.box(k, Vector3(0.012, 0.006, 0.009), Vector3(0.01, 0.003, 0), Color(0.6, 0.08, 0.08))
-	_knick.rotation_degrees.z = 50
-	Build.box(self, Vector3(0.004, 0.012, 0.01), Vector3(ix + 0.004, 0.14, -0.07), Color(0.1, 0.1, 0.1))   # Port SATA1
-	var pl := Build.label(self, "SATA1", Vector3(ix + 0.0022, 0.155, -0.07), 16, Color(0.9, 0.9, 0.9), 0.0002)
-	pl.rotation_degrees.y = 90
+	_kabel_mesh.visible = false
+	_knick.visible = false
 	Build.collider(k, Vector3(0.09, 0.02, 0.03))
 	k.prompt_cb = func(_p): return _prompt()
 	k.on_interact = func(_p): _taste_e()
@@ -99,24 +116,100 @@ func _hdd_ansicht() -> String:
 		" Das Datenkabel daneben sieht geknickt aus." if kabel == "defekt" else "")
 
 
+func _ssd_prompt() -> String:
+	if not ssd:
+		return "2,5\"-Laufwerksschacht (frei) – [E] SSD einsetzen und verschrauben"
+	if pc.verkabelung.ssd_strom or ssd_daten:
+		return "2,5\"-SSD (500 GB) – [F] ansehen (zum Ausbau erst Strom und Daten abziehen)"
+	return "2,5\"-SSD (500 GB, nicht angeschlossen) – [R] ausbauen"
+
+
 func _ssd_einbauen() -> void:
 	if ssd or not _im_gehaeuse("ssd"):
 		return
 	if not Game.fall.werkzeug.has("2,5\"-SATA-SSD 500 GB"):
 		Game.msg("Dafür brauchst du eine 2,5\"-SATA-SSD – Schublade „Ersatzteile“.")
 		return
-	if not Game.fall.werkzeug.has("SATA-Datenkabel"):
-		Game.msg("Für SATA2 brauchst du noch ein SATA-Datenkabel – Schublade „Kabel“.")
-		return
 	ssd = true
+	ssd_daten = false
+	pc.verkabelung.ssd_strom = false
 	_ssd_mesh.visible = true
-	Game.add_time(180)
-	Game.fall.log_event("SSD 500 GB eingebaut: SATA-Strom vom Netzteil, Datenkabel an SATA2")
-	Game.msg("SSD in den 2,5\"-Schacht geschraubt, SATA-Strom und Datenkabel (SATA2) angeschlossen.")
+	_sd_aktiv()
+	Game.add_time(120)
+	Game.fall.log_event("SSD 500 GB in den 2,5\"-Schacht eingesetzt und verschraubt")
+	Game.msg("SSD in den 2,5\"-Schacht gesetzt und verschraubt. Jetzt SATA-Strom (vom Netzteil) und SATA-Datenkabel (SATA2) anschließen.")
+
+
+func _ssd_ausbauen() -> void:
+	if not ssd or not _im_gehaeuse("ssd"):
+		return
+	if pc.verkabelung.ssd_strom or ssd_daten:
+		Game.msg("Erst SATA-Strom und SATA-Datenkabel an der SSD abziehen.")
+		return
+	ssd = false
+	_ssd_mesh.visible = false
+	_sd_aktiv()
+	Game.add_time(90)
+	Game.fall.log_event("SSD aus dem 2,5\"-Schacht ausgebaut")
+	Game.msg("Vier Schrauben gelöst, SSD aus dem Schacht genommen.")
+
+
+func _ssd_daten_prompt() -> String:
+	if not ssd:
+		return ""
+	if ssd_daten:
+		return "SATA-Datenkabel (SSD/SATA2) – steckt · [R] abziehen"
+	return "SATA-Datenanschluss der SSD (frei) – [E] Datenkabel an SSD und SATA2 stecken"
+
+
+func _ssd_daten_e() -> void:
+	if not ssd or ssd_daten or not _im_gehaeuse("sata"):
+		return
+	if not Game.fall.werkzeug.has("SATA-Datenkabel"):
+		Game.msg("Dafür brauchst du ein SATA-Datenkabel – Schublade „Kabel“.")
+		return
+	ssd_daten = true
+	Game.add_time(30)
+	Game.fall.log_event("SATA-Datenkabel an SSD und SATA2 gesteckt")
+	Game.msg("Datenkabel an SSD und SATA2 gesteckt – beide Metall-Rastnasen klicken.")
+
+
+func _ssd_daten_r() -> void:
+	if not ssd_daten or not _im_gehaeuse("sata"):
+		return
+	ssd_daten = false
+	Game.add_time(15)
+	Game.fall.log_event("SATA-Datenkabel von SSD und SATA2 abgezogen")
+	Game.msg("Rastnasen gedrückt, Datenkabel an SSD und SATA2 abgezogen.")
+
+
+func _sd_aktiv() -> void:
+	_sd.visible = ssd
+	for c in _sd.get_children():
+		if c is CollisionShape3D:
+			c.disabled = not ssd
+
+
+## SSD von SATA2 erkannt: verschraubt, Strom und Daten stecken.
+func ssd_erkannt() -> bool:
+	return ssd and ssd_daten and (pc.verkabelung == null or pc.verkabelung.ssd_strom)
+
+
+## Für Fälle, die mit fertig eingebauter SSD beginnen (z. B. 3.1).
+func ssd_fertig() -> void:
+	ssd = true
+	ssd_daten = true
+	_ssd_mesh.visible = true
+	_sd_aktiv()
+	if pc.verkabelung:
+		pc.verkabelung.ssd_strom = true
 
 
 func _hdd_ausbauen() -> void:
 	if not system_hdd or not hdd_da or not _im_gehaeuse("hdd"):
+		return
+	if pc.verkabelung.hdd_strom or kabel != "ab":
+		Game.msg("Erst SATA-Strom und SATA-Datenkabel an der Festplatte abziehen.")
 		return
 	hdd_da = false
 	for c in _hdd.get_children():
@@ -126,7 +219,7 @@ func _hdd_ausbauen() -> void:
 	Game.add_time(120)
 	Game.fall.werkzeug["Altplatte"] = true
 	Game.fall.log_event("Alte HDD abgeklemmt und ausgebaut (bleibt Eigentum des Kunden)")
-	Game.msg("Kabel abgezogen, vier Schrauben gelöst, alte HDD ausgebaut. Sie gehört dem Kunden – mit zurückgeben.")
+	Game.msg("Vier Schrauben gelöst, alte HDD ausgebaut. Sie gehört dem Kunden – mit zurückgeben.")
 
 
 ## Barebone ohne Datenplatte (Auftrag 2.6): HDD und SATA-Kabel nicht eingebaut.
@@ -143,9 +236,9 @@ func hdd_ausblenden() -> void:
 func boot_quelle() -> String:
 	if not system_hdd:
 		return "nvme" if nvme_da and nvme_os else ""
-	if hdd_da and not hdd_geloescht:
+	if hdd_erkannt() and not hdd_geloescht:
 		return "hdd"
-	if ssd and ssd_geklont:
+	if ssd_erkannt() and ssd_geklont:
 		return "ssd"
 	return ""
 
@@ -168,13 +261,11 @@ func smart_text() -> String:
 
 func set_kabel(z: String) -> void:
 	kabel = z
-	_kabel_mesh.visible = z != "ab"
-	_knick.visible = z == "defekt"
 
 
 ## Platte am SATA1 erkannt (Kabel in Ordnung).
 func hdd_erkannt() -> bool:
-	return kabel in ["ok", "neu"] and hdd_da
+	return kabel in ["ok", "neu"] and hdd_da and (pc.verkabelung == null or pc.verkabelung.hdd_strom)
 
 
 ## Seite „Speicher“ im UEFI-Setup.
@@ -182,7 +273,7 @@ func bios_text() -> String:
 	var s := "%s UEFI-Setup   Erweitert > Speicherkonfiguration\n\n" % pc.post_logo.split("\n")[0]
 	s += "M.2_1 (PCIe 4.0 x4):   %s\n" % ("Nicht vorhanden" if system_hdd or not nvme_da else "NVMe-SSD 1 TB")
 	s += "SATA1:   %s\n" % (("HDD %s (SATA 6Gb/s)" % ("500 GB" if system_hdd else "2 TB")) if hdd_erkannt() else "Nicht vorhanden")
-	s += "SATA2:   %s\n" % ("SSD 500 GB (SATA 6Gb/s)" if ssd else "Nicht vorhanden")
+	s += "SATA2:   %s\n" % ("SSD 500 GB (SATA 6Gb/s)" if ssd_erkannt() else "Nicht vorhanden")
 	s += "SATA-Modus: %s    SATA1/SATA2: Aktiviert\n\n" % pc.cmos.sata_modus
 	s += "Esc = Verlassen ohne Speichern"
 	return s
@@ -193,18 +284,22 @@ func laufwerke_text() -> String:
 	if system_hdd:
 		var q := boot_quelle()
 		var t := "Laufwerke: C: System (%s)" % ("SSD 500 GB" if q == "ssd" else "HDD 500 GB")
-		if ssd and q == "hdd":
+		if ssd_erkannt() and q == "hdd":
 			t += " · SSD 500 GB%s" % (" (Klon)" if ssd_geklont else " (nicht initialisiert)")
 		return t
 	return "Laufwerke: C: System%s" % (" · D: Daten (2 TB)" if hdd_erkannt() else "")
 
 
 func _prompt() -> String:
+	if not hdd_da:
+		return ""
 	match kabel:
 		"ab":
+			if _kabel_vorher != "":
+				return "SATA-Anschlüsse (Datenkabel abgezogen) – [E] Datenkabel wieder anstecken"
 			return "SATA-Anschlüsse (kein Datenkabel) – [E] neues SATA-Datenkabel anstecken"
 		"neu":
-			return "SATA-Datenkabel (neu) – sitzt fest"
+			return "SATA-Datenkabel (neu) – sitzt fest · [R] abziehen"
 	return "SATA-Datenkabel – [R] abziehen"
 
 
@@ -223,9 +318,10 @@ func _ansicht() -> String:
 
 
 func _taste_r() -> void:
-	if kabel in ["ab", "neu"] or not _im_gehaeuse("sata"):
+	if kabel == "ab" or not hdd_da or not _im_gehaeuse("sata"):
 		return
 	var war := kabel
+	_kabel_vorher = "" if war == "defekt" else war
 	set_kabel("ab")
 	Game.add_time(20)
 	Game.fall.log_event("SATA-Datenkabel abgezogen (%s)" % ("geknickt, Rastnase abgebrochen" if war == "defekt" else "in Ordnung"))
@@ -233,7 +329,14 @@ func _taste_r() -> void:
 
 
 func _taste_e() -> void:
-	if kabel != "ab" or not _im_gehaeuse("sata"):
+	if kabel != "ab" or not hdd_da or not _im_gehaeuse("sata"):
+		return
+	if _kabel_vorher != "":
+		set_kabel(_kabel_vorher)
+		_kabel_vorher = ""
+		Game.add_time(20)
+		Game.fall.log_event("SATA-Datenkabel wieder an Festplatte und SATA1 gesteckt")
+		Game.msg("Datenkabel wieder an Platte und SATA1 gesteckt – Rastnasen klicken.")
 		return
 	if not Game.fall.werkzeug.has("SATA-Datenkabel"):
 		Game.msg("Dafür brauchst du ein neues SATA-Datenkabel – Schublade „Kabel“.")

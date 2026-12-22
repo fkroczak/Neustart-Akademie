@@ -2136,7 +2136,39 @@ func _run17() -> void:
 	f.werkzeug_nehmen("Schraubendreher")
 	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
 	nt.tauschen()
-	check(not nt.defekt and nt.getauscht and nt.atx_am_board and nt.zwoelf_ok(), "Netzteil getauscht, ATX am Mainboard")
+	check(nt.defekt and not nt.getauscht, "Mit gesteckten Kabeln kein Netzteiltausch")
+	var vk: NetzteilKabel = pc.verkabelung
+	nt._atx_r()
+	check(not nt.atx_am_board and not nt.tester_dran, "ATX-24-Pin abgezogen (lose)")
+	vk._eps_r()
+	vk._gpu_r()
+	vk._sata_r("sata_hdd")
+	if mode == "shot":
+		await wait(0.1)
+		await _shot_verkabelung(pc, "1_7_10_abgezogen", false)
+	check(vk.gesteckt().is_empty() and not pc.eps_sitzt and not pc.gpu_strom.sitzt and not pc.speicher.hdd_erkannt(), "Alle Netzteilstecker abgezogen")
+	nt.tauschen()
+	check(not nt.defekt and nt.getauscht and nt.zwoelf_ok() and vk.offen().size() == 4, "Netzteil getauscht, Kabel des neuen Netzteils noch offen (%s)" % ", ".join(vk.offen()))
+	pc.press_power()
+	check(pc.state == OfficePC.S.OFF, "Ohne Stecker startet nichts")
+	nt._atx_e()
+	check(nt.atx_halb and not nt.atx_am_board, "ATX aufgesetzt, noch nicht eingerastet")
+	nt._atx_e()
+	vk._eps_e()
+	check(vk.eps_ab == false and not pc.eps_sitzt, "EPS aufgesetzt, noch nicht eingerastet")
+	vk._eps_e()
+	vk._gpu_e()
+	vk._gpu_e()
+	vk._sata_e("sata_hdd")
+	check(vk.offen().is_empty() and nt.atx_am_board and pc.eps_sitzt and pc.gpu_strom.sitzt and pc.speicher.hdd_erkannt(), "Neues Netzteil komplett angeschlossen und eingerastet")
+	await wait(0.1)
+	var ak: MeshInstance3D = vk._straenge["atx"]["kabel"]
+	check(ak.visible and ak.mesh != null and ak.mesh.get_surface_count() == 1, "24-Pin-Strang als Mesh gebaut")
+	if mode == "shot":
+		await _shot_verkabelung(pc, "1_7_11", true)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		if not EsdArmband.angelegt:
+			esd.umschalten()
 	if mode == "bronze":
 		pc.press_power()
 		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mit offenem Gehäuse: PC startet")
@@ -2205,6 +2237,29 @@ func _shot17_tester() -> void:
 	for i in 3:
 		pc.drehen_90()
 		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+## Nahaufnahmen der Netzteil- und SATA-Kabel im offenen Gaming-PC (Kamera in Innenraum-Koordinaten).
+func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var t: Transform3D = pc.interior.global_transform
+	await get_tree().process_frame
+	await _nah(cam, name + ("_innen" if alle else ""), t * Vector3(0.42, 0.33, -0.08), t * Vector3(-0.05, 0.24, 0.0))
+	if alle:
+		await _nah(cam, name + "_atx", t * Vector3(0.09, 0.34, -0.2), t * Vector3(-0.08, 0.3, -0.09))
+		await _nah(cam, name + "_eps", t * Vector3(0.1, 0.43, 0.06), t * Vector3(-0.08, 0.41, 0.17))
+		await _nah(cam, name + "_gpu", t * Vector3(0.12, 0.33, -0.17), t * Vector3(-0.02, 0.25, -0.07))
+		await _nah(cam, name + "_sata", t * Vector3(0.17, 0.2, -0.02), t * Vector3(0.0, 0.12, -0.04))
+	cam.current = false
+	cam.queue_free()
+	Game.hud.root.visible = true
 	Engine.time_scale = 4.0
 
 
@@ -2798,7 +2853,22 @@ func _run21() -> void:
 	f.werkzeug_nehmen("2,5\"-SATA-SSD 500 GB")
 	f.werkzeug_nehmen("SATA-Datenkabel")
 	sp._ssd_einbauen()
-	check(sp.ssd and "SATA2:   SSD" in sp.bios_text(), "SSD an SATA2 eingebaut")
+	check(sp.ssd and not sp.ssd_erkannt() and "SATA2:   Nicht" in sp.bios_text(), "SSD verschraubt, ohne Kabel nicht erkannt")
+	pc.verkabelung._sata_e("sata_ssd")
+	check(not sp.ssd_erkannt(), "Nur mit SATA-Strom: SSD nicht erkannt")
+	sp._ssd_daten_e()
+	check(sp.ssd_erkannt() and "SATA2:   SSD" in sp.bios_text(), "SSD an SATA-Strom und SATA2 angeschlossen")
+	if mode == "gold":
+		sp._ssd_ausbauen()
+		check(sp.ssd, "Angeschlossene SSD lässt sich nicht ausbauen")
+		sp._ssd_daten_r()
+		pc.verkabelung._sata_r("sata_ssd")
+		sp._ssd_ausbauen()
+		check(not sp.ssd, "SSD abgeklemmt und ausgebaut")
+		sp._ssd_einbauen()
+		pc.verkabelung._sata_e("sata_ssd")
+		sp._ssd_daten_e()
+		check(sp.ssd_erkannt(), "SSD wieder eingebaut und angeschlossen")
 	if mode == "shot":
 		await _shot21_ssd()
 		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
@@ -2868,6 +2938,11 @@ func _run21() -> void:
 	if gm and not EsdArmband.angelegt:
 		esd.umschalten()
 	pc.toggle_side()
+	sp._hdd_ausbauen()
+	check(sp.hdd_da, "Angeschlossene HDD lässt sich nicht ausbauen")
+	pc.verkabelung._sata_r("sata_hdd")
+	sp._taste_r()
+	check(not sp.hdd_erkannt() and sp.kabel == "ab", "SATA-Strom und Datenkabel an der HDD abgezogen")
 	sp._hdd_ausbauen()
 	check(not sp.hdd_da and sp.boot_quelle() == "ssd" and f.werkzeug.has("Altplatte"), "Alte HDD ausgebaut, Start von der SSD")
 	if mode == "bronze":

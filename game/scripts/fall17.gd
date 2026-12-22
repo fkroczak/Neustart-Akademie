@@ -136,9 +136,11 @@ func _objective() -> String:
 			return "Abschaltung bestätigt, Temperatur normal. Netzstecker ziehen, ESD-Armband, Gehäuse öffnen, Netzteil messen."
 		if not _tester_vorher:
 			return "Netzteil messen: ATX-24-Pin an den Netzteiltester, Netzkabel rein, Werte ablesen."
-		return "+12 V außerhalb der Toleranz: Netzteil tauschen (Ersatz-Netzteil in der Schublade „Ersatzteile“)."
-	if not nt.atx_am_board:
-		return "ATX-24-Pin wieder ans Mainboard stecken."
+		if not pc.verkabelung.gesteckt().is_empty():
+			return "+12 V außerhalb der Toleranz: Netzteil tauschen. Erst alle Netzteilstecker abziehen: %s." % ", ".join(pc.verkabelung.gesteckt())
+		return "Alle Stecker ab: Netzteil tauschen (Ersatz-Netzteil in der Schublade „Ersatzteile“)."
+	if not pc.verkabelung.offen().is_empty():
+		return "Neues Netzteil anschließen und alles einrasten: %s." % ", ".join(pc.verkabelung.offen())
 	if pc.side_open:
 		return "Netzteil getauscht. Gehäuse schließen, dann Belastungstest (10 min) und dokumentieren [N]."
 	if not last_ok:
@@ -172,9 +174,11 @@ func _tipp_text() -> String:
 			return "ATX-24-Pin vom Mainboard abziehen und an den Tester stecken [R]."
 		if pc.has_power():
 			return "Gemessen. Vor dem Tausch wieder Netzstecker ziehen."
+		if not pc.verkabelung.gesteckt().is_empty():
+			return "Vor dem Tausch alle Netzteilstecker abziehen [R]: %s." % ", ".join(pc.verkabelung.gesteckt())
 		return "Schraubendreher und Ersatz-Netzteil holen, dann das Netzteil tauschen [E]."
-	if not nt.atx_am_board:
-		return "Den ATX-24-Pin wieder ans Mainboard stecken [E]."
+	if not pc.verkabelung.offen().is_empty():
+		return "Jeden Stecker aufsetzen [E] und mit [E] bis zum Klick eindrücken: %s." % ", ".join(pc.verkabelung.offen())
 	if pc.side_open:
 		return "Glas-Seitenteil anbringen, Netz und Monitor anschließen, starten und den Belastungstest laufen lassen."
 	if not last_ok:
