@@ -12,6 +12,8 @@ const SOLL := {"12": 12.0, "5": 5.0, "3": 3.3, "5sb": 5.0}
 var pc = null                 ## GamingPC
 var defekt := false
 var atx_am_board := true
+## ATX-24-Pin aufgesetzt, aber noch nicht eingerastet (Mainboard bekommt keinen sicheren Kontakt)
+var atx_halb := false
 var tester_dran := false
 var getauscht := false
 var tester_gelesen := false   ## Messwerte am Tester bei eingeschaltetem Netzteil abgelesen
@@ -34,15 +36,15 @@ func baue(pc_, _ix: float) -> Netzteil:
 	_anzeige.rotation_degrees.y = 90
 	var l := Build.label(_tester, "ATX-NETZTEILTESTER", Vector3(0.0135, -0.03, 0), 16, Color(0.1, 0.1, 0.1), 0.0002)
 	l.rotation_degrees.y = 90
-	# Kabel vom Tester zum ATX-Stecker (stilisiert)
-	Build.box(_tester, Vector3(0.12, 0.006, 0.006), Vector3(-0.07, 0.05, 0.03), Color(0.05, 0.05, 0.05))
+	# 24-polige Buchse oben im Tester (der ATX-Stecker des Netzteils steckt direkt darin)
+	Build.box(_tester, Vector3(0.014, 0.003, 0.055), Vector3(0, 0.0555, 0), Color(0.92, 0.92, 0.88))
 	_tester.visible = false
 	var nt := Clickable.new()
 	nt.display_name = "Netzteil (750 W, ATX)"
 	nt.position = Vector3(hw / 2 - 0.012, 0.054, 0.05)
 	add_child(nt)
 	Build.collider(nt, Vector3(0.012, 0.09, gd - 0.12))
-	nt.prompt_cb = func(_p): return "Netzteil (750 W, ATX) – [E] gegen Ersatz-Netzteil tauschen"
+	nt.prompt_cb = func(_p): return "Netzteil (750 W, ATX) – [E] gegen Ersatz-Netzteil tauschen (vorher alle Stecker ab)"
 	nt.on_interact = func(_p): tauschen()
 	nt.inspect_cb = func(): return "Netzteil unter der Abdeckung, 750 W, ATX 3.0. Liefert +12 V (CPU, Grafikkarte), +5 V, +3,3 V und +5 V Standby.\nPrüfen: ATX-24-Pin vom Mainboard abziehen und den Netzteiltester anschließen – oder mit dem Multimeter an den Pins messen.\nNetzteile nie öffnen: Die Kondensatoren können auch ausgesteckt noch geladen sein.%s" % (
 		"\nNeu eingebaut, alle Stecker angeschlossen." if getauscht else "")
@@ -52,11 +54,12 @@ func baue(pc_, _ix: float) -> Netzteil:
 ## Baut den ATX-Stecker-Clickable (wird vom GamingPC an der Mainboardposition eingehängt).
 func atx_stecker(atx: Clickable, mesh: MeshInstance3D) -> void:
 	_atx_mesh = mesh
+	mesh.visible = false    # Stecker und Adern zeichnet NetzteilKabel
 	atx.prompt_cb = func(_p): return _atx_prompt()
 	atx.on_interact = func(_p): _atx_e()
 	atx.on_alt = func(_p): _atx_r()
 	atx.inspect_cb = func(): return "ATX-24-Pin-Stecker: Hauptstromversorgung des Mainboards (3,3 V, 5 V, 12 V, 5 V Standby, PS_ON, Power Good).\n%s" % (
-		"Steckt am Mainboard, Rastnase eingerastet." if atx_am_board else ("Steckt am Netzteiltester." if tester_dran else "Abgezogen."))
+		"Steckt am Mainboard, Rastnase eingerastet." if atx_am_board else ("Aufgesetzt, aber NICHT eingerastet – Rastnase steht ab, Stecker sitzt schief." if atx_halb else ("Steckt am Netzteiltester." if tester_dran else "Abgezogen.")))
 
 
 ## Netzteil startet das Mainboard nur mit eingestecktem ATX-24-Pin.
@@ -108,11 +111,19 @@ func _atx_prompt() -> String:
 		var r := " · [R] abziehen und an den Netzteiltester stecken" if Game.fall and Game.fall.werkzeug.has("Netzteiltester") else " · [R] abziehen"
 		return "ATX-24-Pin-Stecker – steckt%s" % r
 	if tester_dran:
-		return "ATX-24-Pin-Stecker (am Tester) – [E] wieder ans Mainboard stecken"
-	return "ATX-24-Pin-Stecker (abgezogen) – [E] ans Mainboard stecken"
+		return "ATX-24-Pin-Stecker (am Tester) – [E] vom Tester abziehen und am Mainboard aufsetzen · [R] vom Tester abziehen"
+	if atx_halb:
+		return "ATX-24-Pin-Stecker (aufgesetzt) – [E] bis zum Einrasten eindrücken · [R] wieder abziehen"
+	return "ATX-24-Pin-Stecker (abgezogen) – [E] am Mainboard aufsetzen"
 
 
 func _atx_r() -> void:
+	if (tester_dran or atx_halb) and _im_gehaeuse("atx"):
+		tester_dran = false
+		atx_halb = false
+		Game.add_time(10)
+		Game.msg("ATX-24-Pin abgezogen, er hängt lose aus der Kabeltülle.")
+		return
 	if not atx_am_board or not _im_gehaeuse("atx"):
 		return
 	atx_am_board = false
@@ -127,6 +138,13 @@ func _atx_r() -> void:
 func _atx_e() -> void:
 	if atx_am_board or not _im_gehaeuse("atx"):
 		return
+	if not atx_halb:
+		atx_halb = true
+		tester_dran = false
+		Game.add_time(10)
+		Game.msg("ATX-24-Pin am Mainboard aufgesetzt – Codierung passt, aber noch nicht eingerastet. [E] fest eindrücken.")
+		return
+	atx_halb = false
 	atx_am_board = true
 	tester_dran = false
 	_atx_mesh.position.x = 0.0
@@ -145,15 +163,17 @@ func tauschen() -> void:
 		if not Game.fall.werkzeug.has(w[0]):
 			Game.msg("Dafür brauchst du: %s – Schublade „%s“." % [w[0], w[1]])
 			return
-	if not atx_am_board:
-		atx_am_board = true
-		tester_dran = false
-		_atx_mesh.position.x = 0.0
+	var noch: Array = pc.verkabelung.gesteckt()
+	if not noch.is_empty():
+		Game.msg("Erst alle Netzteilstecker abziehen. Steckt noch: %s." % ", ".join(noch))
+		return
 	defekt = false
 	getauscht = true
-	Game.add_time(900)
-	Game.fall.log_event("Netzteil getauscht: alle Stecker ab, 4 Schrauben, Ersatz-Netzteil eingebaut, ATX, EPS, PCIe angeschlossen")
-	Game.msg("Altes Netzteil ausgebaut, Ersatz-Netzteil (750 W) eingeschraubt, ATX-24-Pin, EPS und PCIe-Stromkabel angeschlossen.")
+	atx_halb = false
+	pc.verkabelung.neues_netzteil()
+	Game.add_time(720)
+	Game.fall.log_event("Netzteil getauscht: 4 Schrauben hinten gelöst, altes Netzteil samt Kabeln heraus, Ersatz-Netzteil eingeschraubt, eigene Kabel verlegt")
+	Game.msg("Altes Netzteil samt Kabeln ausgebaut, Ersatz-Netzteil eingeschraubt und seine Kabel verlegt. Modulare Kabel nie mischen: Die Belegung am Netzteil ist nicht genormt. Jetzt alle Stecker anschließen.")
 
 
 func _im_gehaeuse(teil: String) -> bool:
