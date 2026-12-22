@@ -19,6 +19,9 @@ const KATALOG := {
 	"appwiz.cpl": ["appwiz", "Programme und Features", "zahnrad", 3],
 	"eventvwr.msc": ["eventvwr", "Ereignisanzeige", "verwaltung", 3],
 	"services.msc": ["services", "Dienste", "zahnrad", 3],
+	"cleanmgr": ["cleanmgr", "Datenträgerbereinigung", "festplatte", 3],
+	"ms-settings:windowsupdate": ["update", "Fenster Update", "zahnrad", 3],
+	"ms-settings:storagesense": ["speicher", "Einstellungen – Speicher", "festplatte", 3],
 	"sysdm.cpl": ["sysdm", "Systemeigenschaften", "monitor", 4],
 	"printmanagement.msc": ["printmanagement", "Druckverwaltung", "verwaltung", 4],
 	"fsmgmt.msc": ["fsmgmt", "Freigegebene Ordner", "ordner", 5],
@@ -39,7 +42,7 @@ const KATALOG := {
 const ALIASE := {
 	"explorer.exe": "explorer", "cmd.exe": "cmd", "control.exe": "control", "msinfo32.exe": "msinfo32", "taskmgr.exe": "taskmgr",
 	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
-	"compmgmt": "compmgmt.msc", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc", "gpmc": "gpmc.msc",
+	"compmgmt": "compmgmt.msc", "cleanmgr.exe": "cleanmgr", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc", "gpmc": "gpmc.msc",
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
 	"https://geraete.wolke365.de": "geraete.wolke365.de",
 }

@@ -78,6 +78,8 @@ func _ready() -> void:
 		_run37.call_deferred()
 	elif Game.auftrag == "3.8":
 		_run38.call_deferred()
+	elif Game.auftrag == "3.9":
+		_run39.call_deferred()
 	elif Game.auftrag == "4.1":
 		_run41.call_deferred()
 	elif Game.auftrag == "4.2":
@@ -5026,6 +5028,169 @@ func _run37() -> void:
 
 func _check_fortschritt37(medal: String) -> void:
 	check(Auftraege.medaille("3.7") == medal, "Fortschritt gespeichert: 3.7 = %s (%s)" % [medal, Auftraege.medaille("3.7")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.9 „Laufwerk C: voll, Updates scheitern“
+
+## Datenträgerbereinigung öffnen, gewünschte Kategorien setzen, OK und „Dateien löschen“.
+func _bereinigen39(fos: FensterOS, an: Array) -> float:
+	var cm: FensterOSFenster = fos.starten("cleanmgr")
+	var boxen: Dictionary = cm.get_meta("boxen")
+	for id in boxen:
+		(boxen[id] as CheckBox).button_pressed = id in an
+	(cm.get_meta("ok") as Button).pressed.emit()
+	await get_tree().process_frame
+	var frage: FensterOSFenster = fos.oberstes()
+	if frage == null or not frage.has_meta("loeschen"):
+		return -1.0
+	(frage.get_meta("loeschen") as Button).pressed.emit()
+	frage.schliessen()
+	await get_tree().process_frame
+	return (Game.pc as GamingPC).speicherplatz.frei()
+
+
+func _run39() -> void:
+	await wait(0.3)
+	var f: Fall39 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var sp: Speicherplatz = pc.speicherplatz
+	check(f is Fall39 and sp != null and sp.frei() < 2.0, "Auftrag 3.9: C: fast voll (%s frei)" % Speicherplatz.gb_text(sp.frei()))
+	for q in Fall39.FRAGEN_39:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "seidel" in m2.status_text(), "Desktop (seidel)")
+	f.on_monitor_click(m2)
+	# Explorer: C: mit rotem Balken
+	fos.ausfuehren("explorer")
+	var ex: FensterOSFenster = fos.oberstes()
+	check(ex != null and ex.id == "explorer" and "1,80 GB frei" in _finde_text52(ex), "Explorer: System (C:) 1,80 GB frei")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_02_explorer")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		var fr0 := await _bereinigen39(fos, ["papierkorb", "downloads", "temp"])
+		check(fr0 > 90.0 and sp.kundendaten_geloescht().size() == 2, "Papierkorb und Downloads gelöscht (%s frei)" % Speicherplatz.gb_text(fr0))
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "ssd": true, "papierkorb": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Update: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() >= 2 and f.malus.size() >= 3, "„SSD defekt“, „Papierkorb geleert“ falsch; Falle, Papierkorb, Downloads kosten Punkte (%s)" % [f.malus])
+		_check_fortschritt39("keine")
+		_finish()
+		return
+	# Fenster Update: Fehler 0x80070070
+	check(fos.ausfuehren("ms-settings:windowsupdate") == "" and fos.oberstes().id == "update", "Win+R ms-settings:windowsupdate öffnet Fenster Update")
+	var up: FensterOSFenster = fos.oberstes()
+	check(sp.update_fehler_gesehen and Speicherplatz.FEHLER in (up.get_meta("status") as Label).text, "Fenster Update: Fehler 0x80070070, nicht genügend Speicherplatz")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_01_update")
+	await _fenster_schliessen32(fos)
+	if gm:
+		fos.ausfuehren("ms-settings:storagesense")
+		check(fos.oberstes().id == "speicher" and sp.speicher_gelesen, "Einstellungen > Speicher: Belegung gelesen")
+		await _fenster_schliessen32(fos)
+	# Ohne Systemdateien reicht es nicht
+	var cm: FensterOSFenster = fos.starten("cleanmgr")
+	var boxen: Dictionary = cm.get_meta("boxen")
+	check(boxen.has("papierkorb") and boxen.has("downloads") and not boxen.has("update"), "cleanmgr: Papierkorb und Downloads angeboten, Update-Reste erst über „Systemdateien bereinigen“")
+	check(not (boxen["papierkorb"] as CheckBox).button_pressed and not (boxen["downloads"] as CheckBox).button_pressed, "Papierkorb und Downloads standardmäßig nicht angehakt")
+	await _fenster_schliessen32(fos)
+	if not gm:
+		var fr1 := await _bereinigen39(fos, ["dl_prog", "inet", "mini", "temp"])
+		check(fr1 > 15.0 and fr1 < Speicherplatz.UPDATE_BEDARF, "Ohne Systemdateien: %s frei – zu wenig" % Speicherplatz.gb_text(fr1))
+		fos.ausfuehren("ms-settings:windowsupdate")
+		(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+		await get_tree().process_frame
+		check(not sp.update_neustart and sp.update_versuche == 1, "„Erneut versuchen“: wieder 0x80070070")
+		await _fenster_schliessen32(fos)
+	cm = fos.starten("cleanmgr")
+	(cm.get_meta("system") as Button).pressed.emit()
+	await get_tree().process_frame
+	cm = fos.oberstes()
+	check(cm != null and cm.id == "cleanmgr" and sp.systemdateien and (cm.get_meta("boxen") as Dictionary).has("update"), "„Systemdateien bereinigen“: Fenster Update-Bereinigung angeboten")
+	if mode == "shot":
+		(cm.get_meta("boxen")["temp"] as CheckBox).button_pressed = true
+		await _os_bild(fos, "3_9_03_cleanmgr")
+	await _fenster_schliessen32(fos)
+	var fr2 := await _bereinigen39(fos, ["dl_prog", "inet", "mini", "temp", "update", "do", "upgrade_log"])
+	check(fr2 >= Speicherplatz.UPDATE_BEDARF and sp.kundendaten_geloescht().is_empty(), "Bereinigt: %s frei, Kundendaten unangetastet" % Speicherplatz.gb_text(fr2))
+	fos.ausfuehren("ms-settings:windowsupdate")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await get_tree().process_frame
+	check(sp.update_neustart and fos.oberstes().id == "update", "Update vorbereitet: Neustart erforderlich")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and sp.update_installiert, "Nach dem Neustart: Funktionsupdate installiert")
+	await wait(1.0)
+	f.on_monitor_click(m2)
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	check(f.update_kontrolle and "neuesten Stand" in (fos.oberstes().get_meta("status") as Label).text, "Fenster Update: auf dem neuesten Stand")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_04_aktuell")
+	await _fenster_schliessen32(fos)
+	if gm:
+		fos.ausfuehren("ms-settings:storagesense")
+		(fos.oberstes().get_meta("optimierung") as CheckButton).button_pressed = true
+		check(sp.optimierung, "Speicheroptimierung eingeschaltet")
+		if mode == "shot":
+			await _os_bild(fos, "3_9_05_speicher")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode != "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+		await wait(1.0)
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "update": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt39("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "update": true, "opt": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt39(r["medal"])
+	if mode == "shot":
+		await _shot("3_9_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt39(medal: String) -> void:
+	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
 
 
 # ---------------------------------------------------------------- Auftrag 3.8 „Vermutlich ein Virus“

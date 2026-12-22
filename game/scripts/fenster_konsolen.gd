@@ -29,6 +29,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["desk"] = func(o): return _anzeige(o)
 	os.app_fabriken["intl"] = func(o): return _sprache(o)
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
+	FensterSpeicher.registrieren(os)
 
 
 static func oeffnen(os, id: String) -> FensterOSFenster:
@@ -178,6 +179,10 @@ static func hardware(pc) -> Dictionary:
 		if sp != null and sp.system_hdd:
 			# Auftrag 2.1: System auf einer 500-GB-HDD (bzw. nach dem Klonen auf der SSD)
 			hw["ssd"] = "Kronwerk SSD 500 GB SATA" if sp.boot_quelle() == "ssd" else "Kronwerk HDD 500 GB SATA"
+			hw["gb"] = 465.76
+		if pc.get("speicherplatz") != null:
+			# Auftrag 3.9: kleinere SSD, fast voll
+			hw["ssd"] = "Kronwerk NVMe SSD 500 GB"
 			hw["gb"] = 465.76
 		if pc.get("flashback") != null:
 			hw["bios"] = "Valtor UEFI %s" % pc.flashback.version + (", 12.11.2026" if pc.flashback.version == "1.50" else ", 12.03.2025")
@@ -401,7 +406,7 @@ static func _datentraeger(os) -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var zeilen := [
-		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(c * 0.74)],
+		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(_c_frei(os.pc, c))],
 		["(Datenträger 0 Partition 1)", "Einfach", "Basis", "", "Fehlerfrei (EFI-Systempartition)", "100 MB", "100 MB"],
 		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"]]
 	if hdd(os.pc):
@@ -452,7 +457,7 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	raster.add_theme_constant_override("h_separation", 24)
 	raster.add_theme_constant_override("v_separation", 12)
 	f.inhalt.add_child(raster)
-	var laufwerke := [["System (C:)", c, c * 0.74]]
+	var laufwerke := [["System (C:)", c, _c_frei(os.pc, c)]]
 	if hdd(os.pc):
 		laufwerke.append(["Daten (D:)", 1863.01, 712.4])
 	for lw in laufwerke:
@@ -466,13 +471,21 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 		balken.custom_minimum_size = Vector2(220, 12)
 		balken.value = 100.0 * (1.0 - lw[2] / lw[1])
 		balken.add_theme_stylebox_override("background", FensterOSFenster.stil(Color(0.88, 0.89, 0.91), 1, Color(0.75, 0.76, 0.78)))
-		balken.add_theme_stylebox_override("fill", FensterOSFenster.stil(Color(0.15, 0.55, 0.9), 1))
+		# wie im Explorer von Windows: unter 10 % frei wird der Balken rot
+		var knapp: bool = lw[2] / lw[1] < 0.1
+		balken.add_theme_stylebox_override("fill", FensterOSFenster.stil(Color(0.82, 0.18, 0.15) if knapp else Color(0.15, 0.55, 0.9), 1))
 		v.add_child(balken)
 		v.add_child(_label("%s frei von %s" % [_gb(lw[2]), _gb(lw[1])], 11, Color(0.42, 0.44, 0.48)))
 		h.add_child(v)
 		h.set_meta("laufwerk", lw[0])
 		raster.add_child(h)
 	f.set_meta("laufwerke", laufwerke.map(func(x): return x[0]))
+
+
+## Freier Platz auf C: – aus der Simulation (Auftrag 3.9), sonst ein aufgeräumtes System.
+static func _c_frei(pc, c: float) -> float:
+	var sp = pc.get("speicherplatz") if pc != null else null
+	return sp.frei() if sp != null else c * 0.74
 
 
 static func _gb(gb: float) -> String:
