@@ -572,6 +572,8 @@ static func _anzeige(os) -> FensterOSFenster:
 	f.text("Mehrere Bildschirme: %s" % (PROJEKTION_ANZEIGE[modus] if liste.size() > 1 else "–"))
 	if Game.fall and Game.fall.has_method("anzeige_gelesen"):
 		Game.fall.anzeige_gelesen(liste.size(), modus)
+	if os.pc and os.pc.has_method("aufloesung_fuer") and not liste.is_empty():
+		_aufloesung_zeile(os, f, liste[0])
 	var knoepfe: Array = []
 	for m in PROJEKTION_ANZEIGE:
 		var mo: String = m
@@ -583,6 +585,36 @@ static func _anzeige(os) -> FensterOSFenster:
 	f.inhalt.add_child(_knopfleiste(knoepfe.slice(0, 2)))
 	f.inhalt.add_child(_knopfleiste(knoepfe.slice(2, 4)))
 	return f
+
+
+const AUFLOESUNGEN := ["2560 × 1440", "1920 × 1080", "1280 × 1024", "1280 × 720", "1024 × 768"]
+
+
+## Bildschirmauflösung des ersten Bildschirms mit Empfehlung (native Auflösung) und Auswahl (6.9).
+static func _aufloesung_zeile(os, f: FensterOSFenster, mon) -> void:
+	var a: String = os.pc.aufloesung_fuer(mon)
+	f.text("Bildschirmauflösung: %s%s" % [a, "  (empfohlen)" if a == mon.nativ() else "   – empfohlen: %s" % mon.nativ()])
+	if Game.fall and Game.fall.has_method("aufloesung_gelesen"):
+		Game.fall.aufloesung_gelesen(a, mon.nativ())
+	var knoepfe: Array = []
+	for w in AUFLOESUNGEN:
+		var wert: String = w
+		if wert == "2560 × 1440" and mon.nativ() != wert:
+			continue   # höher als das Panel kann, bietet Fenster OS nicht an
+		var b := FensterOSFenster.knopf(wert + (" (empfohlen)" if wert == mon.nativ() else ""))
+		b.pressed.connect(func():
+			os.pc.aufloesung = "" if wert == mon.nativ() else wert
+			Game.add_time(15)
+			if Game.fall:
+				Game.fall.log_event("Bildschirmauflösung auf %s gestellt" % wert)
+				if Game.fall.has_method("aufloesung_gesetzt"):
+					Game.fall.aufloesung_gesetzt(wert, mon.nativ())
+			mon.refresh(os.pc)
+			f.schliessen())
+		knoepfe.append(b)
+	f.inhalt.add_child(_knopfleiste(knoepfe.slice(0, 2)))
+	if knoepfe.size() > 2:
+		f.inhalt.add_child(_knopfleiste(knoepfe.slice(2, 4)))
 
 
 const LAYOUT_NAMEN := {"DEU": "Deutsch (Deutschland) – Tastatur Deutsch", "ENG": "Englisch (USA) – Tastatur US"}

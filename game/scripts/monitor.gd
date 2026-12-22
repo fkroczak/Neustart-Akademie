@@ -22,6 +22,8 @@ var eingang := "auto"    ## Eingangswahl im Monitormenü: "auto" oder ein Eingan
 var zweitbildschirm := false   ## zweiter Bildschirm eines Arbeitsplatzes (Win+P wirkt auf ihn, 6.2)
 var artefakte := false  ## Quelle liefert Bildfehler (bunte Streifen, defekter Grafikspeicher, 2.7)
 var _streifen: Node3D
+var unschaerfe: Array = []   ## Gründe für ein unscharfes Bild der Quelle: "skaliert" (nicht native Auflösung), "schatten" (VGA-Geisterbild), 6.9
+var _unscharf: Node3D
 
 
 func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Monitor:
@@ -229,7 +231,28 @@ func refresh(pc) -> void:
 	if st == "desktop" and Game.net:
 		inp += "|" + Game.net.status_short(pc)
 	artefakte = art and st in ["post", "bios", "boot", "desktop"]
+	unschaerfe = pc.bild_unschaerfe(src[1], self) if st == "desktop" and pc != null and pc.has_method("bild_unschaerfe") else []
 	_set_screen(st, inp)
+
+
+## Native Auflösung des Panels: nur sie wird ohne Skalierung (scharf) dargestellt.
+func nativ() -> String:
+	if "4:3" in model_name:
+		return "1280 × 1024"
+	if "27" in model_name:
+		return "2560 × 1440"
+	return "1920 × 1080"
+
+
+## Signal, das gerade anliegt (Monitormenü „Information“), z. B. „VGA · 1024 × 768 · 60 Hz“.
+func signal_text() -> String:
+	if not shows_desktop() or _pc == null:
+		return ""
+	var src = current_source(_pc)
+	if src == null:
+		return ""
+	var a: String = _pc.aufloesung_fuer(self) if _pc.has_method("aufloesung_fuer") else nativ()
+	return "%s · %s · 60 Hz" % [str(src[0].label_text).split("Eingang ")[-1], a]
 
 
 ## Bildschirmmitte (Welt) und Richtung zum Betrachter (aus dem Bildschirm heraus), für den Bildschirmmodus.
@@ -255,7 +278,7 @@ func zeigt_firmware() -> bool:
 
 
 func _set_screen(st: String, inp: String) -> void:
-	var key := st + "|" + inp + ("|A" if artefakte else "")
+	var key := st + "|" + inp + ("|A" if artefakte else "") + ("|U" + ",".join(unschaerfe) if not unschaerfe.is_empty() else "")
 	# Veränderliche Inhalte (UEFI-Auswahl, Uhr am Desktop) erneuern die Anzeige
 	if _pc and st == "bios" and _pc.has_method("bios_text"):
 		key += "|" + _pc.bios_text()
@@ -313,12 +336,46 @@ func _set_screen(st: String, inp: String) -> void:
 		_screen_mat.albedo_color = Color.WHITE
 	_screen_label.visible = not bild
 	_streifen_zeigen(artefakte)
+	_unscharf_zeigen(bild)
 	_screen_label.modulate = Color(0.75, 0.75, 0.78) if st in ["nocable", "nosignal"] else Color.WHITE
 	# Konsolen (Eingabeaufforderung der Wiederherstellung) linksbündig wie ein echtes Textterminal
 	var links: bool = st == "bios" and _pc != null and _pc.has_method("bios_linksbuendig") and _pc.bios_linksbuendig()
 	_screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if links else HORIZONTAL_ALIGNMENT_CENTER
 	# Label3D richtet links am Ursprung aus: Ursprung an den linken Rand des Textfelds (aus Sicht des Betrachters lokal +X)
 	_screen_label.position.x = _screen_label.width * _screen_label.pixel_size * 0.5 if links else 0.0
+
+
+## Unscharfes Bild (6.9): Nicht-native Auflösung wird hochskaliert (weiche, leicht verwischte Schrift),
+## ein schlechtes analoges VGA-Kabel zeigt rechts neben Kanten einen Schatten (Geisterbild). Halbtransparente
+## Kopien des Desktops, leicht versetzt vor dem Bild.
+func _unscharf_zeigen(bild: bool) -> void:
+	if _unscharf:
+		_unscharf.queue_free()
+		_unscharf = null
+	if not bild or unschaerfe.is_empty():
+		return
+	_unscharf = Node3D.new()
+	_screen_label.get_parent().add_child(_unscharf)
+	var kopien: Array = []
+	if "skaliert" in unschaerfe:
+		kopien += [[Vector2(0.0012, 0.0008), 0.34], [Vector2(-0.0012, -0.0008), 0.34]]
+	if "schatten" in unschaerfe:
+		kopien.append([Vector2(-0.003, 0.0), 0.28])   # aus Sicht des Betrachters rechts (lokal −X)
+	for k in kopien:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		var d: Vector2 = k[0]
+		q.size = screen_size - Vector2(absf(d.x), absf(d.y)) * 2.0   # Kopie bleibt innerhalb der Bildfläche
+		mi.mesh = q
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = _screen_mat.albedo_texture
+		m.albedo_color = Color(1, 1, 1, k[1])
+		mi.material_override = m
+		mi.position = Vector3(k[0].x, k[0].y, -0.0183)
+		mi.rotation_degrees.y = 180
+		_unscharf.add_child(mi)
 
 
 ## Bildfehler wie bei defektem Grafikspeicher: waagerechte Farbstreifen und Klötzchen über dem Bild (2.7).
@@ -365,4 +422,9 @@ func _inspect() -> String:
 	t += ", ".join(names)
 	t += "\nStrom: " + ("liegt an" if has_power() else "KEIN STROM – Kaltgerätekabel und Steckdose prüfen")
 	t += "\nAnzeige: " + (status_text() if status_text() != "" else "dunkel")
+	var sig := signal_text()
+	if sig != "":
+		t += "\nMonitormenü – Information: " + sig + " (empfohlen: %s)" % nativ()
+		if Game.fall and Game.fall.has_method("monitor_signal"):
+			Game.fall.monitor_signal(self, sig)
 	return t

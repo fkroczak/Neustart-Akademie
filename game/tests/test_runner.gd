@@ -182,6 +182,8 @@ func _ready() -> void:
 		_run510.call_deferred()
 	elif Game.auftrag == "6.7":
 		_run67.call_deferred()
+	elif Game.auftrag == "6.9":
+		_run69.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -7381,6 +7383,115 @@ func _shot_monitore62(name: String) -> void:
 
 func _check_fortschritt62(medal: String) -> void:
 	check(Auftraege.medaille("6.2") == medal, "Fortschritt gespeichert: 6.2 = %s (%s)" % [medal, Auftraege.medaille("6.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.9 „Bild ist unscharf und flimmert“
+
+func _run69() -> void:
+	await wait(0.3)
+	var f: Fall69 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[0]
+	var pc: OfficePC = Game.pc
+	var mon: Monitor = wb.monitor
+	check(f is Fall69 and pc.bauform == "alt" and pc.port("vga") != null and pc.port("hdmi") == null, "Auftrag 6.9: alter PC mit VGA/DVI an Werkbank 1")
+	for q in Fall69.FRAGEN_69:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 1 startet")
+	await wait(1.5)
+	check(mon.shows_desktop() and "skaliert" in mon.unschaerfe and "schatten" in mon.unschaerfe, "Desktop unscharf: skaliert und VGA-Schatten (%s)" % [mon.unschaerfe])
+	check(mon.nativ() == "1280 × 1024" and "VGA" in mon.signal_text() and "1024 × 768" in mon.signal_text(), "Monitormenü: %s" % mon.signal_text())
+	if mode == "shot":
+		f.on_monitor_click(mon)
+		Game.hud.bildschirm.os.starten("explorer")
+		await wait(0.3)
+		Game.hud.bildschirm.verlassen()
+		await _shot_monitor69("6_9_01_unscharf")
+	if mode == "keine":
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "monitor": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Monitor bestellt statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt69("keine")
+		_finish()
+		return
+	if gm:
+		var t: String = mon._inspect()
+		check(f.signal_gesehen and "empfohlen: 1280 × 1024" in t, "Nahansicht: Signal VGA · 1024 × 768, empfohlen 1280 × 1024")
+	f.on_monitor_click(mon)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var an: FensterOSFenster = fos.starten("desk")
+	await wait(0.2)
+	check(an != null and f.aufloesung_gesehen, "desk.cpl: 1024 × 768, empfohlen 1280 × 1024")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_9_02_anzeige")
+	var knopf = _finde(an, Button, "1280 × 1024 (empfohlen)")
+	check(knopf != null, "Knopf „1280 × 1024 (empfohlen)“")
+	(knopf as Button).pressed.emit()
+	await wait(0.4)
+	check(pc.aufloesung == "" and mon.unschaerfe == ["schatten"], "Native Auflösung: nur noch der VGA-Schatten (%s)" % [mon.unschaerfe])
+	bs.verlassen()
+	await wait(0.3)
+	if mode == "bronze":
+		pc.vga_schatten = false   # anderes, kurzes VGA-Kabel: scharf genug, aber weiter analog
+		await wait(0.4)
+		check(mon.unschaerfe.is_empty() and not f._richtig(), "Kurzes VGA-Kabel: scharf, aber analog")
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Analog geblieben, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt69("bronze")
+		_finish()
+		return
+	# Auf DVI-D umstecken
+	wb.cables["vga"].plug_a.pull_out(null)
+	wb.cables["vga"].plug_b.pull_out(null)
+	check(pc.port("dvi").try_insert(wb.cables["dvi"].plug_a) and mon.port_by_type("dvi").try_insert(wb.cables["dvi"].plug_b), "DVI-D-Kabel an PC und Monitor")
+	await wait(0.6)
+	check(mon.shows_desktop() and mon.unschaerfe.is_empty() and f._richtig(), "DVI-D in 1280 × 1024: Bild scharf")
+	mon._inspect()
+	check(f.getestet and "DVI-D" in mon.signal_text(), "Funktionstest: Monitormenü %s" % mon.signal_text())
+	if mode == "shot":
+		await _shot_monitor69("6_9_03_scharf")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt69(r["medal"])
+	if mode == "shot":
+		await _shot("6_9_04_ergebnis")
+	_finish()
+
+
+## Nahaufnahme des 19"-Monitors von Werkbank 1 mit eigener Kamera.
+func _shot_monitor69(name: String) -> void:
+	Engine.time_scale = 1.0
+	var mon: Monitor = Game.benches[0].monitor
+	var pose: Array = mon.bildschirm_pose()
+	var cam := Camera3D.new()
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	await _nah(cam, name, pose[0] + pose[1] * 0.42, pose[0])
+	await _nah(cam, name + "_nah", pose[0] + pose[1] * 0.14 + Vector3(0, 0.03, 0), pose[0] + Vector3(0, 0.03, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt69(medal: String) -> void:
+	check(Auftraege.medaille("6.9") == medal, "Fortschritt gespeichert: 6.9 = %s (%s)" % [medal, Auftraege.medaille("6.9")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.3 „Scannen in den Ordner geht nicht“

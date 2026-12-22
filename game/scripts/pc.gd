@@ -251,6 +251,8 @@ var audio: PcAudio = null   ## Sound und Mikrofonzugriff (6.6), null = alles in 
 var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 var dns_fest := ""  ## fest eingetragener DNS-Server (leer = automatisch per DHCP), 5.6
 var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); richtig ist die Firewall 10.20.0.1
+var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer = empfohlen (native des Monitors), 6.9
+var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".
@@ -266,6 +268,21 @@ func bild_modus(mon) -> String:
 
 
 ## Erkannte Bildschirme an diesem PC (Kabel steckt, Monitor hat Strom; die Eingangswahl des Monitors spielt keine Rolle).
+## Auflösung, die Fenster OS an diesen Monitor schickt.
+func aufloesung_fuer(mon) -> String:
+	return aufloesung if aufloesung != "" else mon.nativ()
+
+
+## Warum das Bild auf diesem Monitor unscharf ist (leer = scharf): "skaliert", "schatten".
+func bild_unschaerfe(p: Port, mon) -> Array:
+	var r: Array = []
+	if aufloesung_fuer(mon) != mon.nativ():
+		r.append("skaliert")
+	if vga_schatten and p != null and p.port_type == "vga":
+		r.append("schatten")
+	return r
+
+
 func erkannte_bildschirme() -> Array:
 	var liste: Array = []
 	for m in Game.monitors:
