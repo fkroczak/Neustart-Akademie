@@ -111,6 +111,8 @@ func status_am_pc() -> String:
 
 func bedienfeld() -> void:
 	Game.add_time(10)
+	if Game.fall and Game.fall.has_method("drucker_bedienfeld"):
+		Game.fall.drucker_bedienfeld(ip)
 	var t := "Display:  %s\n\nTCP/IPv4:  %s\nAdresse:  %s\nSubnetzmaske:  255.255.255.0\nGateway:  10.20.0.1\n\nZähler: %d Seiten" % [status_display(), "DHCP (automatisch)" if dhcp else "Manuell", ip, seiten]
 	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, [
 		["Scannen > In Ordner (%s)" % scan_pfad, func(): scannen(); bedienfeld()],

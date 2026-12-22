@@ -211,6 +211,13 @@ static func ip_daten(pc) -> Dictionary:
 		return {"art": "getrennt"}
 	match int(st["vlan"]):
 		20:
+			var fest: String = str(pc.get("ip_fest")) if pc != null and pc.get("ip_fest") != null else ""
+			if fest != "":
+				var dr: Drucker = Game.net.drucker
+				if dr != null and dr.ip == fest:
+					# Adresskonflikt (5.5): Fenster OS verwirft die Adresse und nimmt eine APIPA-Adresse, wie Windows
+					return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": "", "vlan": 20, "duplikat": fest}
+				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": "10.20.0.1", "dns": "10.20.0.1", "suffix": "", "vlan": 20}
 			if Game.net.dhcp != null:
 				var dh: WerkstattDHCP = Game.net.dhcp
 				dh.automatisch(hostname(pc), _mac(pc))
@@ -253,16 +260,19 @@ static func ipconfig(pc, alles: bool) -> String:
 		return t
 	t += "   Verbindungsspezifisches DNS-Suffix: %s\n" % d.get("suffix", "")
 	if alles:
-		t += "   Beschreibung. . . . . . . . . . . : %s\n   Physische Adresse . . . . . . . . : %s\n   DHCP aktiviert. . . . . . . . . . : Ja\n   Autokonfiguration aktiviert . . . : Ja\n" % [adapter_name(pc), _mac(pc)]
+		var dhcp_an: bool = not d.get("statisch", false) and not d.has("duplikat")
+		t += "   Beschreibung. . . . . . . . . . . : %s\n   Physische Adresse . . . . . . . . : %s\n   DHCP aktiviert. . . . . . . . . . : %s\n   Autokonfiguration aktiviert . . . : Ja\n" % [adapter_name(pc), _mac(pc), "Ja" if dhcp_an else "Nein"]
 	t += "   Verbindungslokale IPv6-Adresse  . : fe80::4b57:1aff:fe3c:5e%12\n"
-	if d["art"] == "apipa":
+	if d.has("duplikat") and alles:
+		t += "   IPv4-Adresse  . . . . . . . . . . : %s(Duplikat)\n   Autokonfiguration IPv4-Adresse  . : %s(Bevorzugt)\n" % [d["duplikat"], d["ip"]]
+	elif d["art"] == "apipa":
 		t += "   Autokonfiguration IPv4-Adresse  . : %s\n" % d["ip"]
 	else:
 		t += "   IPv4-Adresse  . . . . . . . . . . : %s\n" % d["ip"]
 	t += "   Subnetzmaske  . . . . . . . . . . : %s\n" % d["maske"]
 	t += "   Standardgateway . . . . . . . . . : %s\n" % d["gateway"]
 	if alles:
-		if d["art"] == "dhcp":
+		if d["art"] == "dhcp" and not d.get("statisch", false):
 			t += "   DHCP-Server . . . . . . . . . . . : %s\n" % d["gateway"]
 		t += "   DNS-Server  . . . . . . . . . . . : %s\n" % d["dns"]
 	return t

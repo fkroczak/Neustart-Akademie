@@ -5,6 +5,8 @@ extends RefCounted
 ## Lizenzen sind gezählt; wer ausscheidet, dessen Postfach wird erst in ein freigegebenes Postfach umgewandelt
 ## (braucht bis 50 GB keine Lizenz), dann wird die Lizenz frei. Lizenz ohne Umwandeln entziehen = Postfach wird
 ## nach 30 Tagen endgültig gelöscht. Zugriff auf freigegebene Postfächer: Vollzugriff, „Senden als“.
+## Mehrstufige Anmeldung (MFA) je Benutzer: Authenticator-App auf einem Gerät; „Erneute Registrierung verlangen“
+## löscht die Methode, „Sitzungen widerrufen“ meldet alle Geräte ab (4.8). Anmeldeprotokoll in `anmeldungen`.
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -16,6 +18,8 @@ var benutzer: Array = []
 ## Freigegebene Postfächer: Name -> {adresse, vollzugriff: [upn], senden_als: [upn]}
 var freigegeben := {}
 var protokoll: Array = []
+## Anmeldeprotokoll: [Zeit, upn, Gerät/App, Ergebnis]
+var anmeldungen: Array = []
 
 
 static func neu() -> KundenWolke:
@@ -35,7 +39,7 @@ static func neu() -> KundenWolke:
 
 static func _b(anzeige: String, sam: String, lizenz: bool) -> Dictionary:
 	return {"anzeige": anzeige, "upn": "%s@%s" % [sam, MANDANT], "lizenz": lizenz, "postfach": "Benutzer" if lizenz else "",
-		"aktiv": true, "loeschung": false}
+		"aktiv": true, "loeschung": false, "mfa": "App", "mfa_geraet": "Handy", "sitzungen": 2}
 
 
 func finde(upn: String) -> Variant:
@@ -104,6 +108,29 @@ func zugriff_setzen(postfach: String, upn: String, voll: bool, senden: bool) -> 
 			l.erase(u)
 	Game.add_time(Peripherie.eingabe_zeit(20))
 	_log("Postfachberechtigung", u, "%s: Vollzugriff %s, Senden als %s" % [postfach, "ja" if voll else "nein", "ja" if senden else "nein"])
+
+
+## MFA: „App“ (registriert), „neu“ (Registrierung bei der nächsten Anmeldung), „aus“ (ausgenommen, unsicher).
+func mfa_neu_registrieren(upn: String) -> void:
+	var b = finde(upn)
+	b["mfa"] = "neu"
+	b["mfa_geraet"] = ""
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_log("Erneute MFA-Registrierung verlangt", b["upn"])
+
+
+func mfa_ausnehmen(upn: String) -> void:
+	var b = finde(upn)
+	b["mfa"] = "aus"
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_log("Von der mehrstufigen Anmeldung ausgenommen", b["upn"])
+
+
+func sitzungen_widerrufen(upn: String) -> void:
+	var b = finde(upn)
+	b["sitzungen"] = 0
+	Game.add_time(Peripherie.eingabe_zeit(15))
+	_log("Alle Sitzungen widerrufen", b["upn"], "alle Geräte müssen sich neu anmelden")
 
 
 func _log(art: String, upn: String, detail := "") -> void:

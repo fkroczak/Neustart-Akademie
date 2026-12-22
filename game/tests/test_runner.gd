@@ -90,6 +90,8 @@ func _ready() -> void:
 		_run46.call_deferred()
 	elif Game.auftrag == "4.7":
 		_run47.call_deferred()
+	elif Game.auftrag == "4.8":
+		_run48.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -98,6 +100,8 @@ func _ready() -> void:
 		_run53.call_deferred()
 	elif Game.auftrag == "5.4":
 		_run54.call_deferred()
+	elif Game.auftrag == "5.5":
+		_run55.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -108,6 +112,8 @@ func _ready() -> void:
 		_run64.call_deferred()
 	elif Game.auftrag == "7.1":
 		_run71.call_deferred()
+	elif Game.auftrag == "7.2":
+		_run72.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6855,3 +6861,273 @@ func _shot_raid71(name: String) -> void:
 
 func _check_fortschritt71(medal: String) -> void:
 	check(Auftraege.medaille("7.1") == medal, "Fortschritt gespeichert: 7.1 = %s (%s)" % [medal, Auftraege.medaille("7.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.2 „Ersatzplatte wird nicht übernommen“
+
+func _run72() -> void:
+	await wait(0.3)
+	var f: Fall72 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var raid: ServerRaid = f.raid
+	check(f is Fall72 and raid != null and raid.status() == "Degraded" and raid.zustand[2] == "fremd", "Auftrag 7.2: RAID 6 Degraded, Laufwerk 3 fremd")
+	check(raid.zustand[4] == "ok", "Laufwerk 5 in Ordnung (nicht 7.1)")
+	for q in Fall72.FRAGEN_72:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "keine":
+		f.ask_question("stecken")
+		raid.ziehen(2)
+		raid.einsetzen(2)
+		check(raid.zustand[2] == "fremd" and raid.status() == "Degraded", "Neu gesteckt: bleibt fremd, kein Rebuild")
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur neu gesteckt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt72("keine")
+		_finish()
+		return
+	f.bmc()
+	check(f.log_gelesen, "Fernwartung gelesen: Laufwerk 3 fremd")
+	if mode == "shot":
+		await _shot("7_2_01_fremd")
+	if mode == "silber":
+		f.importieren(2)
+		check(raid.zustand[2] == "alt_vd" and f.importiert and raid.status() == "Degraded", "Importiert: VD_ALT offline, weiter Degraded")
+		check(f.malus.size() >= 1, "Import kostet Punkte")
+		f.alt_loeschen(2)
+	else:
+		f.loeschen(2)
+	check(raid.zustand[2] == "bereit", "Laufwerk 3 bereit (unkonfiguriert)")
+	check(f.herkunft_vor_loeschen == gm, "Herkunft vor dem Löschen geklärt: %s" % gm)
+	f.hotspare(2)
+	check(f._getauscht() and raid.status().begins_with("Rebuild"), "Hot-Spare zugewiesen, Rebuild läuft")
+	if mode == "shot":
+		await _shot("7_2_02_rebuild")
+		await wait(0.5)
+		await _shot_raid71("7_2_03_einschuebe")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Rebuild-Prüfung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt72("bronze")
+		_finish()
+		return
+	raid.vorspulen()
+	check(raid.status() == "Optimal", "Rebuild abgeschlossen: Optimal")
+	f.bmc()
+	check(f.optimal_geprueft, "Fernwartung: „Optimal“ geprüft")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt72(r["medal"])
+	if mode == "shot":
+		await _shot("7_2_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt72(medal: String) -> void:
+	check(Auftraege.medaille("7.2") == medal, "Fortschritt gespeichert: 7.2 = %s (%s)" % [medal, Auftraege.medaille("7.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.8 „Handy gestohlen, Anmeldung will den Code“
+
+func _run48() -> void:
+	await wait(0.3)
+	var f: Fall48 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("s.lorenz")
+	check(f is Fall48 and b["mfa"] == "App" and b["sitzungen"] == 3 and w.anmeldungen.size() >= 5, "Auftrag 4.8: s.lorenz mit MFA-App, 3 Sitzungen, Anmeldeprotokoll")
+	for q in Fall48.FRAGEN_48:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ausweis"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("aus")
+		bs.verlassen()
+		f.save_doc({"fa": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, MFA-Abschaltung behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt48("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke" and wf.has_meta("zeigen"), "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if gm:
+		_wolke_seite46(wf, "Anmeldeprotokoll")
+		check(f.protokoll_gelesen, "Anmeldeprotokoll gelesen")
+		var t: Tree = wf.get_meta("liste")
+		var gefunden := false
+		for it in t.get_root().get_children():
+			if it.get_text(0) == "20.12. 22:14" and it.get_text(3).begins_with("Erfolgreich"):
+				gefunden = true
+		check(gefunden, "Protokoll zeigt Anmeldung vom gestohlenen Handy (20.12. 22:14)")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_8_01_anmeldeprotokoll")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "s.lorenz"), "s.lorenz in Aktive Benutzer")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "wolke_mfa", "Dialog Authentifizierungsmethoden offen")
+	var fe: Dictionary = d.get_meta("felder")
+	if mode == "bronze":
+		fe["aus"].pressed.emit()
+		check(b["mfa"] == "aus" and f.malus.size() >= 1, "Von MFA ausgenommen: Abzug")
+	else:
+		fe["neu"].pressed.emit()
+		check(b["mfa"] == "neu", "Erneute MFA-Registrierung verlangt")
+		if gm:
+			fe["sitzungen"].pressed.emit()
+			check(b["sitzungen"] == 0 and f.widerrufen, "Alle Sitzungen widerrufen")
+	if mode == "shot":
+		await _os_bild(fos, "4_8_02_methoden")
+	d.schliessen()
+	bs.verlassen()
+	f.handy_testen()
+	Game.hud.close_dialog()
+	if mode == "bronze":
+		check(not f.getestet, "Ohne MFA kein echter Funktionstest")
+		f.save_doc({"fa": true, "id": true, "aus": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "MFA abgeschaltet: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt48("bronze")
+		_finish()
+		return
+	check(f.getestet and b["mfa"] == "App" and b["mfa_geraet"] == "Handy (neu)", "App am neuen Handy eingerichtet, Anmeldung getestet")
+	f.save_doc({"fa": true, "id": true, "befund": gm, "inst": true, "sitz": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt48(r["medal"])
+	if mode == "shot":
+		await _shot("4_8_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt48(medal: String) -> void:
+	check(Auftraege.medaille("4.8") == medal, "Fortschritt gespeichert: 4.8 = %s (%s)" % [medal, Auftraege.medaille("4.8")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.5 „Neuer PC hat kein Netz (IP-Konflikt)“
+
+func _run55() -> void:
+	await wait(0.3)
+	var f: Fall55 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var dr: Drucker = Game.net.drucker
+	check(f is Fall55 and pc.ip_fest == "10.20.0.20" and dr.ip == Drucker.FEST, "Auftrag 5.5: PC fest auf 10.20.0.20, Drucker ebenfalls")
+	for q in Fall55.FRAGEN_55:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ip"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var d0 := FensterCmd.ip_daten(pc)
+	check(d0["art"] == "apipa" and d0.get("duplikat", "") == "10.20.0.20" and f.gemeldet, "Adresskonflikt: APIPA, Meldung in Fenster OS")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_5_01_konflikt")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("umstellen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kabel getauscht behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt55("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "ipconfig /all")
+		check(f.befund_ip and "10.20.0.20(Duplikat)" in t0 and "169.254.81.23(Bevorzugt)" in t0 and "DHCP aktiviert. . . . . . . . . . : Nein" in t0, "ipconfig /all: Duplikat, APIPA bevorzugt, DHCP aus")
+		if mode == "shot":
+			_cmd23(bs, fos, "cls")
+			bs.tippen("ipconfig /all")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_5_02_ipconfig")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		dr.bedienfeld()
+		check(f.drucker_geprueft, "Bedienfeld des Druckers: 10.20.0.20 manuell")
+		Game.hud.close_dialog()
+		f.on_monitor_click(wb.monitor)
+	if mode == "bronze":
+		# Falle: Drucker umstellen – der PC hat Netz, aber der Drucker ist für alle anderen weg
+		bs.verlassen()
+		dr.manuell_setzen("10.20.0.55")
+		Game.hud.close_dialog()
+		check(f.drucker_umgestellt and f.malus.size() >= 1, "Drucker umgestellt: Abzug")
+		check(FensterCmd.ip_daten(pc)["art"] == "dhcp" and not f._sauber(), "PC hat Netz, Lösung aber nicht sauber")
+		f.save_doc({"fa": true, "druckerip": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Drucker umgestellt: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt55("bronze")
+		_finish()
+		return
+	fos.starten("ncpa")
+	var nf: FensterOSFenster = fos.oberstes()
+	check(nf != null and "Adresskonflikt" in str(nf.get_meta("status", "")), "ncpa.cpl: IP-Adresskonflikt erkannt")
+	_finde(nf, Button, "Eigenschaften (IPv4) …").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "ipv4", "Eigenschaften von TCP/IPv4 offen")
+	var fe: Dictionary = d.get_meta("felder")
+	check(fe["manuell"].button_pressed and fe["ip"].text == "10.20.0.20", "Feste Adresse 10.20.0.20 eingetragen")
+	if mode == "shot":
+		await _os_bild(fos, "5_5_03_ipv4")
+	fe["auto"].button_pressed = true
+	fe["ok"].pressed.emit()
+	check(pc.ip_fest == "" and FensterCmd.ip_daten(pc)["art"] == "dhcp", "IPv4 automatisch: PC bekommt eine Adresse per DHCP")
+	await _fenster_schliessen32(fos)
+	var t1 := _cmd23(bs, fos, "ipconfig")
+	check("10.20.0.57" in t1 and f.test_ip, "ipconfig: 10.20.0.57")
+	var t2 := _cmd23(bs, fos, "ping fs01")
+	check("Antwort von 10.20.0.10" in t2 and f.test_ping, "ping fs01 erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "5_5_04_ping")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt55(r["medal"])
+	if mode == "shot":
+		await _shot("5_5_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt55(medal: String) -> void:
+	check(Auftraege.medaille("5.5") == medal, "Fortschritt gespeichert: 5.5 = %s (%s)" % [medal, Auftraege.medaille("5.5")])
