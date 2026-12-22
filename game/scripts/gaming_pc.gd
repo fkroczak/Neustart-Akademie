@@ -64,6 +64,8 @@ var montage: Montage = null
 ## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
 var cpu_da := true
 var gpu_da := true
+## Grafikspeicher (VRAM) der Karte defekt: bunte Streifen schon im POST-Bild (Auftrag 2.7)
+var gpu_vram_defekt := false
 var _cpu_mesh: MeshInstance3D
 var _gpu_knoten: Node3D
 var _gpu_rueck: Array = []
@@ -897,6 +899,11 @@ func nic_aktiv() -> Port:
 func liefert_bild(p: Port) -> bool:
 	# Mit Grafikkarte schaltet das UEFI die iGPU ab; ohne Karte liefern die Mainboard-Ausgänge
 	return p.video and p.device == self and p.get_meta("gpu", false) == gpu_da
+
+
+## Bildfehler (Artefakte) am Ausgang: defekter Grafikspeicher betrifft nur die Ausgänge der Karte (2.7).
+func bild_artefakte(p: Port) -> bool:
+	return gpu_vram_defekt and gpu_da and p.get_meta("gpu", false)
 
 
 func _start_post() -> void:

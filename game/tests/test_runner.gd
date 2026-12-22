@@ -60,6 +60,8 @@ func _ready() -> void:
 		_run25.call_deferred()
 	elif Game.auftrag == "2.6":
 		_run26.call_deferred()
+	elif Game.auftrag == "2.7":
+		_run27.call_deferred()
 	elif Game.auftrag == "3.1":
 		_run31.call_deferred()
 	elif Game.auftrag == "3.2":
@@ -7237,3 +7239,174 @@ func _run49() -> void:
 
 func _check_fortschritt49(medal: String) -> void:
 	check(Auftraege.medaille("4.9") == medal, "Fortschritt gespeichert: 4.9 = %s (%s)" % [medal, Auftraege.medaille("4.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 2.7 „Bunte Streifen auf dem Bild“
+
+func _run27() -> void:
+	await wait(0.3)
+	var f: Fall27 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var gt: GpuTausch = f.tausch
+	check(f is Fall27 and pc.gpu_vram_defekt and pc.gpu_da and gt != null, "Auftrag 2.7: Grafikspeicher defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall27.FRAGEN_27:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "probiert"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(gt.karton != null and gt.karton.get_parent() == wb, "Ersatzteilkarton steht auf der Werkbank")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.3)
+	check(pc.state == OfficePC.S.POST and m2.artefakte and f.streifen_gesehen, "Streifen schon im Startbildschirm (POST)")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		var ziel: Vector3 = m2.bildschirm_pose()[0]
+		var n: Vector3 = m2.bildschirm_pose()[1]
+		aim(Vector3(ziel.x, 0, ziel.z) + Vector3(n.x, 0, n.z).normalized() * 0.75, ziel)
+		await get_tree().physics_frame
+		aim(Game.player.global_position, ziel)
+		Game.hud.show_help(false)
+		await _shot("2_7_01_post_streifen")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet trotz Streifen")
+	await wait(1.0)
+	check(m2.shows_desktop() and m2.artefakte, "Desktop mit Streifen")
+	if mode == "shot":
+		f.on_monitor_click(m2)
+		await wait(0.4)
+		await _shot("2_7_02_desktop_streifen")
+		Game.hud.bildschirm.verlassen()
+		Engine.time_scale = 4.0
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true, "monitor": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Treiber und Monitor behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt27("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	gt.ausbauen()
+	check(pc.gpu_da, "Ohne Schraubendreher kein Ausbau")
+	f.werkzeug["Schraubendreher"] = true
+	gt.ausbauen()
+	check(pc.gpu_da, "Monitorkabel steckt noch an der Karte: kein Ausbau")
+	kab["dp"].plug_a.pull_out(null)
+	if mode == "bronze":
+		pc.press_power()   # Bronze: unter Strom gearbeitet – erst jetzt merken, dass er läuft
+		await wait(0.2)
+		gt.ausbauen()
+		check(pc.gpu_da, "PC läuft: kein Ausbau")
+		pc.force_off()
+		await wait(0.2)
+	gt.ausbauen()
+	check(not pc.gpu_da and gt.ausgebaut and not pc.gpu_strom.sitzt, "Grafikkarte ausgebaut")
+	if gm:
+		# Gegenprobe über die Prozessorgrafik: Monitor an HDMI der I/O-Blende
+		check(pc.port("hdmi").try_insert(kab["hdmi"].plug_a) if kab.has("hdmi") else false, "Monitor an HDMI des Mainboards")
+		var mh: Port = m2.port_by_type("hdmi")
+		check(mh != null and mh.try_insert(kab["hdmi"].plug_b), "HDMI-Kabel am Monitor")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker für die Gegenprobe")
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "Ohne Karte: Start über die Prozessorgrafik")
+		await wait(1.0)
+		check(f.gegenprobe and not m2.artefakte, "Gegenprobe: Bild ohne Streifen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			f.on_monitor_click(m2)
+			await wait(0.4)
+			await _shot("2_7_03_gegenprobe")
+			Game.hud.bildschirm.verlassen()
+			Engine.time_scale = 4.0
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		pw.plug_a.pull_out(null)
+		kab["hdmi"].plug_a.pull_out(null)
+		kab["hdmi"].plug_b.pull_out(null)
+	gt.entnehmen()
+	check(f.werkzeug.has(GpuTausch.ERSATZ), "Austauschkarte aus dem Karton")
+	gt.einsetzen()
+	check(pc.gpu_da and gt.neu and not pc.gpu_vram_defekt and not pc.gpu_strom.sitzt, "Austauschkarte steckt, 12V-2x6 noch offen")
+	if mode == "shot":
+		await _shot27_karte()
+	pc.gpu_strom.einrasten()
+	check(pc.gpu_strom.sitzt and f._behoben(), "12V-2x6 eingerastet")
+	check(f.strom_ok == (mode != "bronze") and f.esd_ok == gm, "Stromlos %s, ESD %s" % [f.strom_ok, f.esd_ok])
+	pc.toggle_side()
+	if pw.plug_a.state != "plugged":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a), "Monitor wieder an die Grafikkarte")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and not m2.artefakte, "Bild ohne Streifen")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt27("bronze")
+		_finish()
+		return
+	if gm:
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok and pc.state == OfficePC.S.RUNNING, "Belastungstest 10 min ohne Bildfehler")
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": gm, "gegen": gm, "inst": true, "test1": true, "last": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt27(r["medal"])
+	if mode == "shot":
+		await _shot("2_7_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt27(medal: String) -> void:
+	check(Auftraege.medaille("2.7") == medal, "Fortschritt gespeichert: 2.7 = %s (%s)" % [medal, Auftraege.medaille("2.7")])
+
+
+## Blick durchs offene Gehäuse auf die Austauschkarte und den offenen 12V-2x6-Stecker.
+func _shot27_karte() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	var k: Vector3 = pc.gpu_strom._led.global_position
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.5, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await wait(0.3)
+	await _shot("2_7_04_austauschkarte")
+	Engine.time_scale = 4.0
