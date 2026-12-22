@@ -184,6 +184,8 @@ func _ready() -> void:
 		_run67.call_deferred()
 	elif Game.auftrag == "6.9":
 		_run69.call_deferred()
+	elif Game.auftrag == "6.10":
+		_run610.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -955,7 +957,7 @@ func _bauformen_test() -> void:
 	var k: Dictionary = Tagesauftraege.zufallskunde(RandomNumberGenerator.new(), "2027-01-05", 1) if not Tagesauftraege.pool().is_empty() else {"anschluss": "standard"}
 	check(k.has("anschluss") and (k["anschluss"] == "standard" or k["geraet"] == Tagesauftraege.ANSCHLUSS_GERAET[k["anschluss"]]), "Laufkunde trägt den Anschluss (%s, %s)" % [k.get("anschluss", "?"), k.get("geraet", "?")])
 	check(arten.get("alt", 0) >= 5 and arten.get("usbc", 0) >= 5 and arten.get("standard", 0) >= 20, "Laufkunden: gelegentlich VGA/DVI und USB-C (%s)" % [arten])
-	for b in [["alt", 0, "vga", "dvi"], ["usbc", 2, "usbc", "usbc2"]]:
+	for b in [["alt", 0, "vga", "dvi"], ["usbc", 2, "usbc", "usbc"]]:
 		var wb: Workbench = Game.benches[b[1]]
 		var pc := OfficePC.new()
 		pc.bauform = b[0]
@@ -964,6 +966,8 @@ func _bauformen_test() -> void:
 		pc.rotation.y = wb.global_rotation.y
 		await get_tree().process_frame
 		check(pc.port(b[2]) != null and pc.port(b[3]) != null and pc.port("dp") == null and pc.port("hdmi") == null, "Bauform %s: Bildausgänge %s und %s, kein DP/HDMI" % [b[0], b[2], b[3]])
+		if b[0] == "usbc":
+			check(pc.port("usbc2") != null and not pc.liefert_bild(pc.port("usbc2")), "Bauform usbc: zweiter USB-C-Port nur Daten (kein DP)")
 		check(pc.liefert_bild(pc.port(b[2])) and pc.liefert_bild(pc.port(b[3])), "Bauform %s: beide Ausgänge liefern Bild" % b[0])
 		var kab: Dictionary = wb.cables
 		check(kab.has(b[2]) and pc.port(b[2]).try_insert(kab[b[2]].plug_a) and wb.monitor.port_by_type(b[2]).try_insert(kab[b[2]].plug_b), "Bauform %s: Kabel %s an den Monitor von Werkbank %d" % [b[0], b[2], b[1] + 1])
@@ -7492,6 +7496,113 @@ func _shot_monitor69(name: String) -> void:
 
 func _check_fortschritt69(medal: String) -> void:
 	check(Auftraege.medaille("6.9") == medal, "Fortschritt gespeichert: 6.9 = %s (%s)" % [medal, Auftraege.medaille("6.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
+
+func _run610() -> void:
+	await wait(0.3)
+	var f: Fall610 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[2]
+	var pc: OfficePC = Game.pc
+	var mon: Monitor = wb.monitor
+	var kk: Cable = f.kundenkabel
+	check(f is Fall610 and pc.bauform == "usbc" and pc.port("usbc2").plug == kk.plug_a, "Auftrag 6.10: Mini-PC, Ladekabel im Daten-Port")
+	for q in Fall610.FRAGEN_610:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "kabel"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Mini-PC startet")
+	await wait(1.5)
+	check(mon.shown.begins_with("nosignal"), "Monitor: Kein Signal (%s)" % mon.status_text())
+	if mode == "shot":
+		await _shot_ports610("6_10_01_anschluesse")
+	if mode == "keine":
+		f.ask_question("adapter")
+		f.save_doc({"fa": true, "adapter": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Adapter statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt610("keine")
+		_finish()
+		return
+	if gm:
+		var tp: String = pc.port("usbc2").get_inspect_text()
+		check(f.port_geprueft and "nur Daten" in tp, "Nahansicht Port: nur Daten")
+		var tk: String = kk.plug_a.get_inspect_text()
+		check(f.kabel_geprueft and "USB 2.0" in tk, "Nahansicht Stecker: Aufdruck USB 2.0 · 60 W")
+	# Gegenprobe 1: Kundenkabel am DP-Port – weiter kein Bild
+	kk.plug_a.pull_out(null)
+	check(pc.port("usbc").try_insert(kk.plug_a), "Kundenkabel an den Port mit DP-Symbol")
+	await wait(0.6)
+	check(mon.shown.begins_with("nosignal") and not f._behoben(), "Ladekabel am DP-Port: weiter kein Signal")
+	# Full-Featured-Kabel aus der Kabelkiste
+	kk.plug_a.pull_out(null)
+	kk.plug_b.pull_out(null)
+	var fk: Cable = wb.cables["usbc"]
+	check(pc.port("usbc").try_insert(fk.plug_a) and mon.port_by_type("usbc").try_insert(fk.plug_b), "Full-Featured-Kabel an PC und Monitor")
+	await wait(0.8)
+	check(mon.shows_desktop() and f._richtig(), "Desktop am Monitor")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test und Ticket: Bronze (%s)" % rb["medal"])
+		_check_fortschritt610("bronze")
+		_finish()
+		return
+	f.on_monitor_click(mon)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var an: FensterOSFenster = fos.starten("desk")
+	await wait(0.2)
+	check(an != null and f.getestet, "desk.cpl: Bildschirm erkannt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_10_02_anzeige")
+	bs.verlassen()
+	if mode == "shot":
+		await _shot_ports610("6_10_03_richtig")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt610(r["medal"])
+	if mode == "shot":
+		await _shot("6_10_04_ergebnis")
+	_finish()
+
+
+## Rückseite des Mini-PCs (für die Aufnahme umgedreht) mit eigener Kamera.
+func _shot_ports610(name: String) -> void:
+	Engine.time_scale = 1.0
+	var pc: OfficePC = Game.pc
+	pc.rotation.y += PI
+	await get_tree().process_frame
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 40
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var p: Port = pc.port("usbc")
+	var aus: Vector3 = p.global_transform.basis.z
+	var mitte: Vector3 = p.global_position.lerp(pc.port("usbc2").global_position, 0.5)
+	await _nah(cam, name, mitte + aus * 0.22 + Vector3(0, 0.05, 0), mitte + Vector3(0, -0.02, 0))
+	Game.hud.root.visible = true
+	cam.queue_free()
+	pc.rotation.y -= PI
+	await get_tree().process_frame
+
+
+func _check_fortschritt610(medal: String) -> void:
+	check(Auftraege.medaille("6.10") == medal, "Fortschritt gespeichert: 6.10 = %s (%s)" % [medal, Auftraege.medaille("6.10")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.3 „Scannen in den Ordner geht nicht“

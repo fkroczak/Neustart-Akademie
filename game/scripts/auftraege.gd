@@ -79,6 +79,7 @@ const KATALOG := [
 	{"id": "6.7", "kapitel": 6, "titel": "„Drucker druckt nur wirre Zeichen“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.8", "kapitel": 6, "titel": "„Dockingstation lädt das Notebook nicht“", "richtzeit": 20, "spielbar": false},
 	{"id": "6.9", "kapitel": 6, "titel": "„Bild ist unscharf und flimmert“", "richtzeit": 15, "spielbar": true},
+	{"id": "6.10", "kapitel": 6, "titel": "„Neuer Mini-PC, Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": true},
 	{"id": "7.1", "kapitel": 7, "titel": "„Server meldet defektes Laufwerk“", "richtzeit": 60, "spielbar": true},
 	{"id": "7.2", "kapitel": 7, "titel": "„Ersatzplatte wird nicht übernommen“", "richtzeit": 45, "spielbar": true},
 	{"id": "7.3", "kapitel": 7, "titel": "„Server startet nach RAM-Aufrüstung nicht“", "richtzeit": 40, "spielbar": true},

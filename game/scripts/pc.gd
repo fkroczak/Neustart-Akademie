@@ -163,10 +163,10 @@ func _build_rear() -> void:
 		"usbc":
 			# Moderner PC: Bild nur über USB-C mit DisplayPort-Alt-Mode (DP-Symbol), kein HDMI/DP
 			_port("usbc", "usbc", "USB-C 40 Gbit/s mit DisplayPort", Vector3(x1, 0.275, z), Vector2(0.009, 0.0035), BLACK, true, false, "USB-C mit DisplayPort-Alt-Mode (DP-Symbol daneben): liefert Bild über ein USB-C-Kabel.\nPasst an Monitore mit USB-C-Eingang (Werkbank 3).")
-			_port("usbc2", "usbc", "USB-C 40 Gbit/s mit DisplayPort", Vector3(x2, 0.275, z), Vector2(0.009, 0.0035), BLACK, true, false, "USB-C mit DisplayPort-Alt-Mode (DP-Symbol daneben), zweiter Bildausgang.")
-			for px in [x1, x2]:
-				var dp := Build.label(self, "DP", Vector3(px + 0.009, 0.275, z + 0.0005), 14, Color(0.85, 0.85, 0.85), 0.00025)
-				dp.rotation_degrees.y = 180
+			_port("usbc2", "usbc", "USB-C 10 Gbit/s (nur Daten)", Vector3(x2, 0.275, z), Vector2(0.009, 0.0035), BLACK, false, false, "USB-C 3.2 Gen 2, nur Daten und Laden – kein DP-Symbol, also kein Bild. Für Sticks, Festplatten, Headsets.")
+			# Aufdrucke neben den Buchsen, lesbar von hinten (Rückseite zeigt nach +Z); aus dieser Sicht liegt lokal +X rechts
+			Build.label(self, "DP", Vector3(x1 + 0.011, 0.275, z + 0.0005), 14, Color(0.85, 0.85, 0.85), 0.00025)
+			Build.label(self, "SS10", Vector3(x2 + 0.013, 0.275, z + 0.0005), 11, Color(0.85, 0.85, 0.85), 0.00025)
 			_port("usb2_1", "usb_a", "USB-A 2.0", Vector3(x1, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz. Ideal für Maus und Tastatur.")
 			_port("usb2_2", "usb_a", "USB-A 2.0", Vector3(x2, 0.25, z), Vector2(0.014, 0.006), BLACK, false, false, "USB 2.0 (480 Mbit/s), schwarz.")
 			_port("usb3_1", "usb_a", "USB-A 3.2 Gen 2", Vector3(x1, 0.225, z), Vector2(0.014, 0.006), USB3_BLUE, false, false, "USB 3.2 Gen 2 (10 Gbit/s).")
@@ -312,6 +312,9 @@ func has_power() -> bool:
 
 ## Liefert dieser Ausgang gerade ein Bild? Beim Office-PC jeder Bildausgang (iGPU).
 func liefert_bild(p: Port) -> bool:
+	# USB-C-Kabel mit nur USB-2.0-Adern (reine Ladekabel) führen keine Highspeed-Paare: kein DisplayPort-Alt-Mode (6.10)
+	if p.plug != null and p.plug.cable != null and p.plug.cable.get_meta("nur_usb2", false):
+		return false
 	return p.video and p.device == self
 
 
