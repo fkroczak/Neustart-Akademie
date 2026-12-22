@@ -42,6 +42,7 @@ const KATALOG := {
 	"intranet.kanzlei-berg.local": ["intranet", "Intranet Kanzlei Berg", "netz", 4],
 	"inetmgr": ["inetmgr", "Webserver-Manager", "verwaltung", 4],
 	"regedit": ["regedit", "Registrierungs-Editor", "verwaltung", 4],
+	"fsrm.msc": ["srvfsrm", "Ressourcen-Manager für Dateiserver", "verwaltung", 4],
 	"dns.domainhafen.de": ["registrar", "Domainhafen DNS-Verwaltung", "netz", 4],
 }
 
@@ -53,7 +54,7 @@ const ALIASE := {
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
 	"https://geraete.wolke365.de": "geraete.wolke365.de",
 	"https://intranet.kanzlei-berg.local": "intranet.kanzlei-berg.local", "intranet": "intranet.kanzlei-berg.local",
-	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr", "regedit.exe": "regedit",
+	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr", "regedit.exe": "regedit", "fsrm": "fsrm.msc",
 	"https://dns.domainhafen.de": "dns.domainhafen.de", "http://dns.domainhafen.de": "dns.domainhafen.de",
 }
 

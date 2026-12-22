@@ -224,6 +224,8 @@ func _ready() -> void:
 		_run432.call_deferred()
 	elif Game.auftrag == "4.33":
 		_run433.call_deferred()
+	elif Game.auftrag == "4.34":
+		_run434.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -673,7 +675,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr", "registrar"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr", "registrar", "srvfsrm"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -14051,3 +14053,99 @@ func _run433() -> void:
 
 func _check_fortschritt433(medal: String) -> void:
 	check(Auftraege.medaille("4.33") == medal, "Fortschritt gespeichert: 4.33 = %s (%s)" % [medal, Auftraege.medaille("4.33")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.34 „Speichern auf dem Server geht nicht mehr“
+func _run434() -> void:
+	await wait(0.3)
+	var f: Fall434 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var k: KundenKontingent = f.domaene.kontingent
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall434 and k.speichern(Fall434.SCHRIFTSATZ_GB) != "" and k.status().begins_with("Grenzwert"), "Auftrag 4.34: Kontingent voll, Speichern scheitert")
+	for q in Fall434.FRAGEN_434:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("weg")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		var t0: String = await _cmd23(bs, fos, "del \\\\srv-dc01\\scans\\_scan-eingang\\*kopie*")
+		check("Pfad nicht finden" in t0 and k.doppelte_gb > 0.0, "Falscher Pfad: nichts gelöscht")
+		if bs.aktiv:
+			bs.verlassen()
+		f.save_doc({"fa": true, "kopien": true, "test": true})
+		f.talk_customer()
+		f.lorenz_speichern()
+		Game.hud.close_dialog()
+		check(not f.test_ok, "Frau Lorenz: weiterhin 0x80070070")
+		var rk := f.handover()
+		check(rk["medal"] == "keine" and rk["false_claims"].size() == 2, "Nicht behoben: keine Medaille (%s)" % rk["medal"])
+		_check_fortschritt434("keine")
+		_finish()
+		return
+	fos.ausfuehren("fsrm.msc /computer=SRV-DC01")
+	var rf: FensterOSFenster = fos.oberstes()
+	check(rf != null and rf.id == "srvfsrm" and f.befund, "fsrm.msc /computer=SRV-DC01: Kontingent 100 %")
+	var fe: Dictionary = rf.get_meta("felder")
+	if gm:
+		fe["ereignisse"].pressed.emit()
+		check("12325" in (fe["ergebnis"] as Label).text, "Ereignis 12325 (SRMSVC)")
+		fe["bericht"].pressed.emit()
+		check(f.bericht and "Kopie (2)" in (fe["ergebnis"] as Label).text, "Speicherbericht: doppelte Kopien im Scan-Eingang")
+		if mode == "shot":
+			await _os_bild(fos, "4_34_01_fsrm")
+	await _fenster_schliessen32(fos)
+	if mode == "bronze":
+		var tb: String = await _cmd23(bs, fos, "del \"\\\\srv-dc01\\ablage\\mandanten\\_scan-eingang\\*.*\"")
+		check("Alle Dateien" in tb and f.scans_weg and f.malus.size() == 1, "Falle: alle Scans gelöscht (Abzug)")
+		if bs.aktiv:
+			bs.verlassen()
+		check(f._behoben() and not f._sauber(), "Speichern geht, aber Originale weg")
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Behoben ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt434("bronze")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "del \"\\\\SRV-DC01\\Ablage\\Mandanten\\_Scan-Eingang\\*Kopie*\"")
+	check("1.412 Dateien" in t1 and k.doppelte_gb == 0.0 and not k.originale_weg, "Nur die Kopien gelöscht")
+	if mode == "shot":
+		await _os_bild(fos, "4_34_02_del")
+	await _fenster_schliessen32(fos)
+	rf = fos.starten("srvfsrm")
+	(rf.get_meta("felder")["bearbeiten"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "fsrm_kontingent", "Dialog Kontingenteigenschaften")
+	var df: Dictionary = d.get_meta("felder")
+	(df["limit"] as LineEdit).text = "100"
+	if mode == "shot":
+		await _os_bild(fos, "4_34_03_dialog")
+	df["ok"].pressed.emit()
+	check(k.limit_gb == 100.0 and k.typ == "Hart" and k.status() == "OK" and f._sauber(), "Kontingent 100 GB, hart, Status OK")
+	if mode == "shot":
+		await _os_bild(fos, "4_34_04_ok")
+	if bs.aktiv:
+		bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "kopien": true, "limit": true, "test": true, "kunde": gm})
+	f.talk_customer()
+	f.lorenz_speichern()
+	check(f.test_ok, "Frau Lorenz speichert erfolgreich")
+	if gm:
+		f.inform()
+	Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.34: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt434(r["medal"])
+	if mode == "shot":
+		await _shot("4_34_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt434(medal: String) -> void:
+	check(Auftraege.medaille("4.34") == medal, "Fortschritt gespeichert: 4.34 = %s (%s)" % [medal, Auftraege.medaille("4.34")])
