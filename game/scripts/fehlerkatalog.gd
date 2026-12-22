@@ -582,7 +582,7 @@ const FEHLER := [
 		"pruefweg": "Port-Beschriftung, Kabelaufdruck, Gegenprobe mit Full-Featured-Kabel.",
 		"loesung": "Full-Featured-USB-C-Kabel am Port mit DP-Symbol.",
 		"richtzeit": 15, "auftrag": "6.10", "status": "spielbar", "geraet": "Mini-PC"},
-	{"id": "peri-trommel", "bereich": "peripherie", "stufe": 1,
+	{"id": "peri-trommel", "bereich": "hardware", "stufe": 1,
 		"titel": "„Ausdrucke haben Punkte im gleichen Abstand“",
 		"ursache": "Bildtrommel des Laserdruckers am Ende der Lebensdauer (30 214 Seiten), Oberfläche verkratzt.",
 		"symptom": "Graue Punkte senkrecht untereinander, alle 94 mm wiederholt.",
