@@ -68,6 +68,8 @@ func _ready() -> void:
 		_run33.call_deferred()
 	elif Game.auftrag == "3.4":
 		_run34.call_deferred()
+	elif Game.auftrag == "3.5":
+		_run35.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -4520,3 +4522,154 @@ func _run34() -> void:
 
 func _check_fortschritt34(medal: String) -> void:
 	check(Auftraege.medaille("3.4") == medal, "Fortschritt gespeichert: 3.4 = %s (%s)" % [medal, Auftraege.medaille("3.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.5 „Bluescreen unter Last“
+
+## Taste wie von der echten Tastatur (Bildschirmmodus._input), nicht über taste().
+func _echte_taste35(bs: Bildschirmmodus, code: int) -> void:
+	for gedrueckt in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = gedrueckt
+		bs._input(e)
+
+
+func _run35() -> void:
+	await wait(0.3)
+	var f: Fall35 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall35 and pc.cmos.cpu_oc and pc.cmos.xmp, "Auftrag 3.5: CPU manuell übertaktet, XMP an")
+	for q in Fall35.FRAGEN_35:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(3.0)
+	check(not pc.bsod and "5,6 GHz" in pc.temp_text(), "Im Leerlauf stabil, Takt 5,6 GHz (manuell)")
+	pc.belastung_umschalten()
+	var heiss := 0.0
+	var t0 := 0.0
+	while not pc.bsod and t0 < 120.0:
+		await wait(0.2)
+		t0 += 0.2
+		heiss = maxf(heiss, pc.cpu_temp)
+	check(pc.bsod and pc.bsod_code == "WHEA_UNCORRECTABLE_ERROR" and f.bsod_gesehen, "Bluescreen unter Last: WHEA_UNCORRECTABLE_ERROR")
+	check(heiss > 85.0, "Unter Last sehr heiß (%d °C)" % roundi(heiss))
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_5_01_bluescreen")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	if mode == "keine":
+		pc.force_off()
+		f.ask_question("kuehler")
+		f.save_doc({"fa": true, "kuehler": true, "cpu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„Kühler“ und „CPU getauscht“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt35("keine")
+		_finish()
+		return
+	t0 = 0.0
+	while pc.bsod and t0 < 60.0:
+		await wait(0.2)
+		t0 += 0.2
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Neustart bis zum Desktop")
+	if gm:
+		f.on_monitor_click(m2)
+		var ev = fos.starten("eventvwr")
+		check(f.befund_whea, "Ereignisanzeige: WHEA-Logger 18 (Prozessorkern)")
+		if mode == "shot":
+			await _os_bild(fos, "3_5_02_ereignisanzeige")
+		ev.schliessen()
+		bs.verlassen()
+	pc.request_restart()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	_echte_taste35(bs, KEY_F2)
+	check(pc.bios_offen and f.befund_uefi and "CPU-Takt:  Manuell (5,6 GHz, 1,40 V)" in pc.bios_text(), "UEFI-Setup: CPU manuell übertaktet (Befund)")
+	if mode == "silber":
+		for i in 4:
+			bs.taste(KEY_DOWN, true)
+		bs.taste(KEY_ENTER, true)
+		check("CPU-Takt:  Auto" in pc.bios_text() and "XMP I" in pc.bios_text(), "CPU-Takt auf Auto, XMP bleibt")
+	else:
+		_echte_taste35(bs, KEY_F9)
+		check("CPU-Takt:  Auto" in pc.bios_text() and "Auto (DDR5-4800)" in pc.bios_text(), "F9: Standardwerte, auch Speicherprofil auf Auto")
+		if gm:
+			bs.taste(KEY_DOWN, true)
+			bs.taste(KEY_ENTER, true)
+			check("XMP I (DDR5-6000)" in pc.bios_text(), "XMP I wieder eingeschaltet")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("3_5_03_uefi")
+		Engine.time_scale = 4.0
+	bs.taste(KEY_F10, true)
+	check(not pc.cmos.cpu_oc and f._behoben() and pc.cmos.xmp == (mode != "bronze"), "Gespeichert (F10)")
+	bs.verlassen()
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not pc.bsod, "Start bis zum Desktop")
+	await wait(1.0)
+	if mode != "bronze":
+		pc.belastung_umschalten()
+		var t2 := 0.0
+		while not f.last_ok and t2 < 150.0 and not pc.bsod:
+			await wait(0.2)
+			t2 += 0.2
+		check(f.last_ok and not pc.bsod and f.max_temp_test < 85.0, "Belastungstest 10 min ohne Absturz, CPU max. %d °C" % roundi(f.max_temp_test))
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			f.on_monitor_click(m2)
+			await wait(0.3)
+			await _shot("3_5_04_belastung")
+			bs.verlassen()
+			Engine.time_scale = 4.0
+		pc.belastung_umschalten()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt35("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "whea": gm, "befund": gm, "inst": true, "xmp": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.5: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt35(r["medal"])
+	if mode == "shot":
+		await _shot("3_5_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt35(medal: String) -> void:
+	check(Auftraege.medaille("3.5") == medal, "Fortschritt gespeichert: 3.5 = %s (%s)" % [medal, Auftraege.medaille("3.5")])

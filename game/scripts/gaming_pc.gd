@@ -142,6 +142,7 @@ var fehlstarts := 0
 var _startauswahl := false
 var _uefi_beim_start := false
 var _os_laufzeit := 0.0
+var _whea_t := 0.0
 signal abgesichert_gestartet(modus: String)
 ## Eintrag für das Systemprotokoll von Fenster OS (Ebene, Quelle, Ereignis-ID, Text)
 signal systemereignis(ebene: String, quelle: String, id: int, text: String)
@@ -647,6 +648,8 @@ func _ziel_temp() -> float:
 	if state == S.OFF:
 		return 24.0
 	var z := 38.0 + (32.0 if last else 0.0)
+	if cmos.cpu_oc:
+		z += 18.0 if last else 6.0   # höhere Kernspannung: deutlich mehr Abwärme
 	if staub:
 		z += 12.0
 	if not kuehler_montiert or wlp == "entfernt":
@@ -705,7 +708,8 @@ func _zwoelf_volt() -> float:
 ## Anzeige für den Hardware-Monitor im OS.
 func temp_text() -> String:
 	var u := cpu_luefter.drehzahl_cpu_fan(cpu_temp)
-	return "CPU %d °C · CPU_FAN %d U/min · +12 V %.2f V · Last %s" % [roundi(cpu_temp), u, _zwoelf_volt(), ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %"]
+	return "CPU %d °C · CPU_FAN %d U/min · +12 V %.2f V · Last %s · Takt %s" % [roundi(cpu_temp), u, _zwoelf_volt(), ("100 %% (Belastungstest %s)" % Fall1.mmss(last_zeit)) if last else "2 %",
+		"5,6 GHz bei 1,40 V (manuell)" if cmos.cpu_oc else "bis 5,1 GHz (Auto)"]
 
 
 ## Debug-LED des Mainboards setzen ("CPU", "DRAM", "VGA", "BOOT").
@@ -895,6 +899,7 @@ func liefert_bild(p: Port) -> bool:
 
 func _start_post() -> void:
 	abgesichert = ""
+	_whea_t = 0.0
 	_os_laufzeit = 0.0
 	if not cpu_da:
 		# Ohne CPU läuft keine Firmware: Lüfter an, Debug-LED CPU
@@ -1103,7 +1108,7 @@ func firmware_hinweis() -> String:
 	if bios_offen:
 		var t := ""
 		if bios_seite == "main":
-			t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F10] speichern und beenden"
+			t += "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] ändern\n[F9] Standardwerte laden\n[F10] speichern und beenden"
 		return t + "\n[Esc] UEFI-Setup verlassen"
 	if cmos_halt:
 		return "\n[F1] UEFI-Setup öffnen"
@@ -1371,6 +1376,23 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_energy_multiplier = 2.0
 
 
+## Übertaktete CPU unter Volllast (Auftrag 3.5): Rechenfehler im Kern, Machine Check, Bluescreen 0x124.
+func _whea(delta: float) -> void:
+	_whea_t += delta
+	if _whea_t < 90.0:
+		return
+	_whea_t = 0.0
+	systemereignis.emit("Fehler", "WHEA-Logger", 18, "Ein schwerwiegender Hardwarefehler ist aufgetreten. Komponente: Prozessorkern. Fehlerquelle: Machine Check Exception. Prozessor-APIC-ID: 6.")
+	bsod = true
+	bsod_code = "WHEA_UNCORRECTABLE_ERROR"
+	_bsod_t = 0.0
+	last = false
+	Game.msg("Bluescreen unter Last! Stoppcode: WHEA_UNCORRECTABLE_ERROR. Das Gerät startet gleich neu.")
+	if Game.fall:
+		Game.fall.log_event("Bluescreen unter Last: Stoppcode WHEA_UNCORRECTABLE_ERROR (0x00000124)")
+	absturz.emit()
+
+
 ## Fehlerhaftes Netzwerktreiber-Update (Auftrag 3.4): Bluescreen 0xD1 kurz nach dem Laden des Treibers.
 func _netz_absturz() -> void:
 	bsod = true
@@ -1497,6 +1519,8 @@ func _boot_pruefen(delta: float) -> void:
 			_start_post()
 	elif state == S.RUNNING and netz_treiber != null and abgesichert in ["", "netzwerk"] and netz_treiber.laufzeit(delta):
 		_netz_absturz()
+	elif state == S.RUNNING and last and cmos.cpu_oc:
+		_whea(delta)
 	elif state == S.RUNNING and last and gpu_treiber != null and gpu_treiber.instabil():
 		_grafik_last(delta)
 	elif state == S.RUNNING and (ram_defekt_eingebaut() or cmos.ram_oc):

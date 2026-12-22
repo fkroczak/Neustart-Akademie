@@ -110,7 +110,9 @@ func _input(e: InputEvent) -> void:
 			if not e.echo:
 				taste(KEY_ESCAPE, e.pressed)
 		elif hat_tastatur():
-			os.taste_event(e)
+			var code: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
+			if not (e.pressed and not e.echo and _firmware_taste(code)):
+				os.taste_event(e)
 			_aktualisieren()
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouse:
@@ -166,14 +168,9 @@ func taste(code: int, gedrueckt: bool) -> void:
 		return
 	if not hat_tastatur():
 		return
-	# UEFI-Setup und POST-Tasten gehen an die Firmware, nicht an Fenster OS
-	if gedrueckt and Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
-			and (code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F10] or (code >= KEY_1 and code <= KEY_9) or (code >= KEY_KP_1 and code <= KEY_KP_9)):
-		Game.pc.bios_taste(code)
+	if gedrueckt and _firmware_taste(code):
 		_aktualisieren()
 		return
-	if gedrueckt and code in [KEY_F1, KEY_F2, KEY_F12] and Game.pc.has_method("bios_taste"):
-		Game.pc.bios_taste(code)   # wirkt nur während POST bzw. CMOS-Halt
 	if code == KEY_META and gedrueckt and not os._meta:
 		Game.add_time(Peripherie.eingabe_zeit(1))
 	os._taste(code, gedrueckt)
@@ -189,6 +186,20 @@ func kuerzel(code: int) -> void:
 
 
 ## Text über die Tastatur am PC eintippen (nur mit Tastatur).
+## UEFI-Setup, Bootmenü, Werkzeuge vom Stick und Wiederherstellung bekommen ihre Tasten vor Fenster OS.
+## Gilt für die echte Tastatur (_input) und für taste(). true = Taste verbraucht.
+func _firmware_taste(code: int) -> bool:
+	if Game.pc == null or not Game.pc.has_method("bios_taste"):
+		return false
+	if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
+			and (code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F9, KEY_F10] or (code >= KEY_1 and code <= KEY_9) or (code >= KEY_KP_1 and code <= KEY_KP_9)):
+		Game.pc.bios_taste(code)
+		return true
+	if code in [KEY_F1, KEY_F2, KEY_F12]:
+		Game.pc.bios_taste(code)   # wirkt nur während POST bzw. CMOS-Halt
+	return false
+
+
 func tippen(t: String) -> void:
 	if hat_tastatur():
 		os.tippen(t)
