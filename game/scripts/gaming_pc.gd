@@ -208,6 +208,8 @@ func _build() -> void:
 	schrauben = PcSchrauben.new()
 	add_child(schrauben)
 	schrauben.baue(self)
+	# Statische Aufladung springt beim Anfassen ohne Armband auf das Bauteil über
+	eingriff.connect(func(t: String): EsdLadung.beruehrt(t, self))
 	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
@@ -1370,7 +1372,27 @@ func _kein_post_aus(meldung: String) -> void:
 		Game.msg(meldung)
 
 
+## Netzkabel steckt, Schalter auf I (unabhängig vom Zustand des Netzteils).
+func super_strom() -> bool:
+	return super.has_power()
+
+
+## Durchgebranntes Netzteil liefert auch keinen Standby-Strom mehr.
+func has_power() -> bool:
+	return super() and not netzteil.durchgebrannt
+
+
 func press_power() -> void:
+	if state == S.OFF and has_power() and netzteil.kurzschluss:
+		_press_anim()
+		Game.add_time(2)
+		netzteil.abrauchen()
+		return
+	if state == S.OFF and netzteil.durchgebrannt and super_strom():
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Es riecht verbrannt: Das Netzteil ist hin.")
+		return
 	if montage and not montage.frontpanel and state == S.OFF:
 		_press_anim()
 		Game.add_time(2)
@@ -1748,6 +1770,7 @@ func toggle_side() -> void:
 	_seite_platzieren()
 	_deckel.disabled = side_open
 	Game.add_time(40)
+	EsdLadung.entladen()   # Rändelschrauben und blanker Gehäuserahmen: Ladung fließt gefahrlos ab
 	if side_open:
 		Game.fall.on_case_opened()
 	else:

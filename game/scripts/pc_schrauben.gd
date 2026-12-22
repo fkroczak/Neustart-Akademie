@@ -14,6 +14,7 @@ var pc = null   ## GamingPC
 var schrauben: Dictionary = {}   ## Bauteil -> Array[Schraube]
 var _letzte := Transform3D()
 var _verrutscht: Dictionary = {}
+var _esd: EsdLadung = null   ## Leiste der statischen Aufladung (HUD), wird einmal angelegt
 
 
 func baue(pc_) -> PcSchrauben:
@@ -106,7 +107,37 @@ func eingesetzt(bauteil: String) -> void:
 	for s in schrauben.get(bauteil, []):
 		s.zustand = "lose"
 		s.ueberdreht = false
+		s.zu_lang = false
 		s._aktualisieren()
+
+
+## Was beim Abrutschen des Schraubendrehers (Cam-out) getroffen wird: [Bauteil, Folge, Euro].
+const ABRUTSCHEN := {
+	"gpu": ["Mainboard", "Schraubendreher abgerutscht: Leiterbahnen neben dem PCIe-Slot zerkratzt", 189],
+	"netzteil": ["Gehäuse", "Schraubendreher abgerutscht: Lack der Rückwand zerkratzt (nur optisch)", 0],
+	"hdd": ["Festplatte", "Schraubendreher abgerutscht: Platinenrand der HDD angeritzt", 79],
+}
+## Zu lange Ersatzschraube: [Bauteil, Folge, Euro] (Netzteil: Kurzschluss beim nächsten Einschalten, siehe Netzteil).
+const ZU_LANG := {
+	"ssd": ["SSD", "zu lange M3-Schraube hat die Platine der SSD durchstoßen", 59],
+	"hdd": ["Festplatte", "zu lange Schraube drückt innen gegen die Platine der HDD", 79],
+}
+
+
+## Panne einer Schraube (abgerutscht, zu lang) – Schaden in die Schadenskasse.
+func panne(s: Schraube, was: String) -> void:
+	if was == "zu_lang" and s.bauteil == "netzteil":
+		pc.netzteil.kurzschluss = true
+		if Game.fall:
+			Game.fall.log_event("Zu lange Schraube ins Netzteil gedreht – stößt innen an")
+		return
+	var t: Dictionary = ABRUTSCHEN if was == "abgerutscht" else ZU_LANG
+	if not t.has(s.bauteil):
+		return
+	var e: Array = t[s.bauteil]
+	Schadenskasse.melden(e[0], e[1], e[2])
+	if was == "zu_lang":
+		Game.msg("Die Schraube ist zu lang und stößt innen an: %s." % e[1])
 
 
 func _bauteil_da(b: String) -> bool:
@@ -123,6 +154,8 @@ func _bauteil_da(b: String) -> bool:
 func _process(delta: float) -> void:
 	if not pc:
 		return
+	if not _esd and Game.hud:
+		_esd = EsdLadung.holen()
 	for b in schrauben:
 		var da := _bauteil_da(b)
 		for s in schrauben[b]:

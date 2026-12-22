@@ -3,7 +3,11 @@ extends Clickable
 ## Einzelne Schraube im Gaming-PC (Netzteil, Laufwerke, Slotblenden …). Lösen und Festziehen nur mit
 ## Schraubendreher: [E] lösen, [E] halten zum Festziehen – die Drehmomentanzeige steigt, im grünen Bereich
 ## loslassen. Zu früh losgelassen = „locker“: Durch Vibration im Betrieb und beim Tragen/Drehen fällt die
-## Schraube nach und nach heraus. Zu weit = „überdreht“ (Gewinde/Kopf gefährdet, Folgen in späteren Pannen).
+## Schraube nach und nach heraus. Zu weit = „überdreht“ (Gewinde angeknackst). Bis zum Anschlag (ab BRUCH):
+## kleine M3/M2-Schrauben reißen ab (Stumpf steckt, nur mit Schraubenausdreher heraus), beim groben 6-32 rutscht
+## der Bit aus dem Kreuzschlitz (Cam-out) und schrammt über das, was daneben liegt (Schadenskasse).
+## Ersatz aus dem Schraubensortiment: Gewinde und Länge wählen – falsches Gewinde greift nicht, zu lange
+## Schrauben stoßen innen an (Netzteil: Kurzschluss beim nächsten Einschalten).
 ## Koordinaten: lokale +Z zeigt aus der Oberfläche heraus (wie bei Ports), Kopf liegt bei z = 0 … HOEHE.
 
 signal geaendert(s: Schraube)
@@ -12,11 +16,16 @@ const SOLL_VON := 0.55
 const SOLL_BIS := 0.8
 const ANSTIEG := 0.42        ## Anteil der Skala je Sekunde Halten (Echtzeit)
 const LOCKER_FAELLT := 900.0 ## s Spielzeit Vibration (Betrieb, Bewegung), bis eine lockere Schraube herausfällt
+const BRUCH := 0.93          ## ab hier: M3/M2 reißt ab, 6-32 rutscht ab
+## Schraubensortiment: Auswahl beim Ersatz (Gewinde, Länge)
+const SORTIMENT := ["6-32 UNC × 6 mm", "6-32 UNC × 12 mm", "M3 × 4 mm", "M3 × 10 mm"]
+const PASSEND := {"6-32 UNC": "6-32 UNC × 6 mm", "M3": "M3 × 4 mm", "M2": "M3 × 4 mm"}
 
 var bauteil := ""            ## z. B. "netzteil", "hdd", "ssd", "gpu"
 var art := "M3"              ## Schraubentyp: "6-32 UNC" (Netzteil, Platten), "M3" (SSD, Mainboard), "M2" (M.2)
-var zustand := "fest"        ## "fest", "locker", "lose" (herausgedreht), "fehlt" (herausgefallen)
+var zustand := "fest"        ## "fest", "locker", "lose" (herausgedreht), "fehlt" (herausgefallen), "abgebrochen"
 var ueberdreht := false
+var zu_lang := false         ## Ersatz aus dem Sortiment war zu lang
 var _kopf: Node3D
 var _drehen := false
 var _wert := 0.0
@@ -44,7 +53,7 @@ func baue(bauteil_: String, art_: String, r := 0.0028) -> Schraube:
 
 
 func ist_drin() -> bool:
-	return zustand in ["fest", "locker"]
+	return zustand in ["fest", "locker", "abgebrochen"]
 
 
 func _prompt() -> String:
@@ -54,7 +63,9 @@ func _prompt() -> String:
 		"locker":
 			return "%s – sitzt locker · [E] lösen" % display_name
 		"fehlt":
-			return "%s – fehlt (herausgefallen) · [E] neue einsetzen und festziehen (halten)" % display_name
+			return "%s – fehlt · [E] Ersatz aus dem Sortiment wählen und festziehen (halten)" % display_name
+		"abgebrochen":
+			return "%s – Kopf abgerissen, Stumpf steckt · [E] mit Schraubenausdreher herausdrehen" % display_name
 	return "%s – herausgedreht · [E] einsetzen und festziehen (halten, im grünen Bereich loslassen)" % display_name
 
 
@@ -67,7 +78,9 @@ func _ansicht() -> String:
 			s += "Metrisches Feingewinde: 2,5\"-Laufwerke, Mainboard auf Abstandshaltern."
 		"M2":
 			s += "Winzige M.2-Halteschraube – fällt gern ins Gehäuse."
-	s += "\nZustand: %s%s" % [{"fest": "fest angezogen", "locker": "nur handfest – wird sich lockern", "lose": "herausgedreht", "fehlt": "fehlt"}[zustand], ", überdreht" if ueberdreht else ""]
+	s += "\nZustand: %s%s%s" % [{"fest": "fest angezogen", "locker": "nur handfest – wird sich lockern", "lose": "herausgedreht", "fehlt": "fehlt",
+		"abgebrochen": "Kopf abgerissen – Stumpf mit Schraubenausdreher (Linksausdreher) herausdrehen"}[zustand],
+		", überdreht" if ueberdreht else "", ", zu lang (Ersatz aus dem Sortiment)" if zu_lang and ist_drin() else ""]
 	return s
 
 
@@ -75,8 +88,12 @@ func _ansicht() -> String:
 func benutzen() -> void:
 	if not _darf():
 		return
-	if ist_drin():
+	if zustand == "abgebrochen":
+		ausdrehen()
+	elif ist_drin():
 		loesen()
+	elif zustand == "fehlt":
+		_sortiment()
 	else:
 		_drehen_start()
 
@@ -91,7 +108,8 @@ func _darf() -> bool:
 func loesen() -> void:
 	zustand = "lose"
 	ueberdreht = false
-	Game.add_time(8)
+	zu_lang = false
+	Game.add_time(8, "schrauben")
 	# Ohne Magnetmatte rollt jede dritte Schraube weg (unter die Werkbank, ins Gehäuse)
 	if Game.fall and not Game.fall.werkzeug.has("Magnetmatte") and randf() < 0.33:
 		zustand = "fehlt"
@@ -102,10 +120,54 @@ func loesen() -> void:
 	geaendert.emit(self)
 
 
-func _drehen_start() -> void:
-	if zustand == "fehlt" and Game.fall and not Game.fall.werkzeug.has("Schraubensortiment"):
-		Game.msg("Die Schraube fehlt. Ersatz gibt es im Schraubensortiment (Schublade „Kleinteile“) – auf das richtige Gewinde achten: %s." % art)
+## Abgerissene Schraube: Stumpf mit dem Linksausdreher herausdrehen (danach fehlt sie, Ersatz aus dem Sortiment).
+func ausdrehen() -> void:
+	if Game.fall and not Game.fall.werkzeug.has("Schraubenausdreher"):
+		Game.msg("Der Kopf ist abgerissen, der Stumpf steckt im Gewinde. Dafür brauchst du den Schraubenausdreher (Schublade „Werkzeug“).")
 		return
+	zustand = "fehlt"
+	Game.add_time(300, "schrauben")
+	Game.msg("Stumpf angekörnt, Linksausdreher eingesetzt und vorsichtig herausgedreht. Jetzt eine neue Schraube aus dem Sortiment.")
+	if Game.fall:
+		Game.fall.log_event("Abgerissene Schraube mit Schraubenausdreher entfernt (%s)" % bauteil)
+	_aktualisieren()
+	geaendert.emit(self)
+
+
+func _sortiment() -> void:
+	if Game.fall and not Game.fall.werkzeug.has("Schraubensortiment"):
+		Game.msg("Die Schraube fehlt. Ersatz gibt es im Schraubensortiment (Schublade „Kleinteile“) – auf Gewinde und Länge achten.")
+		return
+	if not Game.hud:
+		return
+	var opts: Array = []
+	for e in SORTIMENT:
+		opts.append([e, func():
+			Game.hud.close_dialog()
+			ersatz_waehlen(e)])
+	opts.append(["Abbrechen", Game.hud.close_dialog])
+	Game.hud.show_dialog("Schraubensortiment", "Welche Schraube für %s? Die alte war %s." % [PcSchrauben.NAMEN.get(bauteil, bauteil), art], opts)
+
+
+## Ersatzschraube gewählt (Tests rufen das direkt auf). true = greift, Anzug beginnt.
+func ersatz_waehlen(e: String) -> bool:
+	Game.add_time(15, "schrauben")
+	if not e.begins_with(art if art != "M2" else "M3"):
+		Game.msg("%s greift nicht – falsches Gewinde für %s. Nie mit Gewalt: Das zerstört das Gewinde im Gehäuse." % [e, art])
+		if Game.fall:
+			Game.fall.log_event("Falsche Ersatzschraube probiert: %s statt %s" % [e, art])
+		return false
+	zu_lang = e != PASSEND[art]
+	zustand = "lose"
+	_aktualisieren()
+	if Game.fall:
+		Game.fall.log_event("Ersatzschraube aus dem Sortiment: %s (%s)" % [e, bauteil])
+	if Game.hud:
+		_drehen_start()
+	return true
+
+
+func _drehen_start() -> void:
 	_drehen = true
 	_wert = 0.0
 	DrehmomentAnzeige.holen().zeigen("Festziehen: %s – im grünen Bereich [E] loslassen" % art, SOLL_VON, SOLL_BIS)
@@ -128,18 +190,36 @@ func anziehen(w: float) -> void:
 	_drehen = false
 	if Game.hud:
 		DrehmomentAnzeige.holen().verbergen()
-	Game.add_time(10)
+	Game.add_time(10, "schrauben")
 	_vibration = 0.0
 	if w < SOLL_VON:
 		zustand = "locker"
 		ueberdreht = false
 		Game.msg("Schraube nur handfest – sie wird sich lösen.")
+	elif w >= BRUCH and art != "6-32 UNC":
+		zustand = "abgebrochen"
+		ueberdreht = true
+		Game.msg("Knack – der Kopf der %s-Schraube ist abgerissen! Der Stumpf steckt im Gewinde." % art)
+		if Game.fall:
+			Game.fall.log_event("Schraube abgerissen (%s) – viel zu fest angezogen" % bauteil)
 	else:
 		zustand = "fest"
 		ueberdreht = w > SOLL_BIS
-		Game.msg("Zu fest angezogen – das Gewinde hat geknackt." if ueberdreht else "Schraube fest.")
+		if w >= BRUCH:
+			Game.msg("Der Bit rutscht aus dem Kreuzschlitz und schrammt ab!")
+			_panne("abgerutscht")
+		else:
+			Game.msg("Zu fest angezogen – das Gewinde hat geknackt." if ueberdreht else "Schraube fest.")
+	if zu_lang and ist_drin():
+		_panne("zu_lang")
 	_aktualisieren()
 	geaendert.emit(self)
+
+
+func _panne(was: String) -> void:
+	var p := get_parent()
+	if p and p.has_method("panne"):
+		p.panne(self, was)
 
 
 ## Vibration (Betrieb, Tragen, Drehen): lockere Schrauben fallen nach einiger Zeit heraus. true = herausgefallen.
@@ -159,4 +239,4 @@ func _aktualisieren() -> void:
 	if not _kopf:
 		return
 	_kopf.visible = ist_drin()
-	_kopf.position.z = 0.0018 if zustand == "locker" else 0.0
+	_kopf.position.z = 0.0018 if zustand == "locker" else (-0.0012 if zustand == "abgebrochen" else 0.0)

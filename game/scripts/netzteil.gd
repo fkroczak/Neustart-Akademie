@@ -17,6 +17,10 @@ var atx_halb := false
 var tester_dran := false
 var getauscht := false
 var tester_gelesen := false   ## Messwerte am Tester bei eingeschaltetem Netzteil abgelesen
+## Zu lange Gehäuseschraube ragt ins Netzteil und berührt die Primärseite: beim nächsten Einschalten Kurzschluss
+var kurzschluss := false
+var durchgebrannt := false
+var _rauch: CPUParticles3D
 var _atx_mesh: MeshInstance3D
 var _tester: Node3D
 var _anzeige: Label3D
@@ -156,7 +160,7 @@ func _atx_e() -> void:
 func tauschen() -> void:
 	if not _im_gehaeuse("netzteil"):
 		return
-	if getauscht:
+	if getauscht and not durchgebrannt:
 		Game.msg("Das Ersatz-Netzteil ist bereits eingebaut.")
 		return
 	for w in [["Schraubendreher", "Werkzeug"], ["Ersatz-Netzteil 750 W", "Ersatzteile"]]:
@@ -171,6 +175,10 @@ func tauschen() -> void:
 		Game.msg("Erst alle Netzteilstecker abziehen. Steckt noch: %s." % ", ".join(noch))
 		return
 	defekt = false
+	durchgebrannt = false
+	kurzschluss = false
+	if _rauch:
+		_rauch.emitting = false
 	getauscht = true
 	atx_halb = false
 	pc.verkabelung.neues_netzteil()
@@ -178,6 +186,57 @@ func tauschen() -> void:
 	Game.add_time(720)
 	Game.fall.log_event("Netzteil getauscht: altes Netzteil samt Kabeln heraus, Ersatz-Netzteil eingesetzt, eigene Kabel verlegt")
 	Game.msg("Altes Netzteil samt Kabeln ausgebaut, Ersatz-Netzteil eingesetzt und seine Kabel verlegt – jetzt hinten festschrauben. Modulare Kabel nie mischen: Die Belegung am Netzteil ist nicht genormt. Jetzt alle Stecker anschließen.")
+
+
+## Kurzschluss im Netzteil: Knall, Rauch, Sicherung im Netzteil durch – Netzteil tauschen.
+func abrauchen() -> void:
+	kurzschluss = false
+	durchgebrannt = true
+	if not _rauch:
+		_rauch = CPUParticles3D.new()
+		_rauch.position = Vector3(pc.GW / 2 - 0.03, 0.1, 0.12)
+		_rauch.amount = 40
+		_rauch.lifetime = 3.5
+		_rauch.one_shot = false
+		_rauch.direction = Vector3.UP
+		_rauch.spread = 25.0
+		_rauch.gravity = Vector3(0, 0.05, 0)
+		_rauch.initial_velocity_min = 0.03
+		_rauch.initial_velocity_max = 0.08
+		var m := QuadMesh.new()
+		m.size = Vector2(0.09, 0.09)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 0.55))
+		gr.set_color(1, Color(1, 1, 1, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = gr
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = tex
+		mat.albedo_color = Color(0.72, 0.72, 0.74)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.material = mat
+		_rauch.angle_min = 0.0
+		_rauch.angle_max = 360.0
+		_rauch.scale_amount_min = 0.5
+		_rauch.scale_amount_max = 1.2
+		var kurve := Curve.new()
+		kurve.add_point(Vector2(0, 0.4))
+		kurve.add_point(Vector2(1, 2.2))
+		_rauch.scale_amount_curve = kurve
+		_rauch.mesh = m
+		add_child(_rauch)
+	_rauch.emitting = true
+	get_tree().create_timer(12.0).timeout.connect(func(): if _rauch: _rauch.emitting = false)
+	Game.msg("PENG – ein Knall, beißender Geruch, Rauch steigt aus dem Netzteil! Sofort Netzstecker ziehen. Die zu lange Schraube hat im Netzteil einen Kurzschluss verursacht.")
+	Schadenskasse.melden("Netzteil", "zu lange Ersatzschraube hat im Netzteil einen Kurzschluss verursacht – Netzteil durchgebrannt", 109)
+	if Game.fall:
+		Game.fall.log_event("Netzteil abgeraucht (Kurzschluss durch zu lange Schraube)")
 
 
 func _im_gehaeuse(teil: String) -> bool:

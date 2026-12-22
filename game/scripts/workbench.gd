@@ -139,6 +139,8 @@ func _fill_drawers() -> void:
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
 	w.add_item("Magnetmatte", Vector3(0.12, 0.004, 0.09), Vector3(-0.16, 0, 0.32), Color(0.12, 0.14, 0.18),
 		"Magnetische Schraubenmatte mit beschriftbaren Feldern: Gelöste Schrauben landen sortiert nach Bauteil und rollen nicht weg.", _nehmen("Magnetmatte"))
+	w.add_item("Schraubenausdreher", Vector3(0.03, 0.02, 0.1), Vector3(-0.07, 0, 0.32), Color(0.35, 0.36, 0.4),
+		"Linksausdreher-Satz (M2 … M8) mit Körner: Abgerissene Schrauben ankörnen, Ausdreher einsetzen und gegen den Uhrzeigersinn herausdrehen.", _nehmen("Schraubenausdreher"))
 	var k: Drawer = by["Kleinteile"]
 	k.add_item("Wärmeleitpaste", Vector3(0.015, 0.015, 0.09), Vector3(-0.18, 0, 0.1), Color(0.75, 0.75, 0.78),
 		"Wärmeleitpaste (Spritze, 1 g). Dünn auftragen – alte Paste vorher mit Isopropanol entfernen.", _nehmen("Wärmeleitpaste"))

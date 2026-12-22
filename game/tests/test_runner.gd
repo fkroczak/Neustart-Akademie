@@ -2408,6 +2408,7 @@ func _run17() -> void:
 	check(pc.schrauben.alle_fest("netzteil"), "Neues Netzteil festgeschraubt")
 	var s0: Schraube = pc.schrauben.schrauben["netzteil"][0]
 	f.werkzeug["Magnetmatte"] = true
+	var zeit_matte: float = f.game_time
 	var verloren := false
 	for i in 20:
 		s0.loesen()
@@ -2418,6 +2419,9 @@ func _run17() -> void:
 	check(s0.ruetteln(Schraube.LOCKER_FAELLT) and s0.zustand == "fehlt", "Lockere Schraube fällt durch Vibration heraus")
 	s0.anziehen(0.65)
 	check(pc.schrauben.alle_fest("netzteil"), "Schraube neu festgezogen")
+	f.game_time = zeit_matte   # Prüfschleife zählt nicht zur Richtzeit
+	if mode == "silber" or mode == "shot":
+		await _pannen17(f, pc, nt, esd)
 	pc.press_power()
 	check(pc.state == OfficePC.S.OFF, "Ohne Stecker startet nichts")
 	nt._atx_e()
@@ -2530,6 +2534,116 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	cam.queue_free()
 	Game.hud.root.visible = true
 	Engine.time_scale = 4.0
+
+
+## Pannen am offenen Gaming-PC (1.7, silber/shot): ESD, falsche und zu lange Schrauben, abgerissene Schraube,
+## abgerutschter Schraubendreher, abrauchendes Netzteil, Schadenskasse. Stellt danach den Ausgangszustand wieder her.
+func _pannen17(f: Fall17, pc: GamingPC, nt: Netzteil, esd: EsdArmband) -> void:
+	Schadenskasse.zuruecksetzen()
+	var zeit_vorher: float = f.game_time
+	var band: bool = EsdArmband.angelegt
+	if band:
+		esd.umschalten()
+	await wait(0.1)
+	check(EsdLadung.holen() != null and EsdLadung.holen().visible, "Ohne Armband: Leiste der statischen Aufladung sichtbar")
+	EsdLadung.volt = 1500.0
+	EsdLadung.beruehrt("ram", pc)
+	check(EsdLadung.volt == 0.0 and not pc.ram_defekt_eingebaut() and Schadenskasse.eintraege().is_empty(), "Unter 2 kV: entladen, kein Schaden")
+	if mode == "shot":
+		EsdLadung.volt = 7000.0
+		await wait(0.1)
+		await _shot("1_7_13_esd")
+	EsdLadung.volt = 3400.0
+	EsdLadung.beruehrt("ram", pc)
+	check(pc.ram_defekt_eingebaut() and Schadenskasse.eintraege().size() == 1, "Über 2 kV: RAM-Riegel durch ESD beschädigt")
+	for sl in pc.ram_zustand:
+		pc.ram_zustand[sl] = "ok"
+	esd.umschalten()
+	EsdLadung.volt = 5000.0
+	EsdLadung.beruehrt("gpu", pc)
+	check(not pc.gpu_vram_defekt and Schadenskasse.eintraege().size() == 1, "Mit Armband: keine Entladung über das Bauteil")
+	if not band:
+		esd.umschalten()
+	# Abgerutschter Schraubendreher (6-32, bis zum Anschlag)
+	var g: Schraube = pc.schrauben.schrauben["gpu"][0]
+	g.loesen()
+	g.anziehen(0.97)
+	check(g.zustand == "fest" and g.ueberdreht and Schadenskasse.eintraege().size() == 2, "6-32 bis zum Anschlag: Bit rutscht ab, Mainboard zerkratzt")
+	# Abgerissene M3-Schraube, Ausdreher, zu lange Ersatzschraube
+	var m: Schraube = pc.schrauben.schrauben["ssd"][0]
+	m.loesen()
+	m.anziehen(0.97)
+	check(m.zustand == "abgebrochen" and not pc.schrauben.alle_lose("ssd"), "M3 bis zum Anschlag: Kopf abgerissen, Stumpf hält das Bauteil")
+	f.werkzeug.erase("Schraubenausdreher")
+	m.benutzen()
+	check(m.zustand == "abgebrochen", "Ohne Schraubenausdreher bleibt der Stumpf stecken")
+	f.werkzeug["Schraubenausdreher"] = true
+	m.benutzen()
+	check(m.zustand == "fehlt", "Stumpf mit Schraubenausdreher entfernt")
+	f.werkzeug["Schraubensortiment"] = true
+	check(not m.ersatz_waehlen("6-32 UNC × 6 mm") and m.zustand == "fehlt", "Falsches Gewinde greift nicht")
+	check(m.ersatz_waehlen("M3 × 10 mm") and m.zu_lang, "Zu lange M3 aus dem Sortiment")
+	m.anziehen(0.65)
+	check(Schadenskasse.eintraege().size() == 3 and Schadenskasse.eintraege()[2]["teil"] == "SSD", "Zu lange Schraube beschädigt die SSD")
+	m.loesen()
+	check(m.ersatz_waehlen("M3 × 4 mm") and not m.zu_lang, "Passende M3 × 4 mm")
+	m.anziehen(0.65)
+	# Zu lange Schraube ins Netzteil: Kurzschluss beim Einschalten
+	var n: Schraube = pc.schrauben.schrauben["netzteil"][2]
+	n.loesen()
+	check(n.ersatz_waehlen("6-32 UNC × 12 mm"), "Lange 6-32 greift")
+	n.anziehen(0.65)
+	check(nt.kurzschluss and not nt.durchgebrannt, "Zu lange Schraube ragt ins Netzteil")
+	nt.abrauchen()
+	check(nt.durchgebrannt and not pc.has_power() and Schadenskasse.eintraege().size() == 4, "Netzteil abgeraucht, kein Strom mehr")
+	if mode == "shot":
+		await _shot_rauch(pc)
+	pc.schrauben.alle_loesen("netzteil")
+	nt.tauschen()
+	check(not nt.durchgebrannt and not nt.kurzschluss and vk_offen(pc) == 4, "Durchgebranntes Netzteil getauscht")
+	pc.schrauben.alle_anziehen("netzteil")
+	# Abrechnung: ehrlich gemeldet = kleiner Abzug, Werkstatt zahlt
+	var kasse := Tagesauftraege.kasse()
+	var summe := Schadenskasse.summe()
+	var dummy := Fall1.new()
+	var n_schaden := Schadenskasse.abrechnen(dummy, true)
+	check(n_schaden == 4 and summe == 189 + 59 + 109 + 49 and Tagesauftraege.kasse() == kasse - summe, "Schadenskasse: %d € aus der Werkstattkasse" % summe)
+	var ehrlich := 0
+	for e in dummy.malus:
+		ehrlich += int(e[0])
+	dummy.malus.clear()
+	Schadenskasse.abrechnen(dummy, false)
+	var verschwiegen := 0
+	for e in dummy.malus:
+		verschwiegen += int(e[0])
+	check(ehrlich == -20 and verschwiegen == -60, "Verschwiegene Schäden kosten mehr Punkte (%d statt %d)" % [verschwiegen, ehrlich])
+	Tagesauftraege.einzahlen(2 * summe)
+	dummy.free()
+	Schadenskasse.zuruecksetzen()
+	pc.gpu_vram_defekt = false
+	f.game_time = zeit_vorher   # Pannen-Prüfung zählt nicht zur Richtzeit
+
+
+func vk_offen(pc: GamingPC) -> int:
+	return pc.verkabelung.offen().size()
+
+
+func _shot_rauch(pc: GamingPC) -> void:
+	var ts := Engine.time_scale
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 45
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var t: Transform3D = pc.interior.global_transform
+	await wait(2.0)
+	await _nah(cam, "1_7_14_rauch", t * Vector3(0.45, 0.3, -0.05), t * Vector3(0.0, 0.12, 0.08))
+	cam.current = false
+	cam.queue_free()
+	Game.hud.root.visible = true
+	Engine.time_scale = ts
 
 
 ## Rückseite mit Netzteilschrauben und Drehmomentanzeige beim Festziehen.
