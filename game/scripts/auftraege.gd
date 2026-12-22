@@ -59,6 +59,7 @@ const KATALOG := [
 	{"id": "5.6", "kapitel": 5, "titel": "„Keine Webseite, aber Ping auf IP geht“", "richtzeit": 20, "spielbar": true},
 	{"id": "5.7", "kapitel": 5, "titel": "„Neuer PC, Dose tot“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.8", "kapitel": 5, "titel": "„Server ja, Internet nein“", "richtzeit": 25, "spielbar": true},
+	{"id": "5.9", "kapitel": 5, "titel": "„PC hat plötzlich eine 192.168.178er-Adresse“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.1", "kapitel": 6, "titel": "„Drucker druckt nicht mehr“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.2", "kapitel": 6, "titel": "„Zweiter Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 20, "spielbar": true},

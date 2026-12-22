@@ -144,8 +144,17 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				if Game.fall and Game.fall.has_method("dns_geleert"):
 					Game.fall.dns_geleert()
 				return "\nFenster-OS-IP-Konfiguration\n\nDer DNS-Auflösungscache wurde geleert."
+			if "/release" in args:
+				Game.add_time(5)
+				if Game.net:
+					Game.net.fremd_lease = false
+				return "\nFenster-OS-IP-Konfiguration\n\nEthernet-Adapter Ethernet:\n\n   Verbindungsspezifisches DNS-Suffix:\n   IPv4-Adresse wurde freigegeben (0.0.0.0)."
 			if "/renew" in args:
 				Game.add_time(10)
+				if Game.net and int(Game.net.pc_status(os.pc).get("vlan", 0)) == 20 and str(os.pc.get("ip_fest")) == "":
+					Game.net.fremd_lease = Game.net.fremd_dhcp_aktiv()
+					if Game.fall and Game.fall.has_method("dhcp_erneuert"):
+						Game.fall.dhcp_erneuert(Game.net.fremd_lease)
 				if Game.net and Game.net.dhcp and int(Game.net.pc_status(os.pc).get("vlan", 0)) == 20:
 					if not Game.net.dhcp.anfordern(hostname(os.pc), _mac(os.pc)):
 						return "\nFenster-OS-IP-Konfiguration\n\nBeim Erneuern der Schnittstelle Ethernet ist folgender Fehler aufgetreten:\nDas Zeitlimit für die Semaphore wurde erreicht."
@@ -257,6 +266,9 @@ static func _ip_daten(pc) -> Dictionary:
 					return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": "", "vlan": 20, "duplikat": fest}
 				var gw: String = str(pc.get("gw_fest")) if pc.get("gw_fest") != null else "10.20.0.1"
 				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": gw, "dns": "10.20.0.1", "suffix": "", "vlan": 20}
+			if Game.net.fremd_lease:
+				# Lease vom fremden DHCP-Server (Heimrouter, 5.9)
+				return {"art": "dhcp", "ip": "192.168.178.23", "maske": "255.255.255.0", "gateway": "192.168.178.1", "dns": "192.168.178.1", "suffix": "heimnetz", "vlan": 20, "fremd": true}
 			if Game.net.dhcp != null:
 				var dh: WerkstattDHCP = Game.net.dhcp
 				dh.automatisch(hostname(pc), _mac(pc))
@@ -313,6 +325,8 @@ static func ipconfig(pc, alles: bool) -> String:
 	if alles:
 		if d["art"] == "dhcp" and not d.get("statisch", false):
 			t += "   DHCP-Server . . . . . . . . . . . : %s\n" % d["gateway"]
+			if d.get("fremd", false):
+				t += "   Lease erhalten. . . . . . . . . . : Dienstag, 22. Dezember 2026 08:12:40\n"
 		t += "   DNS-Server  . . . . . . . . . . . : %s\n" % d["dns"]
 	return t
 
@@ -360,6 +374,13 @@ static func ping(pc, ziel: String) -> String:
 	if r[1] != "lokal" and d["art"] != "dhcp":
 		_melden(r[1], false)
 		return kopf + "PING: Fehler bei der Übertragung. Allgemeiner Fehler.\n".repeat(4) + _statistik(ip, 0)
+	if d.get("fremd", false) and r[1] != "lokal":
+		# Fremde Lease (5.9): Der Heimrouter antwortet selbst, kennt aber weder Server noch Internet (kein WAN)
+		if r[1] == "gateway":
+			_melden(r[1], true)
+			return kopf + ("Antwort von %s: Bytes=32 Zeit<1ms TTL=64\n" % ip).repeat(4) + _statistik(ip, 4, "<1ms")
+		_melden(r[1], false)
+		return kopf + "Antwort von 192.168.178.1: Zielnetz nicht erreichbar.\n".repeat(4) + _statistik(ip, 4)
 	if r[1] in ["internet", "gateway"] and not gateway_ok(d) and not Game.net.sturm():
 		# Gateway antwortet nicht auf ARP: Fenster OS meldet wie Windows „Zielhost nicht erreichbar“ von der eigenen Adresse
 		_melden(r[1], false)

@@ -156,6 +156,8 @@ func _ready() -> void:
 		_run416.call_deferred()
 	elif Game.auftrag == "4.17":
 		_run417.call_deferred()
+	elif Game.auftrag == "5.9":
+		_run59.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9783,3 +9785,106 @@ func _schluessel417(fos: FensterOS, gf: FensterOSFenster, geraet: String) -> Str
 
 func _check_fortschritt417(medal: String) -> void:
 	check(Auftraege.medaille("4.17") == medal, "Fortschritt gespeichert: 4.17 = %s (%s)" % [medal, Auftraege.medaille("4.17")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.9 „PC hat plötzlich eine 192.168.178er-Adresse“
+
+func _run59() -> void:
+	await wait(0.3)
+	var f: Fall59 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var net: Netzwerk = Game.net
+	check(f is Fall59 and net.fremd_dhcp_port() == 9 and net.fremd_dhcp_aktiv() and f.router.verbunden(), "Auftrag 5.9: Heimrouter an Switch-Port 9")
+	for q in Fall59.FRAGEN_59:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var t0 := _cmd23(bs, fos, "ipconfig /all")
+	check(f.ip_gesehen and "192.168.178.23" in t0 and "DHCP-Server . . . . . . . . . . . : 192.168.178.1" in t0, "ipconfig /all: fremde Lease 192.168.178.23")
+	var t1 := _cmd23(bs, fos, "ping fs01")
+	check("nicht finden" in t1 or "nicht erreichbar" in t1, "ping fs01 scheitert (%s)" % t1.substr(0, 80))
+	var t2 := _cmd23(bs, fos, "ping 10.20.0.10")
+	check("Zielnetz nicht erreichbar" in t2, "ping 10.20.0.10: Zielnetz nicht erreichbar (Heimrouter)")
+	check("TTL=64" in _cmd23(bs, fos, "ping 192.168.178.1"), "Heimrouter selbst antwortet")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_cmd23(bs, fos, "ipconfig /all")
+		await _os_bild(fos, "5_9_01_ipconfig")
+	check("192.168.178.23" in _cmd23(bs, fos, "ipconfig /renew"), "renew ohne Ursache: wieder fremde Lease")
+	bs.verlassen()
+	if mode == "keine":
+		f.ask_question("fest")
+		f.switch_neustart()
+		f.save_doc({"fa": true, "fest": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 2, "Switch-Neustart statt Ursache: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt59("keine")
+		_finish()
+		return
+	if gm or mode == "silber":
+		f.switch_konsole()
+		check(f.konsole_gelesen and "Port 9" in Game.hud.dialog_text.text and "192.168.178.1" in Game.hud.dialog_text.text, "Switch-Konsole: zweiter DHCP-Server an Port 9")
+		if mode == "shot":
+			await _shot("5_9_02_konsole")
+			Game.hud.show_help(false)
+			var k: Vector3 = f.router.global_position + Vector3(0, 0.03, 0)
+			var vor: Vector3 = -f.router.global_transform.basis.z.normalized()
+			Game.hud.close_dialog()
+			aim(Vector3(k.x, 0, k.z) + vor * 0.55, k)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			aim(Game.player.global_position, k)
+			await wait(0.3)
+			await _shot("5_9_03_router")
+		if gm:
+			f.snooping_an()
+			check(net.dhcp_snooping and not net.fremd_dhcp_aktiv(), "DHCP-Snooping aktiv: Router-Antworten verworfen")
+		Game.hud.close_dialog()
+	f.router_kabel.plug_a.pull_out(null)
+	check(not f.router.verbunden() and net.fremd_dhcp_port() < 0 and f._router_weg(), "Patchkabel am Heimrouter abgezogen")
+	check(not f._behoben(), "PC hält noch die fremde Lease")
+	f.on_monitor_click(wb.monitor)
+	await wait(0.4)
+	_cmd23(bs, fos, "ipconfig /release")
+	var t3 := _cmd23(bs, fos, "ipconfig /renew")
+	check("10.20.0.57" in t3 and f._behoben(), "renew: 10.20.0.57 von der Firewall")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt59("bronze")
+		_finish()
+		return
+	var t4 := _cmd23(bs, fos, "ping fs01")
+	check(f.nachher and "Antwort von 10.20.0.10" in t4, "ping fs01 erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "5_9_04_renew")
+		Engine.time_scale = 4.0
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "snoop": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt59(r["medal"])
+	if mode == "shot":
+		await _shot("5_9_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt59(medal: String) -> void:
+	check(Auftraege.medaille("5.9") == medal, "Fortschritt gespeichert: 5.9 = %s (%s)" % [medal, Auftraege.medaille("5.9")])
