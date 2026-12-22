@@ -23,6 +23,7 @@ var _spawned := 0
 ## Aktives Tastatur-Maus-Set (Peripherie.SETS)
 var peripherie := "standard"
 var _eingabe := {}   ## "tastatur"/"maus" -> {dev, end, modell, form}
+var kabeltester: Kabeltester   ## Kabeltester auf der Matte (main.gd)
 var bootstick: Clickable   ## aktiver Boot-Stick in der Schublade „Peripherie“
 var _peripherie_lade: Drawer
 
@@ -165,6 +166,8 @@ func _fill_drawers() -> void:
 		"M.2 2280, PCIe 4.0 x4 (NVMe). Wird mit einer M3-Schraube befestigt.")
 	e.add_item("Ersatz-Netzteil 750 W", Vector3(0.15, 0.086, 0.14), Vector3(0.1, 0, 0.32), Color(0.12, 0.12, 0.13),
 		"ATX-Netzteil 750 W, 80 PLUS Gold, mit ATX-24-Pin, EPS 4+4, PCIe-Kabeln.", _nehmen("Ersatz-Netzteil 750 W"))
+	e.add_item("PCIe-Netzwerkkarte 2,5 GbE", Vector3(0.07, 0.02, 0.12), Vector3(-0.02, 0, 0.32), Color(0.1, 0.32, 0.18),
+		"PCIe-x1-Netzwerkkarte, 2,5 Gbit/s, RJ45 (Netwelle NW-2500, fiktiv). Treiber liegt auf dem Werkstatt-Stick unter \\Treiber\\LAN.", _nehmen("PCIe-Netzwerkkarte 2,5 GbE"))
 	e.add_item("2,5\"-SATA-SSD 500 GB", Vector3(0.07, 0.007, 0.1), Vector3(0.17, 0, 0.12), Color(0.2, 0.2, 0.22), "SATA III (6 Gbit/s), 2,5 Zoll, 7 mm Bauhöhe.", _nehmen("2,5\"-SATA-SSD 500 GB"))
 	var l: Drawer = by["Lüfter & Kühlung"]
 	l.add_item("Gehäuselüfter 120 mm", Vector3(0.12, 0.025, 0.12), Vector3(-0.1, 0, 0.12), Color(0.1, 0.1, 0.1),

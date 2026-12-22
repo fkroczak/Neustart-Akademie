@@ -152,6 +152,8 @@ static func hostname(pc) -> String:
 
 ## IP-Daten aus dem Netzwerkstatus: {art, ip, maske, gateway, dns}. art: "getrennt", "apipa", "dhcp".
 static func ip_daten(pc) -> Dictionary:
+	if pc != null and adapter_name(pc) == "":
+		return {"art": "kein_adapter"}
 	if pc == null or Game.net == null:
 		return {"art": "getrennt"}
 	var st: Dictionary = Game.net.pc_status(pc)
@@ -166,20 +168,34 @@ static func ip_daten(pc) -> Dictionary:
 	return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": ""}
 
 
+## Name des Netzwerkadapters, den das OS nutzt ("" = keiner funktioniert, z. B. Code 10).
+static func adapter_name(pc) -> String:
+	if pc != null and pc.has_method("nic_name"):
+		return pc.nic_name()
+	return "Kronwerk Gigabit-Netzwerkadapter"
+
+
+## Jede Netzwerkkarte hat ihre eigene MAC-Adresse.
+static func _mac(pc) -> String:
+	return "02-6E-77-30-91-A4" if adapter_name(pc) == Netzwerkkarte.KARTE else "02-4B-57-1A-3C-5E"
+
+
 static func ipconfig(pc, alles: bool) -> String:
 	var d := ip_daten(pc)
 	var t := "\nFenster-OS-IP-Konfiguration\n\n"
 	if alles:
 		t += "   Hostname  . . . . . . . . . . . . : %s\n   Knotentyp . . . . . . . . . . . . : Hybrid\n\n" % hostname(pc)
+	if d["art"] == "kein_adapter":
+		return t   # kein betriebsbereiter Adapter: ipconfig listet nichts
 	t += "Ethernet-Adapter Ethernet:\n\n"
 	if d["art"] == "getrennt":
 		t += "   Medienstatus. . . . . . . . . . . : Medium getrennt\n   Verbindungsspezifisches DNS-Suffix:\n"
 		if alles:
-			t += "   Beschreibung. . . . . . . . . . . : Kronwerk Gigabit-Netzwerkadapter\n   Physische Adresse . . . . . . . . : 02-4B-57-1A-3C-5E\n   DHCP aktiviert. . . . . . . . . . : Ja\n"
+			t += "   Beschreibung. . . . . . . . . . . : %s\n   Physische Adresse . . . . . . . . : %s\n   DHCP aktiviert. . . . . . . . . . : Ja\n" % [adapter_name(pc), _mac(pc)]
 		return t
 	t += "   Verbindungsspezifisches DNS-Suffix: %s\n" % d.get("suffix", "")
 	if alles:
-		t += "   Beschreibung. . . . . . . . . . . : Kronwerk Gigabit-Netzwerkadapter\n   Physische Adresse . . . . . . . . : 02-4B-57-1A-3C-5E\n   DHCP aktiviert. . . . . . . . . . : Ja\n   Autokonfiguration aktiviert . . . : Ja\n"
+		t += "   Beschreibung. . . . . . . . . . . : %s\n   Physische Adresse . . . . . . . . : %s\n   DHCP aktiviert. . . . . . . . . . : Ja\n   Autokonfiguration aktiviert . . . : Ja\n" % [adapter_name(pc), _mac(pc)]
 	t += "   Verbindungslokale IPv6-Adresse  . : fe80::4b57:1aff:fe3c:5e%12\n"
 	if d["art"] == "apipa":
 		t += "   Autokonfiguration IPv4-Adresse  . : %s\n" % d["ip"]
@@ -218,6 +234,7 @@ static func ping(pc, ziel: String) -> String:
 	var ip: String = r[0]
 	var kopf := "\nPing wird ausgeführt für %s mit 32 Bytes Daten:\n" % (ip if ip == ziel else "%s [%s]" % [ziel, ip])
 	if r[1] != "lokal" and d["art"] != "dhcp":
+		_melden(r[1], false)
 		return kopf + "PING: Fehler bei der Übertragung. Allgemeiner Fehler.\n".repeat(4) + _statistik(ip, 0)
 	var erreichbar := true
 	var zeit := "<1ms"
@@ -231,10 +248,17 @@ static func ping(pc, ziel: String) -> String:
 			erreichbar = Game.net.uplink_ok()
 			zeit = "=12ms"
 			ttl = 117
+	_melden(r[1], erreichbar)
 	var t := kopf
 	for i in 4:
 		t += ("Antwort von %s: Bytes=32 Zeit%s TTL=%d\n" % [ip, zeit, ttl]) if erreichbar else "Zeitüberschreitung der Anforderung.\n"
 	return t + _statistik(ip, 4 if erreichbar else 0, zeit)
+
+
+## Der laufende Fall kann Ping-Ergebnisse als Funktionstest werten (Auftrag 2.3).
+static func _melden(art: String, erreichbar: bool) -> void:
+	if Game.fall and Game.fall.has_method("ping_ergebnis"):
+		Game.fall.ping_ergebnis(art, erreichbar)
 
 
 static func _statistik(ip: String, empfangen: int, zeit: String = "<1ms") -> String:

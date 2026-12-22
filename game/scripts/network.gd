@@ -25,10 +25,11 @@ func _process(delta: float) -> void:
 		sp.set_led(_switch_link(sp))
 	var pc = Game.pc
 	if pc:
-		var nic: Port = pc.port("rj45")
-		var st := pc_status(pc)
-		nic.set_led(st["link"])
-		nic.info = "Netzwerk 1 Gbit/s. Link-/Activity-LEDs zeigen die Verbindung.\nStatus: " + st["text"]
+		for nic in nic_ports(pc):
+			var st := port_status(pc, nic)
+			nic.set_led(st["link"])
+			var basis: String = str(nic.info).split("\nStatus: ")[0]
+			nic.info = basis + "\nStatus: " + st["text"]
 
 
 static func _net(p) -> String:
@@ -74,7 +75,7 @@ func _switch_link(sp: Port) -> bool:
 		"fw":
 			return true
 		"nic":
-			return e.device.has_power()
+			return e.device.has_power() and (not e.device.has_method("nic_fehler") or e.device.nic_fehler(e) == "")
 	return false
 
 
@@ -82,15 +83,26 @@ func uplink_ok() -> bool:
 	return _net(trace(rack.switch_ports[23])) == "fw"
 
 
-## Status des PC-Netzwerkanschlusses: {link, vlan, text}.
+## RJ45-Buchsen des PCs (Gaming-PC: Onboard und ggf. PCIe-Karte).
+static func nic_ports(pc) -> Array:
+	return pc.nic_ports() if pc.has_method("nic_ports") else [pc.port("rj45")]
+
+
+## Status des Anschlusses, über den das OS arbeitet: {link, vlan, text}.
 func pc_status(pc) -> Dictionary:
-	var nic: Port = pc.port("rj45")
+	return port_status(pc, pc.nic_aktiv() if pc.has_method("nic_aktiv") else pc.port("rj45"))
+
+
+## Status einer Netzwerkbuchse des PCs: {link, vlan, text}.
+func port_status(pc, nic: Port) -> Dictionary:
 	if nic.plug == null:
 		return {"link": false, "vlan": 0, "text": "kein Kabel"}
 	if not nic.plug.seated:
 		return {"link": false, "vlan": 0, "text": "Stecker nicht eingerastet"}
 	if not pc.has_power():
 		return {"link": false, "vlan": 0, "text": "Gerät ohne Strom"}
+	if pc.has_method("nic_fehler") and pc.nic_fehler(nic) != "":
+		return {"link": false, "vlan": 0, "text": pc.nic_fehler(nic)}
 	var e := trace(nic)
 	if _net(e) != "switch":
 		var far := _far(nic)

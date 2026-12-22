@@ -83,6 +83,8 @@ var bios_offen := false
 ## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
 var bios_seite := "speicher"
 var cmos: CmosBatterie
+var nic: Netzwerkkarte
+var slotblenden: Dictionary = {}   ## Slotnummer (0 = oben) -> Blende hinten
 ## POST hält bei CMOS-Fehler („Press F1 to Run SETUP“)
 var cmos_halt := false
 ## Boot-Stick (Auftrag 2.1): steckt in boot_stick (Port) oder null; Bootmenü [F12]; Clonezilla läuft
@@ -235,7 +237,7 @@ func _g_rear() -> void:
 	for i in 7:
 		if i == 1 or i == 2:
 			continue
-		Build.box(self, Vector3(0.1, SLOT - 0.003, 0.002), Vector3(sx, slot_y.call(i), rz + 0.001), SILVER.darkened(0.15))
+		slotblenden[i] = Build.box(self, Vector3(0.1, SLOT - 0.003, 0.002), Vector3(sx, slot_y.call(i), rz + 0.001), SILVER.darkened(0.15))
 	# Slotblech der Grafikkarte (zwei Slots hoch) mit Lüftungsschlitzen in der unteren Hälfte
 	var by: float = (slot_y.call(1) + slot_y.call(2)) / 2.0
 	Build.box(self, Vector3(0.1, SLOT * 2 - 0.002, 0.002), Vector3(sx, by, rz + 0.001), Color(0.2, 0.2, 0.22))
@@ -374,6 +376,10 @@ func _g_stecker(ix: float) -> void:
 	cmos = CmosBatterie.new()
 	interior.add_child(cmos)
 	cmos.baue(self, ix)
+	# Onboard-LAN und freier PCIe-x1-Steckplatz (Auftrag 2.3)
+	nic = Netzwerkkarte.new()
+	interior.add_child(nic)
+	nic.baue(self, ix)
 	# Debug-LEDs neben dem ATX-Stecker
 	var names := ["CPU", "DRAM", "VGA", "BOOT"]
 	for i in names.size():
@@ -779,6 +785,22 @@ func _anschluss(id: String, type: String, lbl: String, pos: Vector3, size: Vecto
 
 
 ## Nur die Ausgänge der Grafikkarte liefern Bild; die iGPU ist bei verbauter Karte abgeschaltet.
+func nic_ports() -> Array:
+	return nic.ports()
+
+
+func nic_fehler(p: Port) -> String:
+	return nic.fehler(p)
+
+
+func nic_name() -> String:
+	return nic.adapter_name()
+
+
+func nic_aktiv() -> Port:
+	return nic.aktiver_port()
+
+
 func liefert_bild(p: Port) -> bool:
 	return p.video and p.device == self and p.get_meta("gpu", false)
 
