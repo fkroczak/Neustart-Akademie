@@ -114,6 +114,10 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 	os.meldungen.append(eingabe.strip_edges())
 	os.befehl_ausgefuehrt.emit(eingabe.strip_edges())
 	Game.add_time(2)
+	if Game.fall and Game.fall.has_method("cmd_eigen"):
+		var eigen = Game.fall.cmd_eigen(prog, args)
+		if eigen != null:
+			return str(eigen)
 	match prog:
 		"cls":
 			return "\f"

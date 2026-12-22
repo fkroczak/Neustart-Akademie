@@ -35,6 +35,9 @@ const KATALOG := [
 	{"id": "3.7", "kapitel": 3, "titel": "„Gerät unbekannt“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.8", "kapitel": 3, "titel": "„Vermutlich ein Virus“", "richtzeit": 60, "spielbar": true},
 	{"id": "3.9", "kapitel": 3, "titel": "„Laufwerk C: voll, Updates scheitern“", "richtzeit": 30, "spielbar": true},
+	{"id": "3.10", "kapitel": 3, "titel": "„Updates gehen nicht mehr“", "richtzeit": 30, "spielbar": true},
+	{"id": "3.11", "kapitel": 3, "titel": "„Externe Festplatte wird nicht angezeigt“", "richtzeit": 20, "spielbar": true},
+	{"id": "3.12", "kapitel": 3, "titel": "„PC wacht nachts von selbst auf“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.1", "kapitel": 4, "titel": "„Neue Mitarbeiterin“ (Benutzerkonto)", "richtzeit": 15, "spielbar": true},
 	{"id": "4.2", "kapitel": 4, "titel": "„Passwort vergessen, Konto gesperrt“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.3", "kapitel": 4, "titel": "„Mitarbeiterin verlässt die Firma“", "richtzeit": 20, "spielbar": true},
@@ -56,6 +59,7 @@ const KATALOG := [
 	{"id": "4.19", "kapitel": 4, "titel": "„Kollegin wechselt in die Buchhaltung“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.20", "kapitel": 4, "titel": "„Bildschirme sollen sich automatisch sperren“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.21", "kapitel": 4, "titel": "„Neues PDF-Programm auf alle Rechner“", "richtzeit": 25, "spielbar": true},
+	{"id": "4.22", "kapitel": 4, "titel": "„Wer hat bei uns Admin-Rechte?“", "richtzeit": 20, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
@@ -79,7 +83,8 @@ const KATALOG := [
 	{"id": "7.3", "kapitel": 7, "titel": "„Server startet nach RAM-Aufrüstung nicht“", "richtzeit": 40, "spielbar": true},
 	{"id": "7.4", "kapitel": 7, "titel": "„Server meldet Lüfterfehler“", "richtzeit": 30, "spielbar": true},
 	{"id": "7.5", "kapitel": 7, "titel": "„Datensicherung schlägt seit Tagen fehl“", "richtzeit": 60, "spielbar": true},
-	{"id": "7.6", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
+	{"id": "7.6", "kapitel": 7, "titel": "„Server schreibt plötzlich langsam“", "richtzeit": 30, "spielbar": true},
+	{"id": "7.7", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",

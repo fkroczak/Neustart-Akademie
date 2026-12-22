@@ -226,6 +226,8 @@ static func _geraete_manager(os) -> Control:
 			return
 		var problem: String = str(it.get_metadata(0)[1]) if it.get_metadata(0) is Array else ""
 		var titel := "Eigenschaften von %s" % it.get_text(0).trim_prefix("(!) ")
+		if Game.fall and Game.fall.has_method("geraet_eigenschaften") and Game.fall.geraet_eigenschaften(os, it.get_text(0).trim_prefix("(!) ")):
+			return
 		if _ist_gpu(os, it):
 			os.meldung(titel, os.pc.gpu_treiber.eigenschaften(), "info")
 			return
@@ -422,13 +424,25 @@ static func _datentraeger(os) -> Control:
 		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"]]
 	if hdd(os.pc):
 		zeilen.insert(1, ["(D:) Daten", "Einfach", "Basis", "NTFS", "Fehlerfrei (Primäre Partition)", _gb(1863.01), _gb(712.4)])
-	v.add_child(_tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], zeilen,
-		[160, 70, 60, 90, 330, 90, 110]))
+	# Zusätzliche Datenträger eines Falls (z. B. externe USB-Festplatte): [Tabellenzeile, Kopf, Felder]
+	var extra: Array = Game.fall.datentraeger_extra() if Game.fall and Game.fall.has_method("datentraeger_extra") else []
+	for x in extra:
+		zeilen.append(x[0])
+	var tab := _tabelle(["Volume", "Layout", "Typ", "Dateisystem", "Status", "Kapazität", "Freier Speicher"], zeilen,
+		[160, 70, 60, 90, 330, 90, 110])
+	v.add_child(tab)
+	v.set_meta("tabelle", tab)
+	if Game.fall and Game.fall.has_method("datentraeger_knoepfe"):
+		var k: Array = Game.fall.datentraeger_knoepfe(os, tab)
+		if not k.is_empty():
+			v.add_child(_knopfleiste(k))
 	# Grafische Ansicht: je Datenträger eine Zeile
 	v.add_child(_datentraeger_zeile("Datenträger 0\nBasis\n%s\nOnline" % _gb(gb), [["100 MB\nFehlerfrei (EFI)", 60],
 		["(C:) System\n%s NTFS\nFehlerfrei (Startpartition)" % _gb(c), 470], ["750 MB\nFehlerfrei (Wiederherst.)", 110]]))
 	if hdd(os.pc):
 		v.add_child(_datentraeger_zeile("Datenträger 1\nBasis\n%s\nOnline" % _gb(1863.01), [["(D:) Daten\n%s NTFS\nFehlerfrei (Primäre Partition)" % _gb(1863.01), 640]]))
+	for x in extra:
+		v.add_child(_datentraeger_zeile(x[1], x[2]))
 	return v
 
 
@@ -462,7 +476,8 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	var hw := hardware(os.pc)
 	var c: float = hw["gb"] - 0.85
 	f.inhalt.add_child(_label("Dieser PC", 15, AKZENT))
-	f.inhalt.add_child(_label("Geräte und Laufwerke (%d)" % (2 if hdd(os.pc) else 1), 12, Color(0.42, 0.44, 0.48)))
+	var anzahl: int = (2 if hdd(os.pc) else 1) + (Game.fall.explorer_extra().size() if Game.fall and Game.fall.has_method("explorer_extra") else 0)
+	f.inhalt.add_child(_label("Geräte und Laufwerke (%d)" % anzahl, 12, Color(0.42, 0.44, 0.48)))
 	var raster := GridContainer.new()
 	raster.columns = 2
 	raster.add_theme_constant_override("h_separation", 24)
@@ -471,6 +486,8 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	var laufwerke := [["System (C:)", c, _c_frei(os.pc, c)]]
 	if hdd(os.pc):
 		laufwerke.append(["Daten (D:)", 1863.01, 712.4])
+	if Game.fall and Game.fall.has_method("explorer_extra"):
+		laufwerke.append_array(Game.fall.explorer_extra())
 	for lw in laufwerke:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
@@ -709,6 +726,8 @@ static func _dienste(os) -> Control:
 			if d[0] == "Druckwarteschlange":
 				d[2] = "Wird ausgeführt" if sp.dienst_an else ""
 	var t := _tabelle(["Name", "Beschreibung", "Status", "Starttyp"], os.dienste, [230, 300, 90, 110])
+	if Game.fall and Game.fall.has_method("dienste_gelesen"):
+		Game.fall.dienste_gelesen()
 	var setzen := func(status: String):
 		var it := t.get_selected()
 		if it == null:
@@ -721,12 +740,79 @@ static func _dienste(os) -> Control:
 			sp.dienst_setzen(status != "")
 		Game.add_time(5)
 	var an := FensterOSFenster.knopf("Starten")
-	an.pressed.connect(func(): setzen.call("Wird ausgeführt"))
+	an.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null and it.get_text(3) == "Deaktiviert":
+			Game.add_time(5)
+			os.meldung("Dienste", "Der Dienst „%s“ auf Lokaler Computer konnte nicht gestartet werden.\n\nFehler 1058: Der angegebene Dienst kann nicht gestartet werden. Er ist deaktiviert oder nicht mit aktivierten Geräten verbunden." % it.get_text(0), "fehler")
+			return
+		setzen.call("Wird ausgeführt")
+		if it != null:
+			_dienst_hook(it.get_text(0)))
 	var aus := FensterOSFenster.knopf("Beenden")
-	aus.pressed.connect(func(): setzen.call(""))
-	v.add_child(_knopfleiste([an, aus]))
+	aus.pressed.connect(func():
+		setzen.call("")
+		var it := t.get_selected()
+		if it != null:
+			_dienst_hook(it.get_text(0)))
+	var typ := FensterOSFenster.knopf("Starttyp …")
+	typ.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null:
+			_starttyp_dialog(os, it.get_text(0), func():
+				for d in os.dienste:
+					if d[0] == it.get_text(0):
+						it.set_text(2, d[2])
+						it.set_text(3, d[3])))
+	v.add_child(_knopfleiste([an, aus, typ]))
 	v.add_child(t)
+	v.set_meta("liste", t)
 	return v
+
+
+static func _dienst_hook(name_: String) -> void:
+	var os = Game.hud.bildschirm.os if Game.hud and Game.hud.bildschirm else null
+	if os == null or Game.fall == null or not Game.fall.has_method("dienst_geaendert"):
+		return
+	for d in os.dienste:
+		if d[0] == name_:
+			Game.fall.dienst_geaendert(d[0], d[2], d[3])
+
+
+## Eigenschaften eines Dienstes, Registerkarte „Allgemein“: Starttyp Automatisch, Manuell oder Deaktiviert.
+static func _starttyp_dialog(os, name_: String, fertig: Callable) -> FensterOSFenster:
+	var f := FensterAD._dialog(os, "Eigenschaften von %s (Lokaler Computer)" % name_, 440.0)
+	f.id = "dienst_starttyp"
+	var v := f.inhalt
+	var dienst: Array = []
+	for d in os.dienste:
+		if d[0] == name_:
+			dienst = d
+	v.add_child(_label("Starttyp:", 12, AKZENT))
+	var wahl := OptionButton.new()
+	for x in ["Automatisch", "Manuell", "Deaktiviert"]:
+		wahl.add_item(x)
+		if x == dienst[3]:
+			wahl.select(wahl.item_count - 1)
+	v.add_child(wahl)
+	v.add_child(_label("Dienststatus: %s" % ("Wird ausgeführt" if dienst[2] != "" else "Beendet"), 12))
+	var ok := FensterOSFenster.knopf("OK")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		dienst[3] = wahl.get_item_text(wahl.selected)
+		if dienst[3] == "Deaktiviert":
+			dienst[2] = ""
+		Game.add_time(10)
+		if Game.fall:
+			Game.fall.log_event("Dienst %s: Starttyp %s" % [name_, dienst[3]])
+		_dienst_hook(name_)
+		f.schliessen()
+		fertig.call())
+	v.add_child(_knopfleiste([ok, ab]))
+	f.set_meta("felder", {"wahl": wahl, "ok": ok})
+	FensterAD._zeigen(os, f)
+	return f
 
 
 static func _energie(os) -> Control:

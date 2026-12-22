@@ -107,6 +107,14 @@ static func oeffnen(os) -> FensterOSFenster:
 			it.set_metadata(0, b["sam"])
 			if Kundendomaene.status(b) != "Aktiv":
 				it.set_custom_color(2, Color(0.7, 0.3, 0.0))
+		if ou_wahl["ou"] == "Users":
+			# Im Container „Users“ liegen wie im Original auch die Gruppen
+			for g in d.gruppen:
+				var it := liste.create_item(w)
+				it.set_text(0, g)
+				it.set_text(2, "Gruppe")
+				it.set_text(3, d.gruppen[g])
+				it.set_metadata(0, "gruppe:" + g)
 	f.set_meta("liste", liste)
 	f.set_meta("neu_laden", neu_laden)
 	f.set_meta("ou", ou_wahl)
@@ -118,7 +126,8 @@ static func oeffnen(os) -> FensterOSFenster:
 	neu_laden.call()
 	var gewaehlt := func() -> String:
 		var it := liste.get_selected()
-		return str(it.get_metadata(0)) if it != null else ""
+		var m: String = str(it.get_metadata(0)) if it != null else ""
+		return "" if m.begins_with("gruppe:") else m
 	var k_neu := FensterOSFenster.knopf("Neuer Benutzer")
 	k_neu.pressed.connect(func(): neuer_benutzer(os, ou_wahl["ou"], neu_laden))
 	var k_kw := FensterOSFenster.knopf("Kennwort zurücksetzen")
@@ -150,12 +159,20 @@ static func oeffnen(os) -> FensterOSFenster:
 			eigenschaften(os, s))
 	var k_grp := FensterOSFenster.knopf("Neue Gruppe")
 	k_grp.pressed.connect(func(): neue_gruppe(os))
+	var k_mit := FensterOSFenster.knopf("Mitglieder")
+	k_mit.pressed.connect(func():
+		var it := liste.get_selected()
+		var m: String = str(it.get_metadata(0)) if it != null else ""
+		if m.begins_with("gruppe:"):
+			mitglieder_dialog(os, m.substr(7), neu_laden)
+		else:
+			os.meldung("Verzeichnis – Benutzer und Computer", "Bitte eine Gruppe auswählen (Container „Users“).", "info"))
 	var k_del := FensterOSFenster.knopf("Löschen")
 	k_del.pressed.connect(func():
 		var s: String = gewaehlt.call()
 		if s != "":
 			loeschen_dialog(os, s, neu_laden))
-	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_grp, k_kw, k_gr, k_akt, k_ver, k_eig, k_del]))
+	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_grp, k_kw, k_gr, k_mit, k_akt, k_ver, k_eig, k_del]))
 	if Game.fall and Game.fall.has_method("ad_geoeffnet"):
 		Game.fall.ad_geoeffnet()
 	return f
@@ -249,6 +266,49 @@ static func kennwort_dialog(os, sam: String, fertig: Callable) -> FensterOSFenst
 	f.set_meta("felder", {"kw": kw, "kw2": kw2, "aendern": aendern, "entsperren": entsperren, "ok": ok})
 	_zeigen(os, f)
 	kw.grab_focus()
+	return f
+
+
+## Eigenschaften einer Gruppe, Registerkarte „Mitglieder“: Konten der Gruppe mit Status, Mitglied entfernen.
+static func mitglieder_dialog(os, gruppe: String, fertig: Callable) -> FensterOSFenster:
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var f := _dialog(os, "Eigenschaften von %s – Mitglieder" % gruppe, 520.0)
+	f.id = "ad_mitglieder"
+	var v := f.inhalt
+	v.add_child(FensterKonsolen._label(d.gruppen.get(gruppe, ""), 12))
+	v.add_child(FensterKonsolen._label("Mitglieder:", 12, AKZENT))
+	var alt := FensterKonsolen.tabellen_breite
+	FensterKonsolen.tabellen_breite = 480.0
+	var t := FensterKonsolen._tabelle(["Name", "Anmeldename", "Status", "Beschreibung"], [], [130, 120, 80, 150])
+	FensterKonsolen.tabellen_breite = alt
+	t.custom_minimum_size = Vector2(0, 150)
+	v.add_child(t)
+	var laden := func():
+		t.clear()
+		var w := t.create_item()
+		for sam in d.mitglieder(gruppe):
+			var b: Dictionary = d.finde(sam)
+			var it := t.create_item(w)
+			it.set_text(0, b["anzeige"])
+			it.set_text(1, sam)
+			it.set_text(2, Kundendomaene.status(b))
+			it.set_text(3, b["beschreibung"])
+		if Game.fall and Game.fall.has_method("mitglieder_gelesen"):
+			Game.fall.mitglieder_gelesen(gruppe, d.mitglieder(gruppe))
+	laden.call()
+	Game.add_time(10)
+	var weg := FensterOSFenster.knopf("Entfernen")
+	weg.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null:
+			d.gruppe_entfernen(it.get_text(1), gruppe)
+			laden.call()
+			fertig.call())
+	var ok := FensterOSFenster.knopf("OK")
+	ok.pressed.connect(f.schliessen)
+	v.add_child(FensterKonsolen._knopfleiste([weg, ok]))
+	f.set_meta("felder", {"weg": weg, "liste": t, "ok": ok})
+	_zeigen(os, f)
 	return f
 
 

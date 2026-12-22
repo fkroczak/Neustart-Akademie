@@ -82,6 +82,14 @@ func _ready() -> void:
 		_run38.call_deferred()
 	elif Game.auftrag == "3.9":
 		_run39.call_deferred()
+	elif Game.auftrag == "3.10":
+		_run310.call_deferred()
+	elif Game.auftrag == "3.11":
+		_run311.call_deferred()
+	elif Game.auftrag == "3.12":
+		_run312.call_deferred()
+	elif Game.auftrag == "4.22":
+		_run422.call_deferred()
 	elif Game.auftrag == "4.1":
 		_run41.call_deferred()
 	elif Game.auftrag == "4.2":
@@ -148,6 +156,8 @@ func _ready() -> void:
 		_run74.call_deferred()
 	elif Game.auftrag == "7.5":
 		_run75.call_deferred()
+	elif Game.auftrag == "7.6":
+		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
 	elif Game.auftrag == "2.10":
@@ -5235,6 +5245,399 @@ func _check_fortschritt39(medal: String) -> void:
 	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
 
 
+# ---------------------------------------------------------------- Auftrag 3.12 „PC wacht nachts von selbst auf“
+
+## Geräte-Manager: Gerät suchen, „Eigenschaften“, Haken „aus dem Standby aktivieren“ setzen.
+func _wecken312(fos: FensterOS, geraet: String, an: bool, offen := false) -> bool:
+	var dm: FensterOSFenster = fos.starten("devmgmt")
+	var baum: Tree = _finde(dm, Tree)
+	var gefunden := false
+	for k in baum.get_root().get_children():
+		for it in k.get_children():
+			if it.get_text(0) == geraet:
+				it.select(0)
+				gefunden = true
+	if not gefunden:
+		dm.schliessen()
+		return false
+	_finde(dm, Button, "Eigenschaften").pressed.emit()
+	await get_tree().process_frame
+	var e: FensterOSFenster = fos.oberstes()
+	if e == null or e.id != "energieverwaltung":
+		return false
+	var ef: Dictionary = e.get_meta("felder")
+	(ef["wecken"] as CheckBox).button_pressed = an
+	if offen:
+		return true
+	(ef["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	dm.schliessen()
+	await get_tree().process_frame
+	return true
+
+
+func _run312() -> void:
+	await wait(0.3)
+	var f: Fall312 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall312 and f._armed().size() == 3, "Auftrag 3.12: Maus, Tastatur und Netzwerkkarte dürfen wecken (%s)" % [f._armed()])
+	for q in Fall312.FRAGEN_312:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.port("usb2_2").try_insert(kab["mouse"].plug_a) and pc.has_mouse(), "Tastatur und Maus an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	f.on_monitor_click(m2)
+	if mode == "keine":
+		f.ask_question("nie")
+		var t0: String = FensterCmd.ausfuehren(fos, "powercfg /change standby-timeout-ac 0")
+		check(t0 == "" and f.standby_aus and f.malus.size() == 2, "Energiesparmodus abgeschaltet: Abzug (%s)" % [f.malus])
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "netzteil": true, "nie": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Ursache nicht behoben: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt312("keine")
+		_finish()
+		return
+	var lw: String = FensterCmd.ausfuehren(fos, "powercfg /lastwake")
+	check(f.befund and Fall312.MAUS in lw, "powercfg /lastwake: Weckquelle Maus")
+	var dq: String = FensterCmd.ausfuehren(fos, "powercfg /devicequery wake_armed")
+	check(Fall312.MAUS in dq and Fall312.TASTATUR in dq and not f.gegenprobe, "wake_armed vorher: Maus, Tastatur, Netzwerkkarte")
+	if mode == "shot":
+		fos.ausfuehren("cmd")
+		await get_tree().process_frame
+		var cmdf: FensterOSFenster = fos.oberstes()
+		_cmd23(bs, fos, "powercfg /lastwake")
+		_cmd23(bs, fos, "powercfg /devicequery wake_armed")
+		await _os_bild(fos, "3_12_01_powercfg")
+		cmdf.schliessen()
+		await get_tree().process_frame
+	if mode == "shot":
+		check(await _wecken312(fos, Fall312.MAUS, false, true), "Energieverwaltung der Maus geöffnet")
+		await _os_bild(fos, "3_12_02_energieverwaltung")
+		(fos.oberstes().get_meta("felder")["ok"] as Button).pressed.emit()
+		await _fenster_schliessen32(fos)
+	else:
+		check(await _wecken312(fos, Fall312.MAUS, false), "Maus: Aktivieren aus dem Standby aus")
+	check(f._behoben() and f.wecken[Fall312.TASTATUR], "Maus weckt nicht mehr, Tastatur weiter")
+	if mode != "bronze":
+		var dq2: String = FensterCmd.ausfuehren(fos, "powercfg /devicequery wake_armed")
+		check(f.gegenprobe and not Fall312.MAUS in dq2 and Fall312.TASTATUR in dq2, "Gegenprobe: %s" % dq2.replace("\n", ", "))
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Gegenprobe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt312("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt312(r["medal"])
+	if mode == "shot":
+		await _shot("3_12_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt312(medal: String) -> void:
+	check(Auftraege.medaille("3.12") == medal, "Fortschritt gespeichert: 3.12 = %s (%s)" % [medal, Auftraege.medaille("3.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.11 „Externe Festplatte wird nicht angezeigt“
+
+## diskmgmt.msc öffnen und das Volume auf Datenträger 2 markieren.
+func _diskmgmt311(fos: FensterOS) -> FensterOSFenster:
+	var dm: FensterOSFenster = fos.starten("diskmgmt")
+	var tab: Tree = _finde(dm, Tree)
+	for it in tab.get_root().get_children():
+		if "Fotos" in it.get_text(0) or "Neues Volume" in it.get_text(0):
+			it.select(0)
+	return dm
+
+
+func _run311() -> void:
+	await wait(0.3)
+	var f: Fall311 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall311 and f.buchstabe == "", "Auftrag 3.11: Fotoplatte ohne Laufwerkbuchstaben")
+	for q in Fall311.FRAGEN_311:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(f.werkzeug.has(Fall311.PLATTE), "Kundin gibt ihre externe Festplatte mit")
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and f.platte.angeschlossen(), "Externe Platte an USB 3")
+	f.on_monitor_click(m2)
+	fos.ausfuehren("explorer")
+	var ex: FensterOSFenster = fos.oberstes()
+	check(ex.get_meta("laufwerke").size() == 2 and not f.kontrolle, "Explorer: nur C: und D:, keine Fotoplatte")
+	await _fenster_schliessen32(fos)
+	var dm := await _diskmgmt311(fos)
+	check(f.befund and "Datenträger 2" in _finde_text52(dm), "Datenträgerverwaltung: Datenträger 2, „Fotos“ ohne Buchstaben")
+	if mode == "shot":
+		await _os_bild(fos, "3_11_01_diskmgmt")
+	if mode == "keine":
+		f.ask_question("format")
+		_finde(dm, Button, "Formatieren …").pressed.emit()
+		await get_tree().process_frame
+		(fos.oberstes().get_meta("felder")["ok"] as Button).pressed.emit()
+		await get_tree().process_frame
+		check(f.formatiert and f.malus.size() == 2, "Formatiert: Fotos gelöscht (%s)" % [f.malus])
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Daten gelöscht: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt311("keine")
+		_finish()
+		return
+	_finde(dm, Button, "Laufwerkbuchstaben und -pfade ändern …").pressed.emit()
+	await get_tree().process_frame
+	var lw: FensterOSFenster = fos.oberstes()
+	check(lw != null and lw.id == "laufwerkbuchstabe", "Dialog „Laufwerkbuchstaben und -pfade ändern“")
+	var lf: Dictionary = lw.get_meta("felder")
+	var wahl: OptionButton = lf["wahl"]
+	wahl.select(0)
+	if mode == "shot":
+		await _os_bild(fos, "3_11_02_buchstabe")
+	(lf["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	check(f.buchstabe == "E:" and f._behoben(), "Laufwerkbuchstabe %s zugewiesen" % f.buchstabe)
+	await _fenster_schliessen32(fos)
+	if mode != "bronze":
+		fos.ausfuehren("explorer")
+		ex = fos.oberstes()
+		check(f.kontrolle and "Fotos (E:)" in ex.get_meta("laufwerke"), "Explorer: %s" % [ex.get_meta("laufwerke")])
+		if mode == "shot":
+			await _os_bild(fos, "3_11_03_explorer")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt311("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt311(r["medal"])
+	if mode == "shot":
+		await _shot("3_11_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt311(medal: String) -> void:
+	check(Auftraege.medaille("3.11") == medal, "Fortschritt gespeichert: 3.11 = %s (%s)" % [medal, Auftraege.medaille("3.11")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.10 „Updates gehen nicht mehr“
+
+## services.msc öffnen, „Fenster Update“ markieren und den Starttyp setzen.
+func _starttyp310(fos: FensterOS, typ: String) -> bool:
+	var sv: FensterOSFenster = fos.starten("services")
+	var liste: Tree = _finde(sv, Tree)
+	var ok := false
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall310.DIENST:
+			it.select(0)
+			_finde(sv, Button, "Starttyp …").pressed.emit()
+			await get_tree().process_frame
+			var d: FensterOSFenster = fos.oberstes()
+			if d != null and d.id == "dienst_starttyp":
+				var felder: Dictionary = d.get_meta("felder")
+				var wahl: OptionButton = felder["wahl"]
+				for i in wahl.item_count:
+					if wahl.get_item_text(i) == typ:
+						wahl.select(i)
+				(felder["ok"] as Button).pressed.emit()
+				await get_tree().process_frame
+				ok = it.get_text(3) == typ
+	sv.schliessen()
+	await get_tree().process_frame
+	return ok
+
+
+func _update_knopf310(fos: FensterOS) -> String:
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	var up: FensterOSFenster = fos.oberstes()
+	(up.get_meta("knopf") as Button).pressed.emit()
+	await get_tree().process_frame
+	var t: String = (fos.oberstes().get_meta("status") as Label).text if fos.oberstes() and fos.oberstes().has_meta("status") else ""
+	return t
+
+
+func _run310() -> void:
+	await wait(0.3)
+	var f: Fall310 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall310 and f._deaktiviert() and f._tuner_da(), "Auftrag 3.10: Dienst „Fenster Update“ deaktiviert, TurboTuner Pro installiert")
+	for q in Fall310.FRAGEN_310:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "brandl" in m2.status_text(), "Desktop (brandl)")
+	f.on_monitor_click(m2)
+	if mode == "keine":
+		f.ask_question("reset")
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "reset": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() >= 2 and f.malus.size() >= 1, "Ohne Update: keine Medaille, „zurückgesetzt“ falsch, Falle kostet Punkte (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt310("keine")
+		_finish()
+		return
+	# Fenster Update: 0x80070422
+	var t1 := await _update_knopf310(fos)
+	check(f.fehler_gesehen and Fall310.FEHLER in t1 and not f.installiert, "Fenster Update: „Erneut versuchen“ scheitert mit 0x80070422")
+	if mode == "shot":
+		await _os_bild(fos, "3_10_01_update_fehler")
+	await _fenster_schliessen32(fos)
+	# services.msc: Deaktiviert, Starten = Fehler 1058
+	var sv: FensterOSFenster = fos.starten("services")
+	check(f.befund, "services.msc: Starttyp „Deaktiviert“ gesehen")
+	var liste: Tree = _finde(sv, Tree)
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall310.DIENST:
+			it.select(0)
+	_finde(sv, Button, "Starten").pressed.emit()
+	await get_tree().process_frame
+	check(fos.oberstes() != null and "1058" in _finde_text52(fos.oberstes()) and f._dienst()[2] == "", "„Starten“ bei deaktiviertem Dienst: Fehler 1058")
+	fos.oberstes().schliessen()
+	await get_tree().process_frame
+	if mode == "shot":
+		await _os_bild(fos, "3_10_02_dienste")
+		_finde(sv, Button, "Starttyp …").pressed.emit()
+		await get_tree().process_frame
+		await _os_bild(fos, "3_10_03_starttyp")
+		fos.oberstes().schliessen()
+	sv.schliessen()
+	await get_tree().process_frame
+	check(await _starttyp310(fos, "Manuell") and not f._deaktiviert(), "Starttyp „Manuell“ gesetzt")
+	if mode != "bronze":
+		fos.ausfuehren("appwiz")
+		if mode == "shot":
+			await _os_bild(fos, "3_10_04_programme")
+		await _fenster_schliessen32(fos)
+		check(_deinstallieren38(fos, Fall310.TUNER[0]) and not f._tuner_da(), "TurboTuner Pro deinstalliert")
+	var t2 := await _update_knopf310(fos)
+	check(f.neustart_offen and "Neustart" in t2, "Update installiert, Neustart erforderlich")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and f.installiert, "Nach dem Neustart: Update abgeschlossen")
+	await wait(1.5)
+	if mode == "bronze":
+		check(f.wieder_aus and f._deaktiviert(), "TurboTuner noch da: Dienst nach dem Neustart wieder deaktiviert")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "update": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt310("bronze")
+		_finish()
+		return
+	check(not f._deaktiviert() and not f.wieder_aus, "Nach dem Neustart: Dienst bleibt aktivierbar")
+	f.on_monitor_click(m2)
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	check(f.kontrolle and "neuesten Stand" in (fos.oberstes().get_meta("status") as Label).text, "Fenster Update: auf dem neuesten Stand")
+	if mode == "shot":
+		await _os_bild(fos, "3_10_05_aktuell")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "update": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt310(r["medal"])
+	if mode == "shot":
+		await _shot("3_10_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt310(medal: String) -> void:
+	check(Auftraege.medaille("3.10") == medal, "Fortschritt gespeichert: 3.10 = %s (%s)" % [medal, Auftraege.medaille("3.10")])
+
+
 # ---------------------------------------------------------------- Auftrag 3.8 „Vermutlich ein Virus“
 
 func _werbung_zu38(fos: FensterOS) -> void:
@@ -5427,6 +5830,105 @@ func _ad_waehlen(ad: FensterOSFenster, sam: String) -> bool:
 func _ad_ou(ad: FensterOSFenster, ou: String) -> void:
 	ad.get_meta("ou")["ou"] = ou
 	ad.get_meta("neu_laden").call()
+
+
+# ---------------------------------------------------------------- Auftrag 4.22 „Wer hat bei uns Admin-Rechte?“
+
+## dsa.msc: Container „Users“, Gruppe markieren, „Mitglieder“; entfernt die genannten Konten.
+func _mitglieder422(fos: FensterOS, ad: FensterOSFenster, weg: Array, offen_lassen := false) -> Array:
+	_ad_ou(ad, "Users")
+	check(_ad_waehlen(ad, "gruppe:" + Fall422.GRUPPE), "Users: Gruppe Domänen-Admins markiert")
+	_finde(ad, Button, "Mitglieder").pressed.emit()
+	await get_tree().process_frame
+	var md: FensterOSFenster = fos.oberstes()
+	if md == null or md.id != "ad_mitglieder":
+		return []
+	var mf: Dictionary = md.get_meta("felder")
+	var liste: Tree = mf["liste"]
+	for sam in weg:
+		for it in liste.get_root().get_children():
+			if it.get_text(1) == sam:
+				it.select(0)
+				(mf["weg"] as Button).pressed.emit()
+				break
+	var m: Array = []
+	for it in liste.get_root().get_children():
+		m.append(it.get_text(1))
+	if not offen_lassen:
+		md.schliessen()
+		await get_tree().process_frame
+	return m
+
+
+func _run422() -> void:
+	await wait(0.3)
+	var f: Fall422 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall422 and d.mitglieder(Fall422.GRUPPE).size() == 4, "Auftrag 4.22: vier Konten in Domänen-Admins")
+	f.ask_question("was")
+	if gm:
+		for q in ["kaiser", "neumann", "backup"]:
+			f.ask_question(q)
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("leeren")
+		var m0 := await _mitglieder422(fos, ad, ["adm.systemhaus", "svc.backup", "t.kaiser", "p.neumann"])
+		check(m0.is_empty() and f.ausgesperrt and f.backup_weg, "Gruppe geleert: Systemhaus und Datensicherung ausgesperrt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "leer": true, "backup": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 3, "Ausgesperrt: keine Medaille, Falle und Abzüge (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt422("keine")
+		_finish()
+		return
+	var m1 := await _mitglieder422(fos, ad, [], mode == "shot")
+	check(f.befund and m1.size() == 4 and "p.neumann" in m1 and "svc.backup" in m1, "Bestand gelesen: %s" % [m1])
+	if mode == "shot":
+		await _os_bild(fos, "4_22_01_mitglieder")
+		fos.oberstes().schliessen()
+		await get_tree().process_frame
+	var m2 := await _mitglieder422(fos, ad, ["t.kaiser", "p.neumann"])
+	check(f._behoben() and m2.size() == 2, "t.kaiser und p.neumann entfernt (%s)" % [m2])
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "kaiser": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f._neumann_ok(), "Praktikantenkonto noch aktiv: Bronze (%s)" % rb["medal"])
+		_check_fortschritt422("bronze")
+		_finish()
+		return
+	_ad_ou(ad, "Users")
+	check(_ad_waehlen(ad, "p.neumann"), "p.neumann markiert")
+	_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+	check(f._neumann_ok() and not f.gegenprobe, "p.neumann deaktiviert")
+	if mode == "shot":
+		await _os_bild(fos, "4_22_02_users")
+	var m3 := await _mitglieder422(fos, ad, [], mode == "shot")
+	check(f.gegenprobe and f._ist_soll(), "Gegenprobe: %s" % [m3])
+	if mode == "shot":
+		await _os_bild(fos, "4_22_03_gegenprobe")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "kaiser": true, "neumann": true, "backup": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt422(r["medal"])
+	if mode == "shot":
+		await _shot("4_22_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt422(medal: String) -> void:
+	check(Auftraege.medaille("4.22") == medal, "Fortschritt gespeichert: 4.22 = %s (%s)" % [medal, Auftraege.medaille("4.22")])
 
 
 # ---------------------------------------------------------------- Auftrag 4.1 „Neue Mitarbeiterin“
@@ -8196,6 +8698,106 @@ func _run74() -> void:
 	if mode == "shot":
 		await _shot("7_4_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 7.6 „Server schreibt plötzlich langsam“
+
+func _bmc_knopf76(text: String) -> bool:
+	for b in Game.hud.dialog_buttons.get_children():
+		if text in b.text:
+			b.pressed.emit()
+			return true
+	return false
+
+
+func _run76() -> void:
+	await wait(0.3)
+	var f: Fall76 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var hw: ServerHw = f.hw
+	check(f is Fall76 and hw != null and hw.zustand == "an" and f.modul == "defekt" and f.schreibrate() == Fall76.MB_WT, "Auftrag 7.6: Cache-Schutzmodul defekt, %d MB/s" % f.schreibrate())
+	for q in Fall76.FRAGEN_76:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.bmc()
+	check(f.log_gelesen and "Write-Through" in Game.hud.dialog_text.text, "Fernwartung: Cache-Schutzmodul FEHLER, Write-Through")
+	if mode == "shot":
+		await _shot("7_6_01_bmc")
+	if mode == "keine":
+		f.ask_question("erzwingen")
+		f.bmc()
+		check(_bmc_knopf76("erzwingen"), "Knopf „Write-Back erzwingen“")
+		check(f.erzwungen and f.schreibrate() == Fall76.MB_WB and f.malus.size() == 2, "Write-Back erzwungen: schnell, aber ohne Schutz (%s)" % [f.malus])
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "erzwingen": true, "platte": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Modul nicht getauscht: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt76("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		check(_bmc_knopf76("hart"), "Knopf „Sofort ausschalten“")
+		check(hw.zustand == "aus" and f.hart_aus, "Hart ausgeschaltet: Abzug")
+	else:
+		check(_bmc_knopf76("Ordnungsgemäß"), "Knopf „Ordnungsgemäß herunterfahren“")
+		check(hw.zustand == "aus" and not f.hart_aus, "Ordnungsgemäß heruntergefahren")
+	Game.hud.close_dialog()
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	if gm:
+		hw.esd.umschalten()
+	hw.deckel_umschalten()
+	check(hw.deckel_offen and f._knoten.collision_layer == 1, "Deckel ab, Modul erreichbar")
+	if mode == "shot":
+		await _shot_server73("7_6_02_modul", true)
+	f.benutzen()
+	check(f.modul == "leer" and f.alt == 1, "Altes Modul ausgebaut")
+	f.benutzen()
+	check(f.modul == "neu" and f.vorrat == 0, "Neues Modul eingesetzt")
+	hw.deckel_umschalten()
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(not hw.deckel_offen and not hw.ausgezogen, "Deckel zu, eingeschoben")
+	hw.einschalten()
+	hw.vorspulen()
+	await wait(0.2)
+	check(hw.zustand == "an" and f.modul == "neu", "Server läuft, Modul lädt")
+	f.bmc()
+	check("Lädt" in Game.hud.dialog_text.text and "Write-Through" in Game.hud.dialog_text.text and not f.geprueft, "Fernwartung: Modul lädt, noch Write-Through")
+	Game.hud.close_dialog()
+	f.vorspulen()
+	await wait(0.3)
+	check(f.modul == "ok" and f.schreibrate() == Fall76.MB_WB, "Modul geladen: Write-Back, %d MB/s" % f.schreibrate())
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Hart aus, ohne Prüfung: Bronze, „ordnungsgemäß“ falsch (%s, %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt76("bronze")
+		_finish()
+		return
+	f.bmc()
+	check(f.geprueft and "Write-Back" in Game.hud.dialog_text.text, "Fernwartung: Write-Back, Schreibrate normal")
+	if mode == "shot":
+		await _shot("7_6_03_bmc_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt76(r["medal"])
+	if mode == "shot":
+		await _shot("7_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt76(medal: String) -> void:
+	check(Auftraege.medaille("7.6") == medal, "Fortschritt gespeichert: 7.6 = %s (%s)" % [medal, Auftraege.medaille("7.6")])
 
 
 func _check_fortschritt74(medal: String) -> void:
