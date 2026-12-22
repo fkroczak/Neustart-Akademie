@@ -348,6 +348,15 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 	if Game.fall and Game.fall.has_method("ad_eigenschaften"):
 		Game.fall.ad_eigenschaften(sam)
 	var m: FensterOSFenster = os.meldung("Eigenschaften von %s" % b["anzeige"], t, "info")
+	var leiste0: HBoxContainer = m.inhalt.get_child(m.inhalt.get_child_count() - 1)
+	var ku := FensterOSFenster.knopf("Umbenennen")
+	ku.custom_minimum_size.x = 120
+	ku.pressed.connect(func():
+		m.schliessen()
+		umbenennen_dialog(os, sam))
+	leiste0.add_child(ku)
+	leiste0.move_child(ku, 0)
+	m.set_meta("umbenennen", ku)
 	if b["gesperrt"]:
 		# wie im Original: Registerkarte „Konto“, „Konto entsperren“
 		var leiste: HBoxContainer = m.inhalt.get_child(m.inhalt.get_child_count() - 1)
@@ -360,6 +369,37 @@ static func eigenschaften(os, sam: String) -> FensterOSFenster:
 		leiste.move_child(k, 0)
 		m.set_meta("entsperren", k)
 	return m
+
+
+## Umbenennen wie im Original (Kontextmenü „Umbenennen“): Vorname, Nachname, Anzeigename, Anmeldename (4.18).
+static func umbenennen_dialog(os, sam: String) -> FensterOSFenster:
+	var b: Dictionary = Kundendomaene.aktiv.finde(sam)
+	var f := _dialog(os, "Benutzer umbenennen")
+	f.id = "ad_umbenennen"
+	var v := f.inhalt
+	var vn := _feld(v, "Vorname:")
+	vn.text = b["vorname"]
+	var nn := _feld(v, "Nachname:")
+	nn.text = b["nachname"]
+	var sm := _feld(v, "Benutzeranmeldename (@%s):" % Kundendomaene.DOMAENE)
+	sm.text = b["sam"]
+	v.add_child(FensterKonsolen._label("Gruppen, Rechte und Kennwort bleiben erhalten: Es ist dasselbe Konto.", 11, TEXT, 380))
+	var ok := FensterOSFenster.knopf("OK")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		var fehler: String = Kundendomaene.aktiv.umbenennen(sam, vn.text, nn.text, sm.text)
+		if fehler != "":
+			os.meldung("Verzeichnisdienst", fehler, "fehler")
+			return
+		f.schliessen()
+		var ad = os.oberstes()
+		if ad != null and ad.has_meta("neu_laden"):
+			ad.get_meta("neu_laden").call())
+	v.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"vorname": vn, "nachname": nn, "sam": sm, "ok": ok})
+	_zeigen(os, f)
+	return f
 
 
 # ---------------------------------------------------------------- Freigegebene Ordner auf SRV-DC01

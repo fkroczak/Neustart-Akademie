@@ -116,7 +116,13 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			FensterAbwesenheit.oeffnen(os, u))
+	var k_n := FensterOSFenster.knopf("Benutzername ändern")
+	k_n.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			name_dialog(os, u, zeigen))
 	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m, k_p, k_e]))
+	seite.add_child(FensterKonsolen._knopfleiste([k_n]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -266,6 +272,35 @@ static func postfach_dialog(os, upn: String) -> FensterOSFenster:
 	Game.add_time(15)
 	if Game.fall and Game.fall.has_method("postfach_angesehen"):
 		Game.fall.postfach_angesehen(b["upn"], b["gb"])
+	FensterAD._zeigen(os, f)
+	return f
+
+
+## Benutzername (primäre Adresse) und Anzeigename ändern (4.18).
+static func name_dialog(os, upn: String, fertig: Callable) -> FensterOSFenster:
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde(upn)
+	var f := FensterAD._dialog(os, "Benutzername und E-Mail – %s" % b["anzeige"], 500.0)
+	f.id = "wolke_name"
+	var v := f.inhalt
+	var an := FensterAD._feld(v, "Anzeigename")
+	an.text = b["anzeige"]
+	var un := FensterAD._feld(v, "Benutzername (primäre E-Mail-Adresse) @%s" % KundenWolke.MANDANT)
+	un.text = upn.get_slice("@", 0)
+	var al := FensterAD._haken(v, "Alte Adresse %s als zusätzliche E-Mail-Adresse behalten" % upn, true)
+	v.add_child(FensterKonsolen._label("Zusätzliche Adressen: %s" % (", ".join(b.get("aliase", [])) if not b.get("aliase", []).is_empty() else "keine"), 11, FensterAD.TEXT, 460))
+	var ok := FensterOSFenster.knopf("Änderungen speichern")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		var fehler := w.benutzername_aendern(upn, an.text, un.text, al.button_pressed)
+		if fehler != "":
+			os.meldung("Wolke 365 Admin Center", fehler, "fehler")
+			return
+		f.schliessen()
+		fertig.call())
+	v.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"anzeige": an, "name": un, "alias": al, "ok": ok})
 	FensterAD._zeigen(os, f)
 	return f
 

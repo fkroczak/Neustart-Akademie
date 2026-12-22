@@ -156,6 +156,8 @@ func _ready() -> void:
 		_run416.call_deferred()
 	elif Game.auftrag == "4.17":
 		_run417.call_deferred()
+	elif Game.auftrag == "4.18":
+		_run418.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
 	elif Game.auftrag == "6.7":
@@ -10001,3 +10003,108 @@ func _treiber67(fos: FensterOS, dv: FensterOSFenster, treiber: String) -> void:
 
 func _check_fortschritt67(medal: String) -> void:
 	check(Auftraege.medaille("6.7") == medal, "Fortschritt gespeichert: 6.7 = %s (%s)" % [medal, Auftraege.medaille("6.7")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.18 „Neuer Nachname nach der Hochzeit“
+
+func _run418() -> void:
+	await wait(0.3)
+	var f: Fall418 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var w: KundenWolke = d.wolke
+	check(f is Fall418 and d.finde(Fall418.ALT_SAM) != null and w.finde(Fall418.ALT_UPN) != null, "Auftrag 4.18: Sabine Lorenz in Domäne und Wolke 365")
+	var gruppen_vorher: Array = d.finde(Fall418.ALT_SAM)["gruppen"].duplicate()
+	f.ask_question("was")
+	if gm:
+		f.ask_question("schema")
+		f.ask_question("alt")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("neu")
+		check(d.anlegen("Sabine", "Hoffmann", Fall418.NEU_SAM, Kundendomaene.OU_MA, "Sommer#2026x", true) == "", "Neues Konto angelegt (Falle)")
+		d.loeschen(Fall418.ALT_SAM)
+		check(f.ad_geloescht and not f._ad_ok(), "Neues Konto ohne Gruppen und Rechte")
+		bs.verlassen()
+		f.save_doc({"fa": true, "ad": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Neues Konto statt Umbenennen: keine Medaille (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt418("keine")
+		_finish()
+		return
+	check(_ad_waehlen(ad, Fall418.ALT_SAM), "Sabine Lorenz markiert")
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	var eig: FensterOSFenster = fos.oberstes()
+	check(eig.has_meta("umbenennen"), "Eigenschaften mit „Umbenennen“")
+	(eig.get_meta("umbenennen") as Button).pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "ad_umbenennen", "Dialog „Benutzer umbenennen“")
+	var fe: Dictionary = dlg.get_meta("felder")
+	(fe["nachname"] as LineEdit).text = "Hoffmann"
+	(fe["sam"] as LineEdit).text = Fall418.NEU_SAM
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_18_01_umbenennen")
+	(fe["ok"] as Button).pressed.emit()
+	var b = d.finde(Fall418.NEU_SAM)
+	check(b != null and d.finde(Fall418.ALT_SAM) == null and b["anzeige"] == "Sabine Hoffmann" and b["gruppen"] == gruppen_vorher and f._ad_ok(), "Konto umbenannt, Gruppen unverändert")
+	check(_ad_waehlen(ad, Fall418.NEU_SAM), "Liste zeigt s.hoffmann")
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "Sabine Lorenz"), "Sabine Lorenz in Aktive Benutzer")
+	_finde(wf, Button, "Benutzername ändern").pressed.emit()
+	var nd: FensterOSFenster = fos.oberstes()
+	check(nd.id == "wolke_name", "Dialog „Benutzername und E-Mail“")
+	var nf: Dictionary = nd.get_meta("felder")
+	(nf["anzeige"] as LineEdit).text = "Sabine Hoffmann"
+	(nf["name"] as LineEdit).text = "s.hoffmann"
+	(nf["alias"] as CheckBox).button_pressed = mode != "bronze"
+	if mode == "shot":
+		await _os_bild(fos, "4_18_02_wolke")
+	(nf["ok"] as Button).pressed.emit()
+	check(f._wolke_ok() and f._behoben(), "Wolke 365: s.hoffmann@, Anzeigename Sabine Hoffmann")
+	check(w.freigegeben["Info"]["vollzugriff"].has(Fall418.NEU_UPN) and not w.freigegeben["Info"]["vollzugriff"].has(Fall418.ALT_UPN), "Vollzugriff auf Info wandert mit")
+	if mode != "bronze":
+		check(_testmail414(wf, Fall418.NEU_UPN).begins_with("Zugestellt") and f.test_neu, "Neue Adresse kommt an")
+	var t_alt := _testmail414(wf, Fall418.ALT_UPN)
+	if mode == "bronze":
+		check("5.1.10" in t_alt and not f.test_alt, "Ohne Alias: alte Adresse unzustellbar (%s)" % t_alt)
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "ad": true, "wolke": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alte Adresse weg: Bronze (%s)" % rb["medal"])
+		_check_fortschritt418("bronze")
+		_finish()
+		return
+	check("zusätzliche Adresse" in t_alt and f.test_alt, "Alte Adresse kommt bei s.hoffmann an (%s)" % t_alt)
+	if mode == "shot":
+		await _os_bild(fos, "4_18_03_testmail")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "ad": true, "wolke": true, "test1": true, "alias": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.18: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt418(r["medal"])
+	if mode == "shot":
+		await _shot("4_18_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt418(medal: String) -> void:
+	check(Auftraege.medaille("4.18") == medal, "Fortschritt gespeichert: 4.18 = %s (%s)" % [medal, Auftraege.medaille("4.18")])
