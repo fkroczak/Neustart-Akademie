@@ -98,6 +98,8 @@ func _ready() -> void:
 		_run53.call_deferred()
 	elif Game.auftrag == "5.4":
 		_run54.call_deferred()
+	elif Game.auftrag == "6.1":
+		_run61.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6372,3 +6374,117 @@ func _shot_rack54() -> void:
 
 func _check_fortschritt54(medal: String) -> void:
 	check(Auftraege.medaille("5.4") == medal, "Fortschritt gespeichert: 5.4 = %s (%s)" % [medal, Auftraege.medaille("5.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.1 „Drucker druckt nicht mehr“
+
+func _run61() -> void:
+	await wait(0.3)
+	var f: Fall61 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var dr: Drucker = Game.net.drucker
+	check(f is Fall61 and dr != null and dr.dhcp and dr.ip == "10.20.0.63" and dr.anschluss == "10.20.0.20", "Auftrag 6.1: Drucker auf DHCP 10.20.0.63, PCs drucken auf 10.20.0.20")
+	for q in Fall61.FRAGEN_61:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var dv: FensterOSFenster = fos.starten("printmanagement")
+	await wait(0.2)
+	var baum: Tree = _finde(dv, Tree)
+	check(baum != null and "Fehler" in baum.get_root().get_first_child().get_text(1) and baum.get_root().get_first_child().get_text(2) == "3", "Druckverwaltung: Werkstatt-Laser „Fehler“, 3 Aufträge")
+	var tb: Button = _finde(dv, Button, "Testseite drucken")
+	tb.pressed.emit()
+	check(not f.test_ok, "Testseite vorher: Fehler")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_1_02_druckverwaltung")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("treiber")
+		bs.verlassen()
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt61("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "ping 10.20.0.20")
+		check(f.ping_gesehen and "Zeitüberschreitung" in t0, "ping 10.20.0.20: keine Antwort")
+		var t1 := _cmd23(bs, fos, "ping 10.20.0.63")
+		check("Antwort von 10.20.0.63" in t1 and "TTL=64" in t1, "ping 10.20.0.63: Drucker antwortet")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		# Notlösung: Anschluss am PC auf die DHCP-Adresse
+		dr.anschluss_aendern("10.20.0.63")
+		f.save_doc({"fa": true, "port63": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f._behoben() and not f._sauber(), "Anschluss auf DHCP-Adresse: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt61("bronze")
+		_finish()
+		return
+	if mode == "shot":
+		await _shot_drucker61()
+	dr.bedienfeld()
+	if gm:
+		dr.konfigseite()
+		check(f.konfig_gelesen, "Konfigurationsseite: DHCP, 10.20.0.63")
+		if mode == "shot":
+			await _shot("6_1_03_konfigseite")
+	if mode == "silber":
+		dr.manuell_setzen("10.20.0.55")
+		check(f.konflikt and f.malus.size() >= 1, "Adresse aus dem DHCP-Bereich: Abzug")
+	dr.tcpip()
+	dr.manuell_setzen(Drucker.FEST)
+	Game.hud.close_dialog()
+	check(f._sauber() and not dr.dhcp, "Drucker wieder fest auf 10.20.0.20")
+	f.on_monitor_click(wb.monitor)
+	var dv2: FensterOSFenster = fos.starten("printmanagement")
+	await wait(0.2)
+	(_finde(dv2, Button, "Testseite drucken") as Button).pressed.emit()
+	var baum2: Tree = _finde(dv2, Tree)
+	check(f.test_ok and dr.warteschlange == 0 and baum2.get_root().get_first_child().get_text(1) == "Bereit", "Testseite gedruckt, Warteschlange leer")
+	if mode == "shot":
+		await _os_bild(fos, "6_1_04_bereit")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt61(r["medal"])
+	if mode == "shot":
+		await _shot("6_1_05_ergebnis")
+	_finish()
+
+
+## Drucker neben dem Serverschrank
+func _shot_drucker61() -> void:
+	var dr: Drucker = Game.net.drucker
+	var ziel: Vector3 = dr.global_position + Vector3(0, 0.85, 0)
+	var stand := Vector3(ziel.x + 1.1, 0, ziel.z - 0.35)
+	Game.hud.show_help(false)
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot("6_1_01_drucker")
+
+
+func _check_fortschritt61(medal: String) -> void:
+	check(Auftraege.medaille("6.1") == medal, "Fortschritt gespeichert: 6.1 = %s (%s)" % [medal, Auftraege.medaille("6.1")])

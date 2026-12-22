@@ -80,8 +80,7 @@ static func inhalt(os, id: String) -> Control:
 		"powercfg":
 			return _energie(os)
 		"printmanagement":
-			return _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge in der Warteschlange", "Treibername"],
-				[["Werkstatt-Laser", "Bereit", "0", "Kronwerk LaserPro 400 PCL6"], ["Fenster Druck als PDF", "Bereit", "0", "Fenster Druck als PDF"]], [200, 170, 200, 220])
+			return _druckverwaltung(os)
 		"fsmgmt":
 			return _tabelle(["Freigabename", "Ordnerpfad", "Typ", "Beschreibung"],
 				[["ADMIN$", "C:\\Fenster", "Fenster", "Remoteverwaltung"], ["C$", "C:\\", "Fenster", "Standardfreigabe"], ["IPC$", "", "Fenster", "Remote-IPC"]], [150, 170, 110, 300])
@@ -477,6 +476,54 @@ static func _gb(gb: float) -> String:
 
 
 # ---------------------------------------------------------------- Software und Dienste
+
+## Druckverwaltung: Warteschlangen mit Status und Anschluss (Standard-TCP/IP-Port), Testseite, Anschluss ändern (6.1).
+static func _druckverwaltung(os) -> Control:
+	var dr: Drucker = Game.net.drucker if Game.net else null
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_label("Drucker", 15, AKZENT))
+	var zeilen := func() -> Array:
+		return [["Werkstatt-Laser", dr.status_am_pc() if dr else "Bereit", str(dr.warteschlange) if dr else "0", "IP_" + (dr.anschluss if dr else Drucker.FEST), "Kronwerk LaserPro 400 PCL6"],
+			["Fenster Druck als PDF", "Bereit", "0", "PORTPROMPT:", "Fenster Druck als PDF"]]
+	var t := _tabelle(["Druckername", "Warteschlangenstatus", "Aufträge", "Anschluss", "Treibername"], zeilen.call(), [140, 220, 70, 130, 200])
+	var hinweis := _label("", 12, Color(0.6, 0.35, 0.0), 700)
+	var neu_fuellen := func():
+		var it := t.get_root().get_first_child()
+		var z: Array = zeilen.call()[0]
+		for i in z.size():
+			it.set_text(i, str(z[i]))
+	var test := FensterOSFenster.knopf("Testseite drucken")
+	test.pressed.connect(func():
+		if dr == null:
+			return
+		if dr.testseite():
+			os.meldung("Werkstatt-Laser", "Die Testseite wurde an den Drucker gesendet.", "info")
+		else:
+			os.meldung("Werkstatt-Laser", "Fehler beim Drucken: Der Drucker antwortet nicht (IP_%s)." % dr.anschluss, "fehler")
+		neu_fuellen.call())
+	var feld := LineEdit.new()
+	feld.placeholder_text = "Anschluss-IP"
+	feld.custom_minimum_size.x = 200
+	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	feld.add_theme_stylebox_override("focus", FensterOSFenster.stil(Color.WHITE, 4, AKZENT))
+	feld.add_theme_color_override("font_color", TEXT)
+	var port := FensterOSFenster.knopf("Anschluss ändern")
+	port.pressed.connect(func():
+		var a := feld.text.strip_edges()
+		if not a.is_valid_ip_address():
+			hinweis.text = "Bitte eine gültige IPv4-Adresse eingeben."
+			return
+		if dr:
+			dr.anschluss_aendern(a)
+			hinweis.text = "Anschluss IP_%s eingerichtet." % a
+			neu_fuellen.call())
+	feld.text_submitted.connect(func(_x): port.pressed.emit())
+	v.add_child(_knopfleiste([test, feld, port]))
+	v.add_child(hinweis)
+	v.add_child(t)
+	return v
+
 
 static func _programme(os) -> Control:
 	var v := VBoxContainer.new()
