@@ -213,12 +213,19 @@ static func _geraete_manager(os) -> Control:
 		if _ist_netz(os, it):
 			os.meldung(titel, os.pc.netz_treiber.eigenschaften(), "info")
 			return
+		if _ist_chip(os, it):
+			os.meldung(titel, os.pc.chipsatz.eigenschaften(str(it.get_metadata(0)[0])), "fehler" if problem != "" else "info")
+			return
 		os.meldung(titel, "Gerätestatus\n\n" + (problem if problem != "" else "Das Gerät ist betriebsbereit."), "fehler" if problem != "" else "info"))
 	upd.pressed.connect(func():
 		var alt: Tree = v.get_child(0)
 		var it: TreeItem = alt.get_selected()
 		if _ist_gpu(os, it):
 			os.meldung("Treiber aktualisieren", os.pc.gpu_treiber.treiber_aktualisieren(), "info")
+			_baum_neu(os, v)
+			return
+		if _ist_chip(os, it):
+			os.meldung("Treiber aktualisieren", os.pc.chipsatz.treiber_aktualisieren(), "info")
 			_baum_neu(os, v)
 			return
 		if _ist_netz(os, it):
@@ -272,6 +279,11 @@ static func _geraete_manager(os) -> Control:
 static func _ist_gpu(os, it: TreeItem) -> bool:
 	return it != null and it.get_metadata(0) is Array and str(it.get_metadata(0)[0]) == "gpu" \
 		and os.pc != null and os.pc.get("gpu_treiber") != null
+
+
+static func _ist_chip(os, it: TreeItem) -> bool:
+	return it != null and it.get_metadata(0) is Array and Chipsatz.ist_chip(str(it.get_metadata(0)[0])) \
+		and os.pc != null and os.pc.get("chipsatz") != null
 
 
 static func _ist_netz(os, it: TreeItem) -> bool:
@@ -348,6 +360,8 @@ static func _geraete_baum(os) -> Tree:
 			if k[0] == "Bildschirmadapter":
 				k[1] = []
 		netz.append(pc.gpu_treiber.geraet())
+	if pc != null and pc.get("chipsatz") != null:
+		netz.append_array(pc.chipsatz.geraete())
 	if netz.any(func(g): return g[0] == "Andere Geräte"):
 		kats.insert(0, ["Andere Geräte", []])
 	for k in kats:
@@ -357,7 +371,8 @@ static func _geraete_baum(os) -> Tree:
 		for g in netz:
 			if g[0] == k[0]:
 				eintraege.append(g)
-		it.collapsed = k[0] not in ["Bildschirmadapter", "Netzwerkadapter", "Andere Geräte"]
+		# aufgeklappt: wichtige Kategorien und alles mit simulierten Geräten (Status, Kennung)
+		it.collapsed = k[0] not in ["Bildschirmadapter", "Netzwerkadapter", "Andere Geräte"] and not eintraege.any(func(g): return g is Array)
 		for g in eintraege:
 			var e := t.create_item(it)
 			if g is Array:
