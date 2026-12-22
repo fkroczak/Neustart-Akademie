@@ -111,7 +111,13 @@ func _input(e: InputEvent) -> void:
 				taste(KEY_ESCAPE, e.pressed)
 		elif hat_tastatur():
 			var code: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
-			if not (e.pressed and not e.echo and _firmware_taste(code)):
+			if e.pressed and Game.pc.has_method("texteingabe") and Game.pc.texteingabe():
+				# Eingabeaufforderung der Wiederherstellung: Text an die Firmware-Konsole
+				if e.unicode >= 32:
+					Game.pc.bios_zeichen(char(e.unicode))
+				elif code in [KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE]:
+					Game.pc.bios_taste(code)
+			elif not (e.pressed and not e.echo and _firmware_taste(code)):
 				os.taste_event(e)
 			_aktualisieren()
 		get_viewport().set_input_as_handled()
@@ -191,6 +197,9 @@ func kuerzel(code: int) -> void:
 func _firmware_taste(code: int) -> bool:
 	if Game.pc == null or not Game.pc.has_method("bios_taste"):
 		return false
+	if Game.pc.has_method("texteingabe") and Game.pc.texteingabe() and code == KEY_BACKSPACE:
+		Game.pc.bios_taste(code)
+		return true
 	if Game.pc.has_method("tasten_fangen") and Game.pc.tasten_fangen() \
 			and (code in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_F9, KEY_F10] or (code >= KEY_1 and code <= KEY_9) or (code >= KEY_KP_1 and code <= KEY_KP_9)):
 		Game.pc.bios_taste(code)
@@ -201,7 +210,11 @@ func _firmware_taste(code: int) -> bool:
 
 
 func tippen(t: String) -> void:
-	if hat_tastatur():
+	if hat_tastatur() and Game.pc.has_method("texteingabe") and Game.pc.texteingabe():
+		for i in t.length():
+			Game.pc.bios_zeichen(t[i])
+		_aktualisieren()
+	elif hat_tastatur():
 		os.tippen(t)
 		_aktualisieren()
 

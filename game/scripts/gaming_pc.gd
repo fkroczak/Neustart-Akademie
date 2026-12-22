@@ -899,6 +899,7 @@ func liefert_bild(p: Port) -> bool:
 
 func _start_post() -> void:
 	abgesichert = ""
+	speicher.esp_buchstabe = ""   # diskpart-Zuordnung gilt nur bis zum Neustart
 	_whea_t = 0.0
 	_os_laufzeit = 0.0
 	if not cpu_da:
@@ -1306,6 +1307,12 @@ func force_off() -> void:
 		_press_anim(true)
 		_ram_aus("Power-Taste 4 s gehalten – Gerät aus. Es lief noch kein Betriebssystem, also geht nichts verloren.")
 		return
+	if state == S.RUNNING and winre != null and winre.seite == "bootfehler":
+		# Startfehler des Boot Managers (3.6): Fenster OS lief nie, Ausschalten kostet nichts
+		_press_anim(true)
+		Game.msg("Power-Taste 4 s gehalten – Gerät aus. Fenster OS war nicht gestartet, also geht nichts verloren.")
+		_off(true)
+		return
 	super()
 
 
@@ -1424,28 +1431,58 @@ func winre_starten(modus: String) -> void:
 
 
 func winre_neustart() -> void:
-	winre = null
+	_winre_verlassen()
 	Game.add_time(10)
 	_start_post()
 
 
 func winre_aus() -> void:
-	winre = null
+	_winre_verlassen()
 	_off(true)
 
 
 func winre_startauswahl() -> void:
-	winre = null
+	_winre_verlassen()
 	_startauswahl = true
 	Game.add_time(10)
 	_start_post()
 
 
 func winre_uefi() -> void:
-	winre = null
+	_winre_verlassen()
 	_uefi_beim_start = true
 	Game.add_time(10)
 	_start_post()
+
+
+## Wiederherstellung schließen; kam sie vom Setup-Stick, ist auch der Stick-Start vorbei.
+func _winre_verlassen() -> void:
+	winre = null
+	von_stick = false
+	os_setup = null
+	stick_menue = false
+
+
+## Monitor zeigt die Textseite linksbündig (Eingabeaufforderung der Wiederherstellung).
+func bios_linksbuendig() -> bool:
+	return state == S.RUNNING and winre != null and winre.seite == "cmd" and not bsod
+
+
+## „Computerreparaturoptionen“ im Fenster-OS-Setup vom Stick (Auftrag 3.6).
+func setup_reparatur() -> void:
+	os_setup = null
+	Game.add_time(20)
+	winre = Wiederherstellung.neu(self, "optionen")
+
+
+## Eingabeaufforderung der Wiederherstellung: Zeichen gehen an die Firmware-Konsole.
+func texteingabe() -> bool:
+	return state == S.RUNNING and winre != null and winre.seite == "cmd"
+
+
+func bios_zeichen(c: String) -> void:
+	if texteingabe():
+		winre.zeichen(c)
 
 
 ## Volllast mit instabilem Grafiktreiber (Auftrag 3.2): erst Treiber-Reset (TDR), dann Bluescreen 0x116.
@@ -1470,23 +1507,38 @@ func _grafik_last(delta: float) -> void:
 ## Startphase (Auftrag 2.1): Clonezilla vom Stick, Start von der alternden HDD (langsam, klackt), kein Startlaufwerk.
 func _boot_pruefen(delta: float) -> void:
 	if state == S.OFF:
-		von_stick = false
-		klon = null
-		memtest = null
-		os_setup = null
-		stick_menue = false
-		bsod = false
-		_absturz_t = 0.0
-		bootmenue_offen = false
-		smart_offen = false
-		_klack = false
-		winre = null
-		abgesichert = ""
-		_startauswahl = false
-		_uefi_beim_start = false
+		_aus_zuruecksetzen()
 		return
 	if state != S.RUNNING:
 		smart_offen = false
+	_boot_pruefen_an(delta)
+
+
+## Ausgeschaltet: Stick-Werkzeuge, Bluescreen und Wiederherstellung sind vorbei. Läuft auch direkt
+## in _off(), damit ein sofortiges Wiedereinschalten keinen alten Zustand übernimmt.
+func _aus_zuruecksetzen() -> void:
+	von_stick = false
+	klon = null
+	memtest = null
+	os_setup = null
+	stick_menue = false
+	bsod = false
+	_absturz_t = 0.0
+	bootmenue_offen = false
+	smart_offen = false
+	_klack = false
+	winre = null
+	abgesichert = ""
+	_startauswahl = false
+	_uefi_beim_start = false
+
+
+func _off(clean: bool) -> void:
+	super(clean)
+	_aus_zuruecksetzen()
+
+
+func _boot_pruefen_an(delta: float) -> void:
 	if _uefi_beim_start and state == S.POST and t > 1.5 and not bios_offen:
 		_uefi_beim_start = false
 		bios_taste(KEY_F2)
@@ -1538,6 +1590,11 @@ func _boot_pruefen(delta: float) -> void:
 			if Game.fall:
 				Game.fall.log_event("Bluescreen: Stoppcode %s (%s)" % [bsod_code, FensterOS.STOPPCODES.get(bsod_code, "")])
 			absturz.emit()
+	elif state == S.BOOT and speicher.bcd_defekt and not von_stick and t > BOOT_TIME * 0.2 and speicher.boot_quelle() != "":
+		# Fenster Boot Manager findet keine gültige Startkonfiguration
+		state = S.RUNNING
+		t = 0.0
+		winre = Wiederherstellung.neu(self, "bootfehler")
 	elif state == S.BOOT and (_startauswahl or fehlstarts >= 2) and t > BOOT_TIME * 0.3 and speicher.boot_quelle() != "":
 		state = S.RUNNING
 		t = 0.0

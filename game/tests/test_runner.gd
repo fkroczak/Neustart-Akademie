@@ -70,6 +70,8 @@ func _ready() -> void:
 		_run34.call_deferred()
 	elif Game.auftrag == "3.5":
 		_run35.call_deferred()
+	elif Game.auftrag == "3.6":
+		_run36.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -4673,3 +4675,157 @@ func _run35() -> void:
 
 func _check_fortschritt35(medal: String) -> void:
 	check(Auftraege.medaille("3.5") == medal, "Fortschritt gespeichert: 3.5 = %s (%s)" % [medal, Auftraege.medaille("3.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.6 „Startet nur noch in die Reparatur“
+
+func _konsole36(bs: Bildschirmmodus, befehl: String) -> void:
+	bs.tippen(befehl)
+	bs.taste(KEY_ENTER, true)
+
+
+func _run36() -> void:
+	await wait(0.3)
+	var f: Fall36 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var sp: Datentraeger = pc.speicher
+	check(f is Fall36 and sp.bcd_defekt, "Auftrag 3.6: Startkonfiguration (BCD) defekt")
+	for q in Fall36.FRAGEN_36:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await _warte34(func(): return pc.winre != null, 60.0) and pc.winre.seite == "bootfehler", "Startfehler statt Fenster OS")
+	await wait(0.5)
+	check("0xc000000f" in pc.bios_text() and m2.zeigt_firmware() and f.fehlercode_gesehen, "Fehlercode 0xc000000f, Datei BCD")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.2)
+		f.on_monitor_click(m2)
+		await wait(0.3)
+		await _shot("3_6_01_startfehler")
+		bs.verlassen()
+		Engine.time_scale = 4.0
+	f.on_monitor_click(m2)
+	bs.taste(KEY_ENTER, true)   # erneut versuchen
+	check(await _warte34(func(): return pc.winre != null and pc.state == OfficePC.S.RUNNING, 60.0) and pc.winre.seite == "bootfehler", "Erneut versucht: wieder der Startfehler")
+	if mode == "keine":
+		bs.verlassen()
+		pc.force_off()
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "neu": true, "ssd": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 1, "„neu installiert“ und „SSD getauscht“ falsch, Fangfrage kostet Punkte (%s)" % [f.malus])
+		_check_fortschritt36("keine")
+		_finish()
+		return
+	bs.verlassen()
+	pc.force_off()
+	check(await wait_state(OfficePC.S.OFF), "Ausgeschaltet")
+	f.werkzeug_nehmen("Boot-Stick")
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Setup-Stick eingesteckt")
+	pc.press_power()
+	await _bis_firmware(m2)
+	f.on_monitor_click(m2)
+	bs.taste(KEY_F12, true)
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(await _warte34(func(): return pc.state == OfficePC.S.RUNNING and pc.von_stick, 60.0), "Vom Stick gestartet")
+	_klon_tasten(bs, [KEY_DOWN, KEY_DOWN, KEY_ENTER])
+	check(pc.os_setup != null and "Computerreparaturoptionen" in pc.bios_text(), "Fenster OS Setup")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	await wait(0.2)
+	check(pc.winre != null and pc.winre.seite == "optionen" and pc.von_stick and f.stick_reparatur, "Computerreparaturoptionen")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER])
+	check(pc.winre.seite == "erweitert", "Erweiterte Optionen")
+	if mode == "silber":
+		bs.taste(KEY_ENTER, true)
+		check("Starthilfe konnte den PC nicht reparieren" in pc.bios_text(), "Starthilfe ohne Erfolg")
+	_klon_tasten(bs, [KEY_DOWN, KEY_ENTER])
+	check(pc.winre.seite == "cmd" and pc.texteingabe(), "Eingabeaufforderung")
+	if mode != "bronze":
+		_konsole36(bs, "bootrec /fixboot")
+		check("Zugriff verweigert" in pc.bios_text(), "bootrec /fixboot: Zugriff verweigert")
+		_konsole36(bs, "bootrec /rebuildbcd")
+		check("Installationen: 0" in pc.bios_text() and sp.bcd_defekt, "bootrec /rebuildbcd findet nichts")
+	_konsole36(bs, "bcdboot C:\\Windows")
+	check("Fehler beim Kopieren" in pc.bios_text() and sp.bcd_defekt, "bcdboot ohne Zielpartition scheitert")
+	_konsole36(bs, "diskpart")
+	_konsole36(bs, "list vol")
+	check(sp.volumes_gelistet and "FAT32  Partition   100 MB" in pc.bios_text(), "diskpart: Volumes gelistet")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		Game.hud.show_help(false)
+		await wait(0.3)
+		await _shot("3_6_02_diskpart")
+		Engine.time_scale = 4.0
+	_konsole36(bs, "sel vol 2")
+	_konsole36(bs, "assign letter=S")
+	check(sp.esp_buchstabe == "S", "EFI-Partition als S: eingebunden")
+	_konsole36(bs, "exit")
+	_konsole36(bs, "bcdboot C:\\Windows /s S: /f UEFI")
+	check("Startdateien wurden erfolgreich erstellt" in pc.bios_text() and not sp.bcd_defekt and f._behoben(), "bcdboot: Startdateien erstellt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await wait(0.3)
+		await _shot("3_6_03_bcdboot")
+		Engine.time_scale = 4.0
+	_konsole36(bs, "exit")
+	check(pc.winre.seite == "optionen", "exit: zurück zu „Option auswählen“")
+	_klon_tasten(bs, [KEY_DOWN, KEY_DOWN, KEY_ENTER])   # PC ausschalten
+	check(await wait_state(OfficePC.S.OFF) and not pc.von_stick and pc.winre == null, "PC ausgeschaltet")
+	bs.verlassen()
+	pc.stick_abziehen()
+	var zyklen := 1 if mode == "bronze" else 2
+	for z in zyklen:
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 90.0) and pc.winre == null, "Start %d bis zum Desktop" % (z + 1))
+		await wait(1.0)
+		check(m2.shows_desktop() and "krause" in m2.status_text(), "Desktop (krause)")
+		if mode == "shot" and z == 0:
+			Engine.time_scale = 1.0
+			f.on_monitor_click(m2)
+			await wait(0.3)
+			await _shot("3_6_04_desktop")
+			bs.verlassen()
+			Engine.time_scale = 4.0
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren (%d)" % (z + 1))
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt36("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt36(r["medal"])
+	if mode == "shot":
+		await _shot("3_6_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt36(medal: String) -> void:
+	check(Auftraege.medaille("3.6") == medal, "Fortschritt gespeichert: 3.6 = %s (%s)" % [medal, Auftraege.medaille("3.6")])

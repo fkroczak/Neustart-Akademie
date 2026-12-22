@@ -32,6 +32,9 @@ var pc
 var seite := "auto"
 var auswahl := 0
 var meldung := ""
+var konsole: WinreKonsole = null
+
+const BOOTFEHLER := "Wiederherstellung\nIhr PC muss repariert werden.\nDie Startkonfigurationsdaten für Ihren PC fehlen oder enthalten Fehler.\nDatei: \\EFI\\Fenster\\Boot\\BCD\nFehlercode: 0xc000000f\nSie müssen Wiederherstellungstools verwenden. Ohne Installationsmedium\n(z. B. USB-Stick) wenden Sie sich an den Hersteller.\n\nEingabetaste = Erneut versuchen\nEsc = UEFI-Firmwareeinstellungen"
 
 
 static func neu(pc_, start_seite: String) -> Wiederherstellung:
@@ -39,11 +42,17 @@ static func neu(pc_, start_seite: String) -> Wiederherstellung:
 	w.pc = pc_
 	w.seite = start_seite
 	if Game.fall:
-		Game.fall.log_event("Wiederherstellungsumgebung: %s" % ("Automatische Reparatur" if start_seite == "auto" else "Starteinstellungen"))
+		Game.fall.log_event({"auto": "Wiederherstellungsumgebung: Automatische Reparatur", "auswahl": "Wiederherstellungsumgebung: Starteinstellungen",
+			"bootfehler": "Startfehler 0xc000000f: Startkonfigurationsdaten (BCD) fehlen oder sind fehlerhaft",
+			"optionen": "Computerreparaturoptionen vom Setup-Stick"}.get(start_seite, start_seite))
 	return w
 
 
 func text() -> String:
+	if seite == "bootfehler":
+		return BOOTFEHLER
+	if seite == "cmd":
+		return konsole.text()
 	if seite == "auswahl":
 		var s := "Starteinstellungen\nDrücken Sie eine Zahl, um eine Option auszuwählen:\n"
 		for i in STARTOPTIONEN.size():
@@ -63,6 +72,10 @@ func text() -> String:
 
 
 func hinweis() -> String:
+	if seite == "bootfehler":
+		return "\n[Enter] erneut versuchen\n[Esc] UEFI-Firmwareeinstellungen"
+	if seite == "cmd":
+		return "\n[Enter] Befehl ausführen\n[Rück] löschen"
 	if seite == "auswahl":
 		return "\n[4] abgesicherter Modus\n[5] mit Netzwerktreibern\n[Enter] normal starten"
 	var t := "\n[Hoch] vorige Zeile\n[Ab] nächste Zeile\n[Enter] auswählen"
@@ -71,7 +84,22 @@ func hinweis() -> String:
 	return t
 
 
+func zeichen(c: String) -> void:
+	if seite == "cmd" and konsole != null:
+		konsole.zeichen(c)
+
+
 func taste(code: int) -> void:
+	if seite == "bootfehler":
+		if code in [KEY_ENTER, KEY_KP_ENTER]:
+			pc.winre_neustart()
+		elif code == KEY_ESCAPE:
+			pc.winre_uefi()
+		return
+	if seite == "cmd":
+		if konsole.taste(code):
+			_gehe("optionen")
+		return
 	if seite == "auswahl":
 		var n := -1
 		if code >= KEY_1 and code <= KEY_9:
@@ -142,4 +170,9 @@ func _aktion(a: String) -> void:
 			Game.add_time(20)
 			meldung = "Auf dem Systemlaufwerk dieses Computers sind keine Wiederherstellungspunkte vorhanden."
 		"cmd":
-			meldung = "Eingabeaufforderung: für diesen Fehler nicht nötig."
+			Game.add_time(15)
+			if konsole == null:
+				konsole = WinreKonsole.new(pc)
+			seite = "cmd"
+			if Game.fall:
+				Game.fall.log_event("Wiederherstellung: Eingabeaufforderung geöffnet")
