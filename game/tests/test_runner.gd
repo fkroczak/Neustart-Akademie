@@ -102,6 +102,8 @@ func _ready() -> void:
 		_run410.call_deferred()
 	elif Game.auftrag == "4.11":
 		_run411.call_deferred()
+	elif Game.auftrag == "4.12":
+		_run412.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -8080,6 +8082,114 @@ func _run411() -> void:
 
 func _check_fortschritt411(medal: String) -> void:
 	check(Auftraege.medaille("4.11") == medal, "Fortschritt gespeichert: 4.11 = %s (%s)" % [medal, Auftraege.medaille("4.11")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.12 „Urlaubsvertretung einrichten“
+
+func _mail412(fos: FensterOS, wf: FensterOSFenster) -> Dictionary:
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "s.lorenz"), "Sabine Lorenz markiert")
+	_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_mail", "E-Mail-Einstellungen geöffnet")
+	return d.get_meta("felder")
+
+
+func _run412() -> void:
+	await wait(0.3)
+	var f: Fall412 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("s.lorenz")
+	check(f is Fall412 and not b["auto"]["an"] and b["vollzugriff"].is_empty(), "Auftrag 4.12: keine Abwesenheitsnotiz, keine Vertretung")
+	for q in Fall412.FRAGEN_412:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wann"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var fe := _mail412(fos, wf)
+	check(f.angesehen, "E-Mail-Einstellungen von Frau Lorenz angesehen")
+	if mode == "keine":
+		f.ask_question("kennwort")
+		(fe["ziel"] as OptionButton).select(2)
+		fe["weiter_speichern"].pressed.emit()
+		fe["an"].button_pressed = true
+		fe["extern_an"].button_pressed = true
+		(fe["extern"] as OptionButton).select(1)
+		(fe["extern"] as OptionButton).item_selected.emit(1)
+		fe["auto_speichern"].pressed.emit()
+		fe["testmail"].pressed.emit()
+		check("5.7.520" in fe["ergebnis"].text and "Teneriffa" in fe["ergebnis"].text and "Teneriffa" in (fe["extern"].get_meta("vorschau") as Label).text, "Testmail: Weiterleitung nach außen blockiert, Urlaubsort in der Notiz")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "privat": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 2, "Privat weitergeleitet, Kennwort-Falle: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt412("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		(fe["ziel"] as OptionButton).select(2)
+		fe["weiter_speichern"].pressed.emit()
+		fe["testmail"].pressed.emit()
+		check("550 5.7.520" in fe["ergebnis"].text and f.privat_weitergeleitet, "Externe Weiterleitung: 550 5.7.520 blockiert")
+		(fe["ziel"] as OptionButton).select(0)
+		fe["weiter_speichern"].pressed.emit()
+	fe["an"].button_pressed = true
+	fe["geplant"].button_pressed = mode != "bronze"
+	fe["extern_an"].button_pressed = true
+	fe["auto_speichern"].pressed.emit()
+	check(f._auto_ok() and not f._behoben(), "Notiz gespeichert, Vertretung fehlt noch")
+	if mode == "silber":
+		fe["testmail"].pressed.emit()
+		check(not f.test_ok, "Testmail ohne Vertretung zählt nicht")
+	var wer: OptionButton = fe["wer"]
+	for i in wer.item_count:
+		if wer.get_item_text(i) == Fall412.VERTRETUNG:
+			wer.select(i)
+	(fe["voll"] as CheckBox).button_pressed = true
+	fe["recht_speichern"].pressed.emit()
+	check(f._vertretung() and f._behoben() and "t.kaiser" in fe["info"].text, "t.kaiser hat Vollzugriff")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "voll": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testmail: Bronze (%s)" % rb["medal"])
+		_check_fortschritt412("bronze")
+		_finish()
+		return
+	fe["testmail"].pressed.emit()
+	check(f.test_ok and "geplant ab 23.12.2026" in fe["ergebnis"].text, "Testmail zugestellt, Antwort geplant")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_12_01_einstellungen")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "auto": true, "voll": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt412(r["medal"])
+	if mode == "shot":
+		await _shot("4_12_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt412(medal: String) -> void:
+	check(Auftraege.medaille("4.12") == medal, "Fortschritt gespeichert: 4.12 = %s (%s)" % [medal, Auftraege.medaille("4.12")])
 
 
 # ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“

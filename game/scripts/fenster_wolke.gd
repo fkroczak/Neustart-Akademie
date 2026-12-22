@@ -107,7 +107,12 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			postfach_dialog(os, u))
-	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m, k_p]))
+	var k_e := FensterOSFenster.knopf("E-Mail-Einstellungen")
+	k_e.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			FensterAbwesenheit.oeffnen(os, u))
+	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m, k_p, k_e]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
