@@ -120,6 +120,10 @@ func _ready() -> void:
 		_run71.call_deferred()
 	elif Game.auftrag == "7.2":
 		_run72.call_deferred()
+	elif Game.auftrag == "7.3":
+		_run73.call_deferred()
+	elif Game.auftrag == "7.4":
+		_run74.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -7579,3 +7583,241 @@ func _run410() -> void:
 
 func _check_fortschritt410(medal: String) -> void:
 	check(Auftraege.medaille("4.10") == medal, "Fortschritt gespeichert: 4.10 = %s (%s)" % [medal, Auftraege.medaille("4.10")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.3 „Server startet nach RAM-Aufrüstung nicht“
+
+func _run73() -> void:
+	await wait(0.3)
+	var f: Fall73 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var hw: ServerHw = f.hw
+	var rk: ServerRack = Game.net.rack
+	check(f is Fall73 and hw != null and hw.zustand == "halt" and hw.post_fehler() == ["A3", "B3"], "Auftrag 7.3: POST angehalten, UDIMM in A3 und B3")
+	check(hw.get_parent() == rk.server_box and not rk.server_led.visible, "ServerHw hängt am Servergehäuse")
+	for q in Fall73.FRAGEN_73:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "woher"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "keine":
+		f.ask_question("bios")
+		f.save_doc({"fa": true, "bios": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "BIOS-Reset behauptet, nichts getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt73("keine")
+		_finish()
+		return
+	if mode == "shot":
+		await _shot_server73("7_3_01_status_gelb", false)
+	if gm:
+		f.bmc()
+		check(f.log_gelesen and "UEFI0107" in Game.hud.dialog_text.text, "Fernwartung: UEFI0107 nicht unterstützter DIMM-Typ")
+		if mode == "shot":
+			await _shot("7_3_02_bmc")
+		f._bmc_aktion("aus")
+		Game.hud.close_dialog()
+	else:
+		hw.taste()
+	check(hw.zustand == "aus", "Server aus")
+	if mode == "silber":
+		hw.einschalten()
+		await wait(0.1)
+		hw.schienen_umschalten()
+		await _schienen73(hw)
+		hw.deckel_umschalten()
+		check(not hw.deckel_offen and f.deckel_unter_strom and f.malus.size() == 1, "Deckel bei laufendem Server: verweigert, Abzug")
+		hw.ausschalten()
+	else:
+		hw.schienen_umschalten()
+		await _schienen73(hw)
+	check(hw.ausgezogen and is_equal_approx(rk.server_box.position.z, ServerRack.RAIL_Z - ServerHw.AUSZUG), "Server auf den Schienen herausgezogen")
+	if gm:
+		hw.esd.umschalten()
+		check(EsdArmband.angelegt, "ESD-Armband am Schrank angelegt")
+	hw.deckel_umschalten()
+	check(hw.deckel_offen and not rk.server_body.visible, "Deckel ab, Innenleben sichtbar")
+	check("PC4-3200AA-EB1" in hw._slot_info("A3") and "PC4-3200AA-RB2" in hw._slot_info("A1"), "Aufkleber: A3 = UDIMM (E), A1 = RDIMM (R)")
+	if mode == "shot":
+		await _shot_server73("7_3_03_innen", true)
+	hw.entnehmen("A3")
+	hw.entnehmen("B3")
+	check(hw.vorrat.count("udimm32") == 2 and hw.bestueckung["A3"] == "", "UDIMMs im ESD-Beutel")
+	if mode == "bronze":
+		check(f.malus.size() == 1 and not f.esd_ok, "Ohne ESD-Armband: Abzug")
+		hw.einsetzen("A4", "rdimm32")
+		hw.einsetzen("B4", "rdimm32")
+	else:
+		hw.slot_benutzen("A3")
+		check(Game.hud.dialog_text.text.contains("Welches Modul"), "Zwei Modularten im Karton: Auswahl nach Aufkleber")
+		Game.hud.close_dialog()
+		hw.einsetzen("A3", "rdimm32")
+		hw.einsetzen("B3", "rdimm32")
+	check(hw.gb() == 128 and hw.post_fehler().is_empty(), "128 GB, nur RDIMM")
+	hw.einschalten()
+	check(hw.zustand == "aus", "Bei offenem Deckel kein Start")
+	hw.deckel_umschalten()
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(not hw.ausgezogen and is_equal_approx(rk.server_box.position.z, ServerRack.RAIL_Z), "Server eingeschoben")
+	if gm:
+		f._bmc_aktion("ein")
+		Game.hud.close_dialog()
+	else:
+		hw.taste()
+	check(hw.zustand == "post", "Server startet (POST)")
+	hw.vorspulen()
+	await wait(0.2)
+	check(hw.zustand == "an" and f._behoben(), "POST abgeschlossen, Server läuft")
+	if mode == "bronze":
+		check(hw.warnungen().size() >= 2, "A4/B4 statt A3/B3: Bestückungswarnung (%s)" % [hw.warnungen()])
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Bestückung falsch, nicht geprüft: Bronze (%s)" % rb["medal"])
+		_check_fortschritt73("bronze")
+		_finish()
+		return
+	check(hw.warnungen().is_empty(), "Keine Bestückungswarnung")
+	f.bmc()
+	check(f.geprueft and "128 GB" in Game.hud.dialog_text.text, "Fernwartung: 128 GB, in Ordnung")
+	if mode == "shot":
+		await _shot("7_3_04_bmc_ok")
+		await _shot_server73("7_3_05_status_blau", false)
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "esd": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt73(r["medal"])
+	if mode == "shot":
+		await _shot("7_3_06_ergebnis")
+	_finish()
+
+
+func _schienen73(hw: ServerHw) -> void:
+	var t := 0.0
+	while hw._tw and hw._tw.is_running() and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+
+
+func _shot_server73(name: String, nah: bool) -> void:
+	var rk: ServerRack = Game.net.rack
+	var ziel: Vector3 = rk.server_box.to_global(Vector3(0, 0, 0.2) if nah else Vector3(0.1, 0, 0))
+	var stand: Vector3 = Vector3(ziel.x + (0.3 if nah else 0.6), 0, ziel.z + (0.12 if nah else 0.0))
+	Game.hud.close_dialog()
+	Game.hud.show_help(false)
+	if not nah:
+		Game.player.hockt = true
+		Game.player.camera.position.y = Player.AUGE_HOCKE
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await wait(0.3)
+	await _shot(name)
+	Game.player.hockt = false
+	Game.player.camera.position.y = Player.AUGE
+
+
+func _check_fortschritt73(medal: String) -> void:
+	check(Auftraege.medaille("7.3") == medal, "Fortschritt gespeichert: 7.3 = %s (%s)" % [medal, Auftraege.medaille("7.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.4 „Server meldet Lüfterfehler“
+
+func _run74() -> void:
+	await wait(0.3)
+	var f: Fall74 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var hw: ServerHw = f.hw
+	check(f is Fall74 and hw != null and hw.zustand == "an" and hw.luefter == ["ok", "ok", "defekt", "ok"], "Auftrag 7.4: Server läuft, Lüfter 3 defekt")
+	check(hw.drehzahl(2) == 0 and hw.drehzahl(0) > ServerHw.DREHZAHL, "Lüfter 3 steht, die anderen drehen hoch")
+	for q in Fall74.FRAGEN_74:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if gm:
+		f.bmc()
+		check(f.log_gelesen and "VERLOREN" in Game.hud.dialog_text.text, "Fernwartung: Lüfter 3 0 U/min, Redundanz verloren")
+		if mode == "shot":
+			await _shot("7_4_01_bmc")
+		Game.hud.close_dialog()
+	if mode == "bronze":
+		hw.taste()
+		check(hw.zustand == "aus" and f.ausgeschaltet, "Heruntergefahren: Ausfallzeit")
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(hw.ausgezogen, "Server auf den Schienen herausgezogen")
+	if gm:
+		hw.esd.umschalten()
+	hw.deckel_umschalten()
+	check(hw.deckel_offen and hw.zustand == ("aus" if mode == "bronze" else "an"), "Deckel ab (%s)" % hw.zustand)
+	if mode == "keine":
+		hw._offen_t = ServerHw.THERMO_SEK - 1.0
+		var t := 0.0
+		while hw.zustand == "an" and t < 5.0:
+			await wait(0.1)
+			t += 0.1
+		check(hw.zustand == "aus" and f.thermik and f.malus.size() == 1, "Deckel zu lange offen: Schutzabschaltung, Abzug")
+		f.ask_question("runter")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt74("keine")
+		_finish()
+		return
+	if mode == "shot":
+		await _shot_server73("7_4_02_luefter", true)
+	if mode == "silber":
+		hw.luefter_benutzen(0)
+		check(hw.luefter[0] == "leer" and f.falsch_gezogen and f.malus.size() == 1, "Falscher Lüfter gezogen: Abzug")
+		hw.luefter_benutzen(0)
+		check(hw.luefter[0] == "ok", "Lüfter 1 wieder eingesetzt")
+	hw.luefter_benutzen(2)
+	check(hw.luefter[2] == "leer" and hw.luefter_alt == 1, "Lüftermodul 3 gezogen")
+	hw.luefter_benutzen(2)
+	check(hw.luefter.count("ok") == 4 and hw.luefter_vorrat == 0, "Ersatzmodul eingesetzt")
+	check(mode == "bronze" or hw.drehzahl(2) == ServerHw.DREHZAHL, "Neuer Lüfter dreht (%d U/min)" % hw.drehzahl(2))
+	hw.deckel_umschalten()
+	check(not hw.deckel_offen, "Deckel wieder zu")
+	if mode == "bronze":
+		hw.einschalten()
+		hw.vorspulen()
+		await wait(0.2)
+		check(f._behoben() and hw.ausgezogen, "Server läuft wieder, steht noch auf den Schienen")
+		f.save_doc({"fa": true, "aus": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Mit Ausfallzeit, nicht eingeschoben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt74("bronze")
+		_finish()
+		return
+	hw.schienen_umschalten()
+	await _schienen73(hw)
+	check(not hw.ausgezogen and hw.zustand == "an" and not f.ausgeschaltet, "Eingeschoben, ohne Ausfallzeit")
+	f.bmc()
+	check(f.geprueft and "Voll redundant" in Game.hud.dialog_text.text, "Fernwartung: voll redundant")
+	if mode == "shot":
+		await _shot("7_4_03_bmc_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt74(r["medal"])
+	if mode == "shot":
+		await _shot("7_4_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt74(medal: String) -> void:
+	check(Auftraege.medaille("7.4") == medal, "Fortschritt gespeichert: 7.4 = %s (%s)" % [medal, Auftraege.medaille("7.4")])

@@ -16,6 +16,9 @@ var panel: Array = []          ## Patchpanel-Ports 1–24 (Index 0 = Port 1)
 var switch_ports: Array = []   ## Switch-Ports 1–24
 var fw_lan: Port
 var fw_wan: Port
+var server_box: Clickable          ## Gehäuse des RS-220 (bewegt sich auf den Teleskopschienen, ServerHw)
+var server_body: MeshInstance3D
+var server_led: MeshInstance3D
 var _spawned := 0
 
 
@@ -179,7 +182,10 @@ func _server(u: int) -> void:
 		var x := -0.16 + i * 0.03
 		Build.box(b, Vector3(0.026, 0.07, 0.003), Vector3(x, 0.0, -0.005), Color(0.12, 0.12, 0.13))
 		Build.set_led(Build.led(b, Vector3(x + 0.008, 0.03, -0.007), 0.0025), true, Color(0.2, 1.0, 0.3))
-	Build.set_led(Build.led(b, Vector3(0.2, 0.025, -0.006), 0.004), true, Color(0.3, 0.7, 1.0))
+	server_led = Build.led(b, Vector3(0.2, 0.025, -0.006), 0.004)
+	Build.set_led(server_led, true, Color(0.3, 0.7, 1.0))
+	server_box = b
+	server_body = b.get_child(0) as MeshInstance3D
 	var l := Build.label(b, "RS-220", Vector3(0.12, -0.03, -0.0045), 32, Color(0.85, 0.85, 0.85), 0.00045)
 	l.rotation_degrees.y = 180
 

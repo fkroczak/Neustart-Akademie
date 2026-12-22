@@ -53,8 +53,9 @@ const KATALOG := [
 	{"id": "6.5", "kapitel": 6, "titel": "„Dockingstation lädt das Notebook nicht“", "richtzeit": 20, "spielbar": false},
 	{"id": "7.1", "kapitel": 7, "titel": "„Server meldet defektes Laufwerk“", "richtzeit": 60, "spielbar": true},
 	{"id": "7.2", "kapitel": 7, "titel": "„Ersatzplatte wird nicht übernommen“", "richtzeit": 45, "spielbar": true},
-	{"id": "7.3", "kapitel": 7, "titel": "„Server startet nach RAM-Aufrüstung nicht“", "richtzeit": 40, "spielbar": false},
-	{"id": "7.4", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
+	{"id": "7.3", "kapitel": 7, "titel": "„Server startet nach RAM-Aufrüstung nicht“", "richtzeit": 40, "spielbar": true},
+	{"id": "7.4", "kapitel": 7, "titel": "„Server meldet Lüfterfehler“", "richtzeit": 30, "spielbar": true},
+	{"id": "7.5", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",

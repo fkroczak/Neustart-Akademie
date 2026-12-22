@@ -406,6 +406,22 @@ const FEHLER := [
 		"pruefweg": "Fernwartung (Laufwerksstatus, Ereignisse), Herkunft der Platte klären.",
 		"loesung": "Fremdkonfiguration löschen, Platte als Hot-Spare zuweisen, Rebuild abwarten, Optimal prüfen.",
 		"richtzeit": 45, "auftrag": "7.2", "status": "spielbar", "geraet": "Rackserver RS-220"},
+	{"id": "srv-ram-udimm", "bereich": "server", "stufe": 3,
+		"titel": "„Server startet nach RAM-Aufrüstung nicht“",
+		"ursache": "Ungepufferte ECC-Module (UDIMM) in einem Server, der nur Registered-DIMMs (RDIMM) unterstützt.",
+		"symptom": "Server bleibt im POST stehen, Status-LED gelb blinkend, kein Bild auf der Dateiablage.",
+		"signal": "Fernwartung: UEFI0107 nicht unterstützter DIMM-Typ in A3, B3",
+		"pruefweg": "Ereignisprotokoll der Fernwartung, Aufkleber der Module (PC4-…-R / -E).",
+		"loesung": "Server aus, herausziehen, ESD, UDIMMs gegen RDIMMs tauschen (Bestückungsregel), Speicher in der Fernwartung prüfen.",
+		"richtzeit": 40, "auftrag": "7.3", "status": "spielbar", "geraet": "Rackserver RS-220"},
+	{"id": "srv-luefter", "bereich": "server", "stufe": 2,
+		"titel": "„Server meldet Lüfterfehler“",
+		"ursache": "Lagerschaden an einem Hot-Swap-Lüftermodul: 0 U/min, Lüfterredundanz verloren.",
+		"symptom": "Mail der Fernwartung, Status-LED gelb, übrige Lüfter drehen hoch (lauter).",
+		"signal": "Fernwartung: Lüfter 3 0 U/min, „Fan Redundancy Lost“",
+		"pruefweg": "Fernwartung (Lüfter, Ereignisse), Lüfter-LED bei offenem Deckel.",
+		"loesung": "Im laufenden Betrieb: herausziehen, Deckel ab, Lüftermodul 3 tauschen, Deckel binnen 2 min zu, Redundanz prüfen.",
+		"richtzeit": 30, "auftrag": "7.4", "status": "spielbar", "geraet": "Rackserver RS-220"},
 ]
 
 
