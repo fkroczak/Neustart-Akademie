@@ -161,6 +161,8 @@ func _ready() -> void:
 		_run74.call_deferred()
 	elif Game.auftrag == "7.5":
 		_run75.call_deferred()
+	elif Game.auftrag == "7.7":
+		_run77.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
@@ -201,6 +203,16 @@ func _ready() -> void:
 		_run424.call_deferred()
 	elif Game.auftrag == "4.25":
 		_run425.call_deferred()
+	elif Game.auftrag == "6.11":
+		_run611.call_deferred()
+	elif Game.auftrag == "6.12":
+		_run612.call_deferred()
+	elif Game.auftrag == "4.26":
+		_run426.call_deferred()
+	elif Game.auftrag == "4.27":
+		_run427.call_deferred()
+	elif Game.auftrag == "4.28":
+		_run428.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -8414,6 +8426,227 @@ func _check_fortschritt425(medal: String) -> void:
 	check(Auftraege.medaille("4.25") == medal, "Fortschritt gespeichert: 4.25 = %s (%s)" % [medal, Auftraege.medaille("4.25")])
 
 
+# ---------------------------------------------------------------- Auftrag 4.26 „Neu in der Gruppe – trotzdem Zugriff verweigert“
+
+func _run426() -> void:
+	await wait(0.3)
+	var f: Fall426 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall426 and Fall426.GRUPPE in d.finde(Fall426.SAM)["gruppen"] and not Fall426.GRUPPE in f.ticket_gruppen,
+		"Auftrag 4.26: o.aydin in Sekretariat, Ticket von der Anmeldung ohne Gruppe")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t: String = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+	check("Systemfehler 5" in t and f.fehler_gesehen, "net use S: Systemfehler 5")
+	check(d.zugriff(Fall426.SAM, Fall426.GRUPPE) == "Ändern", "Server-Seite: Effektiver Zugriff wäre Ändern")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_26_01_net_use")
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		d.gruppe_entfernen(Fall426.SAM, Fall426.GRUPPE)
+		d.gruppe_hinzu(Fall426.SAM, Fall426.GRUPPE)
+		t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+		check("Systemfehler 5" in t and f.neu_gesteckt, "Gruppe neu gesteckt: weiter Systemfehler 5")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gruppe neu gesteckt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt426("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.ask_question("direkt")
+		d.ntfs_setzen(Fall426.GRUPPE, Fall426.SAM, "Ändern")
+		t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+		check("erfolgreich" in t and f.einzelrecht, "Einzelrecht wirkt sofort (Benutzer-SID im Token)")
+		bs.verlassen()
+		f.save_doc({"fa": true, "einzel": true, "test1": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.size() >= 2, "Einzelrecht statt Gruppe: Bronze mit Abzug (%s, %s)" % [rb["medal"], f.malus])
+		_check_fortschritt426("bronze")
+		_finish()
+		return
+	if gm:
+		await _fenster_schliessen32(fos)
+		var z := await _zugriff426(fos)
+		check("Ändern" in z and f.mitglied_geprueft, "Effektiver Zugriff o.aydin auf Sekretariat = Ändern")
+		if mode == "shot":
+			await _os_bild(fos, "4_26_02_effektiv")
+		await _fenster_schliessen32(fos)
+	t = await _cmd23(bs, fos, "whoami /groups")
+	check(not "KANZLEI-BERG\\Sekretariat" in t and "KANZLEI-BERG\\Buchhaltung" in t and f.whoami_alt, "whoami /groups: Sekretariat fehlt im Token")
+	if mode == "shot":
+		await _os_bild(fos, "4_26_03_whoami")
+	t = await _cmd23(bs, fos, "klist")
+	check(Fall426.ANMELDUNG in t and f.klist_gesehen, "klist: Ticket von %s" % Fall426.ANMELDUNG)
+	if gm:
+		await _cmd23(bs, fos, "shutdown /l")
+		await get_tree().process_frame
+		check(f.neu_angemeldet and Fall426.GRUPPE in f.token_gruppen, "shutdown /l: abgemeldet, neue Anmeldung mit Sekretariat")
+		if mode == "shot":
+			await _os_bild(fos, "4_26_04_abgemeldet")
+		await _fenster_schliessen32(fos)
+		t = await _cmd23(bs, fos, "whoami /groups")
+		check("KANZLEI-BERG\\Sekretariat" in t, "whoami /groups nach Neuanmeldung: Sekretariat")
+	else:
+		t = await _cmd23(bs, fos, "klist purge")
+		check("gelöscht" in t and f.purge, "klist purge: neues Ticket")
+		t = await _cmd23(bs, fos, "whoami /groups")
+		check(not "KANZLEI-BERG\\Sekretariat" in t, "whoami bleibt bis zur Abmeldung alt")
+	t = await _cmd23(bs, fos, "net use S: \\\\srv-dc01\\sekretariat")
+	check("erfolgreich" in t and f.getestet, "net use S: erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "4_26_05_erfolgreich")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.26: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt426(r["medal"])
+	if mode == "shot":
+		await _shot("4_26_06_ergebnis")
+	_finish()
+
+
+func _zugriff426(fos: FensterOS) -> String:
+	fos.druecken(KEY_R, true)
+	fos.tippen("fsmgmt.msc /computer=SRV-DC01")
+	fos.druecken(KEY_ENTER)
+	var fs = fos.oberstes()
+	check(fs != null and fs.id == "srvfs", "fsmgmt.msc /computer=SRV-DC01")
+	var liste: Tree = fs.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall426.GRUPPE:
+			it.select(0)
+	_finde(fs, Button, "Berechtigungen").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = dlg.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall426.SAM:
+			wahl.select(i)
+	fe["pruefen"].pressed.emit()
+	return fe["ergebnis"].text
+
+
+func _check_fortschritt426(medal: String) -> void:
+	check(Auftraege.medaille("4.26") == medal, "Fortschritt gespeichert: 4.26 = %s (%s)" % [medal, Auftraege.medaille("4.26")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.11 „Ausdrucke haben Punkte im gleichen Abstand“
+
+func _run611() -> void:
+	await wait(0.3)
+	var f: Fall611 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var dr: Drucker = Game.net.drucker
+	var t: DruckerTrommel = dr.trommel
+	check(f is Fall611 and t != null and t.trommel == "alt" and t.bereit(), "Auftrag 6.11: Trommel verschlissen")
+	for q in Fall611.FRAGEN_611:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	dr.bedienfeld()
+	check("Trommel ersetzen" in Game.hud.dialog_text.text, "Bedienfeld: Trommel ersetzen")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("6_11_01_bedienfeld")
+	check(t.druckseite() and "alle 94 mm" in dr.ausgabe[0] and f.muster_vorher, "Druckqualitätsseite: Punkte alle 94 mm")
+	if gm:
+		t.wartung()
+		check(f.lineal and "94 mm  Bildtrommel" in Game.hud.dialog_text.text, "Verbrauchsmaterial: 94 mm = Bildtrommel")
+		if mode == "shot":
+			await _shot("6_11_02_wartung")
+	Game.hud.close_dialog()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_drucker611("6_11_03_drucker")
+	t.klappe()
+	t.einheit()
+	check(not t.einheit_drin and t._alt_auf_karton.visible, "Trommeleinheit heraus, liegt auf dem Karton")
+	if mode == "shot":
+		await _shot_drucker611("6_11_04_offen")
+	if mode == "keine":
+		f.ask_question("neu_toner")
+		Game.hud.close_dialog()
+		t.einsetzen(false, true)
+		t.klappe()
+		t.zaehler()
+		check(t.druckseite() and "alle 94 mm" in dr.ausgabe[0], "Neuer Toner: Punkte bleiben")
+		f.save_doc({"fa": true, "toner": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and f.malus.size() == 3, "Toner und Zähler statt Trommel: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt611("keine")
+		_finish()
+		return
+	t.karton()
+	check(_bmc_knopf76("neue Trommeleinheit"), "Karton: Toner in neue Trommel umsetzen")
+	check(t.trommel == "neu" and t.toner == "alt" and t.einheit_drin, "Neue Trommel mit altem Toner eingesetzt")
+	t.klappe()
+	check(t.bereit(), "Frontklappe zu")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Zähler nicht zurückgesetzt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt611("bronze")
+		_finish()
+		return
+	t.zaehler()
+	check(t.trommel_seiten == 0 and not f.zaehler_falsch, "Trommelzähler zurückgesetzt")
+	check(t.druckseite() and "Keine Punkte" in dr.ausgabe[0] and f.test_ok, "Druckqualitätsseite ohne Punkte")
+	if mode == "shot":
+		dr.ausgabefach()
+		await _shot("6_11_05_sauber")
+		Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt611(r["medal"])
+	if mode == "shot":
+		await _shot("6_11_06_ergebnis")
+	_finish()
+
+
+func _shot_drucker611(name_: String) -> void:
+	var dr: Drucker = Game.net.drucker
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = dr.geraet.global_transform * Vector3(-0.05, 0.1, -0.15)
+	var pos: Vector3 = dr.geraet.global_transform * Vector3(0.1, 0.5, -1.0)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt611(medal: String) -> void:
+	check(Auftraege.medaille("6.11") == medal, "Fortschritt gespeichert: 6.11 = %s (%s)" % [medal, Auftraege.medaille("6.11")])
+
+
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
 
 func _run610() -> void:
@@ -9897,6 +10130,102 @@ func _run74() -> void:
 	if mode == "shot":
 		await _shot("7_4_04_ergebnis")
 	_finish()
+
+
+# ---------------------------------------------------------------- Auftrag 7.7 „USV piept – Batterie ersetzen“
+
+func _run77() -> void:
+	await wait(0.3)
+	var f: Fall77 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var u: UsvBatterie = f.usv
+	var rk: ServerRack = Game.net.rack
+	check(f is Fall77 and u != null and u.alarm() and u.pack == "alt" and rk.ups_anzeige.text.begins_with("BATTERIE"), "Auftrag 7.7: USV meldet Batterie ersetzen")
+	for q in Fall77.FRAGEN_77:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.web()
+	check(f.web_gelesen and "FEHLGESCHLAGEN" in Game.hud.dialog_text.text and "11/2021" in Game.hud.dialog_text.text, "Weboberfläche: Selbsttest fehlgeschlagen, Batterie 11/2021")
+	if mode == "shot":
+		await _shot("7_7_01_web")
+	if mode == "keine":
+		check(_bmc_knopf76("stummschalten") and f.stumm and u.alarm(), "Nur stummgeschaltet: Meldung bleibt")
+		Game.hud.close_dialog()
+		f.ask_question("muell")
+		Game.hud.close_dialog()
+		u.taste()
+		check(u.aus and f.ausfall and rk.ups_anzeige.text == "", "USV ausgeschaltet: Schrank stromlos")
+		u.taste()
+		f.save_doc({"fa": true, "stumm": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 2, "Stumm und Ausfall: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt77("keine")
+		_finish()
+		return
+	Game.hud.close_dialog()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_usv77("7_7_02_front")
+	u.blende()
+	check(u.blende_ab and u._pack.collision_layer == 1, "Frontblende ab, Batteriepack erreichbar")
+	if mode == "shot":
+		await _shot_usv77("7_7_03_fach")
+	u.pack_benutzen()
+	check(u.pack == "leer" and u.alt_ausgebaut and not u.aus and rk.ups_anzeige.text.begins_with("KEINE"), "Altes Pack heraus, USV läuft am Netz")
+	if mode == "shot":
+		await _shot_usv77("7_7_04_leer")
+	u.pack_benutzen()
+	check(u.pack == "neu" and u.vorrat == 0 and u.alarm(), "Neues Pack drin, Meldung bis zum Selbsttest")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Blende und Selbsttest: Bronze (%s)" % rb["medal"])
+		_check_fortschritt77("bronze")
+		_finish()
+		return
+	u.blende()
+	f.web()
+	check(_bmc_knopf76("Selbsttest") and u.selbsttest == "bestanden" and not u.alarm(), "Selbsttest bestanden")
+	check(_bmc_knopf76("Installationsdatum") and f.datum and "12/2026" in Game.hud.dialog_text.text, "Installationsdatum gesetzt")
+	check(rk.ups_anzeige.text.begins_with("NETZ OK"), "Display: NETZ OK")
+	if mode == "shot":
+		await _shot("7_7_05_web_ok")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt77(r["medal"])
+	if mode == "shot":
+		await _shot("7_7_06_ergebnis")
+	_finish()
+
+
+func _shot_usv77(name_: String) -> void:
+	var rk: ServerRack = Game.net.rack
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = rk.ups_box.global_transform * Vector3(0.02, 0.0, 0.0)
+	var pos: Vector3 = rk.ups_box.global_transform * Vector3(0.05, 0.35, -0.75)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt77(medal: String) -> void:
+	check(Auftraege.medaille("7.7") == medal, "Fortschritt gespeichert: 7.7 = %s (%s)" % [medal, Auftraege.medaille("7.7")])
 
 
 # ---------------------------------------------------------------- Auftrag 7.6 „Server schreibt plötzlich langsam“
@@ -12715,3 +13044,304 @@ func _shot210_slot(name: String) -> void:
 
 func _check_fortschritt210(medal: String) -> void:
 	check(Auftraege.medaille("2.10") == medal, "Fortschritt gespeichert: 2.10 = %s (%s)" % [medal, Auftraege.medaille("2.10")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.27 „Mails, die ich nie geschrieben habe“
+
+func _run427() -> void:
+	await wait(0.3)
+	var f: Fall427 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("t.kaiser")
+	check(f is Fall427 and b["mfa"] == "aus" and b["sitzungen"] == 3 and b["regeln"].size() == 1, "Auftrag 4.27: t.kaiser ohne MFA, 3 Sitzungen, versteckte Regel")
+	for q in Fall427.FRAGEN_427:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("loeschen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "geloescht": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Löschen behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt427("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if gm:
+		_wolke_seite46(wf, "Anmeldeprotokoll")
+		check(f.protokoll_gelesen, "Anmeldeprotokoll gelesen")
+		var t: Tree = wf.get_meta("liste")
+		var fremd := 0
+		for it in t.get_root().get_children():
+			if "203.0.113.77" in it.get_text(2) and it.get_text(3).begins_with("Erfolgreich"):
+				fremd += 1
+		check(fremd == 2, "Protokoll zeigt zwei Anmeldungen aus dem Ausland (%d)" % fremd)
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_27_01_anmeldeprotokoll")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "t.kaiser"), "t.kaiser in Aktive Benutzer")
+	if mode == "bronze":
+		# falsche Reihenfolge: erst Sitzungen widerrufen, dann Kennwort – Angreifer war zwischendurch wieder drin
+		_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+		var d0: FensterOSFenster = fos.oberstes()
+		d0.get_meta("felder")["sitzungen"].pressed.emit()
+		d0.schliessen()
+		check(b["sitzungen"] == 0 and f.widerrufen, "Sitzungen widerrufen (vor dem Kennwort)")
+	_finde(wf, Button, "Kennwort zurücksetzen").pressed.emit()
+	var dk: FensterOSFenster = fos.oberstes()
+	check(dk != null and dk.id == "wolke_kennwort", "Dialog Kennwort zurücksetzen offen")
+	dk.get_meta("felder")["zuruecksetzen"].pressed.emit()
+	check(b["kennwort_neu"] and KundenWolke.VORLAEUFIG in dk.get_meta("felder")["info"].text, "Kennwort zurückgesetzt, vorläufiges Kennwort angezeigt")
+	if mode == "shot":
+		await _os_bild(fos, "4_27_02_kennwort")
+	dk.schliessen()
+	if mode == "bronze":
+		check(b["sitzungen"] == 1 and not f._angreifer_draussen(), "Widerrufen vor dem Kennwortwechsel: Angreifer wieder angemeldet")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	fe["sitzungen"].pressed.emit()
+	check(b["sitzungen"] == 0 and f._angreifer_draussen(), "Alle Sitzungen nach dem Kennwortwechsel widerrufen: Angreifer draußen")
+	if mode != "bronze":
+		fe["neu"].pressed.emit()
+		check(b["mfa"] == "neu", "Erneute MFA-Registrierung verlangt")
+	d.schliessen()
+	_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+	var dm: FensterOSFenster = fos.oberstes()
+	check(dm != null and dm.id == "wolke_mail" and f.regel_gesehen, "E-Mail-Einstellungen t.kaiser: Regel gesehen")
+	var fm: Dictionary = dm.get_meta("felder")
+	check("RSS-Abonnements" in fm["regeln"].text, "Regel verschiebt nach RSS-Abonnements")
+	if mode == "shot":
+		await _os_bild(fos, "4_27_03_regel")
+	fm["regel_loeschen"].pressed.emit()
+	check(b["regeln"].is_empty() and fm["regeln"].text == "Keine Regeln.", "Posteingangsregel gelöscht")
+	dm.schliessen()
+	bs.verlassen()
+	f.anmeldung_testen()
+	Game.hud.close_dialog()
+	if mode == "bronze":
+		check(not f.getestet and b["mfa"] == "aus", "Ohne MFA kein vollständiger Funktionstest")
+		f.save_doc({"fa": true, "kw": true, "regel": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "MFA weiter ausgenommen: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt427("bronze")
+		_finish()
+		return
+	check(f.getestet and b["mfa"] == "App" and not b["kennwort_neu"], "Neue Anmeldung mit Kennwort und App getestet")
+	f.save_doc({"fa": true, "befund": gm, "regel": true, "kw": true, "mfa": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.27: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt427(r["medal"])
+	if mode == "shot":
+		await _shot("4_27_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt427(medal: String) -> void:
+	check(Auftraege.medaille("4.27") == medal, "Fortschritt gespeichert: 4.27 = %s (%s)" % [medal, Auftraege.medaille("4.27")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.28 „Assistentin soll meinen Kalender pflegen“
+
+func _run428() -> void:
+	await wait(0.3)
+	var f: Fall428 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall428 and w.kalender_stufe("k.berg", "s.lorenz") == KundenWolke.KALENDER_STANDARD, "Auftrag 4.28: s.lorenz sieht bei k.berg nur frei/gebucht")
+	for q in Fall428.FRAGEN_428:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("voll")
+		bs.verlassen()
+		f.save_doc({"fa": true, "stell": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Stellvertretung behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt428("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "k.berg"), "k.berg in Aktive Benutzer")
+	if mode == "bronze":
+		_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+		var dm: FensterOSFenster = fos.oberstes()
+		var fm: Dictionary = dm.get_meta("felder")
+		var wer0: OptionButton = fm["wer"]
+		for i in wer0.item_count:
+			if wer0.get_item_text(i).begins_with("s.lorenz@"):
+				wer0.select(i)
+		fm["recht_speichern"].pressed.emit()
+		dm.schliessen()
+		check(f._voll() and f.malus.size() >= 1, "Vollzugriff aufs Postfach (Falle): Abzug")
+	else:
+		_finde(wf, Button, "Kalender").pressed.emit()
+		var d: FensterOSFenster = fos.oberstes()
+		check(d != null and d.id == "wolke_kalender" and f.kalender_gesehen, "Dialog Kalenderberechtigungen offen")
+		var fe: Dictionary = d.get_meta("felder")
+		var wer: OptionButton = fe["wer"]
+		for i in wer.item_count:
+			if wer.get_item_text(i).begins_with("s.lorenz@"):
+				wer.select(i)
+				wer.item_selected.emit(i)
+		fe["stufe"].select(4 if gm else 3)
+		fe["privat"].button_pressed = false
+		fe["speichern"].pressed.emit()
+		check(w.kalender_stufe("k.berg", "s.lorenz") == (4 if gm else 3) and "s.lorenz@kanzlei-berg.de: " in fe["liste"].text, "Kalenderberechtigung gespeichert")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_28_01_kalender")
+		d.schliessen()
+	bs.verlassen()
+	f.termin_testen()
+	Game.hud.close_dialog()
+	check(f.getestet, "Testtermin angelegt")
+	if mode == "bronze":
+		check(f.privat_gesehen, "Vollzugriff: Assistentin sieht private Termine")
+		f.save_doc({"fa": true, "voll": true, "test": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Vollzugriff statt Kalenderrecht: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt428("bronze")
+		_finish()
+		return
+	check(not f.privat_gesehen, "Private Termine bleiben verborgen")
+	f.save_doc({"fa": true, "stell": gm, "bearb": not gm, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.28: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt428(r["medal"])
+	if mode == "shot":
+		await _shot("4_28_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt428(medal: String) -> void:
+	check(Auftraege.medaille("4.28") == medal, "Fortschritt gespeichert: 4.28 = %s (%s)" % [medal, Auftraege.medaille("4.28")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.12 „Bildschirm dunkel, aber der PC läuft“
+
+func _run612() -> void:
+	await wait(0.3)
+	var f: Fall612 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var m: Monitor = wb.monitor
+	var pc: OfficePC = Game.pc
+	check(f is Fall612 and m.licht_defekt and f.tausch != null, "Auftrag 6.12: Hintergrundbeleuchtung an Werkbank 2 defekt")
+	for q in Fall612.FRAGEN_612:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	m.refresh(pc)
+	check(m.shows_desktop() and m._screen_mat.albedo_color.r < 0.1 and m._led_blau(), "Monitor fast schwarz, LED blau (Signal erkannt)")
+	f.on_monitor_click(m)
+	check(not Game.hud.bildschirm.aktiv, "Dunkler Monitor: kein Bildschirmmodus")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_monitor612("6_12_01_dunkel")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Kabeltausch behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt612("keine")
+		_finish()
+		return
+	if gm:
+		check("Betriebs-LED leuchtet blau" in m._inspect() and f.led_gesehen, "Nahansicht: fast schwarz, LED blau")
+		f.tausch.lampe()
+		check(f.lampe_bild and m.beleuchtet and m._screen_mat.albedo_color.r > 0.15, "Taschenlampe: Bild schwach erkennbar")
+		if mode == "shot":
+			await _shot_monitor612("6_12_02_taschenlampe")
+		f.tausch.lampe()
+	check(not f.tausch.tauschen() and not f.getauscht, "Tausch mit gesteckten Kabeln verweigert")
+	wb.cables["dp"].plug_b.pull_out(null)
+	wb.cables["mpower"].plug_b.pull_out(null)
+	check(f.tausch.kabel_dran() == 0 and f.tausch.tauschen() and f.getauscht and not m.licht_defekt, "Kabel ab, Monitor gegen Ersatzgerät getauscht")
+	wb.cables["dp"].plug_b.insert_into(m.port_by_type("dp"))
+	wb.cables["mpower"].plug_b.insert_into(m.power_port)
+	await wait(1.5)
+	m.refresh(pc)
+	check(m.shows_desktop() and m._screen_mat.albedo_color.r > 0.9, "Ersatzmonitor zeigt den Desktop hell")
+	if mode == "shot":
+		await _shot_monitor612("6_12_03_ersatz")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Bildtest: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt612("bronze")
+		_finish()
+		return
+	f.on_monitor_click(m)
+	check(f.test_ok, "Bildtest am Ersatzmonitor")
+	Game.hud.bildschirm.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt612(r["medal"])
+	if mode == "shot":
+		await _shot("6_12_04_ergebnis")
+	_finish()
+
+
+func _shot_monitor612(name_: String) -> void:
+	var m: Monitor = Game.benches[1].monitor
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = m.global_transform * Vector3(0, 0.33, 0)
+	var pos: Vector3 = m.global_transform * Vector3(0.25, 0.45, -0.85)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 50
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt612(medal: String) -> void:
+	check(Auftraege.medaille("6.12") == medal, "Fortschritt gespeichert: 6.12 = %s (%s)" % [medal, Auftraege.medaille("6.12")])

@@ -19,6 +19,9 @@ var fw_wan: Port
 var server_box: Clickable          ## Gehäuse des RS-220 (bewegt sich auf den Teleskopschienen, ServerHw)
 var server_body: MeshInstance3D
 var server_led: MeshInstance3D
+var ups_box: Clickable             ## Front der USV (Auftrag 7.7: UsvBatterie)
+var ups_anzeige: Label3D
+var ups_led: MeshInstance3D
 var _spawned := 0
 
 
@@ -196,7 +199,10 @@ func _ups(u: int) -> void:
 	Build.box(b, Vector3(0.11, 0.045, 0.002), Vector3(-0.1, 0.005, -0.005), Color(0.35, 0.6, 0.75), 0.8)
 	var l := Build.label(b, "NETZ OK\nLast 18 %", Vector3(-0.1, 0.005, -0.0065), 24, Color(0.05, 0.1, 0.15), 0.0004)
 	l.rotation_degrees.y = 180
-	Build.set_led(Build.led(b, Vector3(0.05, 0.015, -0.006), 0.004), true, Color(0.2, 1.0, 0.3))
+	ups_box = b
+	ups_anzeige = l
+	ups_led = Build.led(b, Vector3(0.05, 0.015, -0.006), 0.004)
+	Build.set_led(ups_led, true, Color(0.2, 1.0, 0.3))
 
 
 func _cable(a: Port, b: Port, col: Color, length := 0.6) -> Cable:
