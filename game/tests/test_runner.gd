@@ -110,6 +110,8 @@ func _ready() -> void:
 		_run54.call_deferred()
 	elif Game.auftrag == "5.5":
 		_run55.call_deferred()
+	elif Game.auftrag == "5.6":
+		_run56.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -7913,3 +7915,112 @@ func _run411() -> void:
 
 func _check_fortschritt411(medal: String) -> void:
 	check(Auftraege.medaille("4.11") == medal, "Fortschritt gespeichert: 4.11 = %s (%s)" % [medal, Auftraege.medaille("4.11")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“
+
+func _run56() -> void:
+	await wait(0.3)
+	var f: Fall56 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall56 and pc.dns_fest == Fall56.ALT, "Auftrag 5.6: DNS 10.20.0.254 fest eingetragen")
+	for q in Fall56.FRAGEN_56:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var d0 := FensterCmd.ip_daten(pc)
+	check(d0["art"] == "dhcp" and d0["dns"] == Fall56.ALT and f._kaputt(), "IP per DHCP, DNS-Server 10.20.0.254")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "ping 203.0.113.10")
+	check("Antwort von 203.0.113.10" in t0 and f.ip_ok, "ping auf IP: Antwort")
+	var t1 := _cmd23(bs, fos, "ping beispiel.de")
+	check("konnte Host" in t1 and f.name_fehlt, "ping auf Namen: Host nicht gefunden")
+	var t2 := _cmd23(bs, fos, "ping fs01")
+	check("konnte Host" in t2, "ping fs01: Host nicht gefunden")
+	if mode == "keine":
+		f.ask_question("oeffentlich")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt56("keine")
+		_finish()
+		return
+	if gm:
+		var t3 := _cmd23(bs, fos, "nslookup beispiel.de")
+		check("timed out" in t3 and "10.20.0.254" in t3 and f.ns_timeout, "nslookup: Zeitüberschreitung, Server 10.20.0.254")
+		var t4 := _cmd23(bs, fos, "ipconfig /all")
+		check("DNS-Server  . . . . . . . . . . . : 10.20.0.254" in t4 and "DHCP aktiviert. . . . . . . . . . : Ja" in t4, "ipconfig /all: DHCP an, DNS 10.20.0.254")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			_cmd23(bs, fos, "ping 203.0.113.10")
+			bs.tippen("nslookup beispiel.de")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_6_01_nslookup")
+	await _fenster_schliessen32(fos)
+	fos.starten("ncpa")
+	var nf: FensterOSFenster = fos.oberstes()
+	_finde(nf, Button, "Eigenschaften (IPv4) …").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "ipv4", "Eigenschaften von TCP/IPv4 offen")
+	var fe: Dictionary = d.get_meta("felder")
+	check(fe["auto"].button_pressed and fe["dns_manuell"].button_pressed and fe["dns"].text == Fall56.ALT, "IP automatisch, DNS fest 10.20.0.254")
+	if mode == "shot":
+		await _os_bild(fos, "5_6_02_ipv4")
+	if mode == "bronze":
+		fe["dns"].text = FensterCmd.DNS_OEFFENTLICH
+		fe["ok"].pressed.emit()
+		check(pc.dns_fest == FensterCmd.DNS_OEFFENTLICH and f.oeffentlich and f.malus.size() >= 1, "Öffentlicher DNS eingetragen: Abzug")
+		await _fenster_schliessen32(fos)
+		var tb1 := _cmd23(bs, fos, "ping beispiel.de")
+		var tb2 := _cmd23(bs, fos, "ping fs01")
+		check("Antwort von 203.0.113.10" in tb1 and "konnte Host" in tb2 and f._behoben() and not f._sauber(), "Internet-Namen gehen, fs01 nicht")
+		bs.verlassen()
+		f.save_doc({"fa": true, "oeff": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Öffentlicher DNS: Bronze (%s)" % rb["medal"])
+		_check_fortschritt56("bronze")
+		_finish()
+		return
+	fe["dns_auto"].button_pressed = true
+	fe["ok"].pressed.emit()
+	check(pc.dns_fest == "" and FensterCmd.ip_daten(pc)["dns"] == "10.20.0.1" and f._sauber(), "DNS automatisch: 10.20.0.1")
+	await _fenster_schliessen32(fos)
+	var t5 := _cmd23(bs, fos, "ping fs01")
+	var t6 := _cmd23(bs, fos, "ping beispiel.de")
+	check("Antwort von 10.20.0.10" in t5 and "Antwort von 203.0.113.10" in t6 and f.test_intern and f.test_extern, "ping fs01 und Internet-Name: Antwort")
+	if mode == "shot":
+		_cmd23(bs, fos, "cls")
+		_cmd23(bs, fos, "ping fs01")
+		bs.tippen("ping beispiel.de")
+		bs.taste(KEY_ENTER, true)
+		await _os_bild(fos, "5_6_03_ping_ok")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt56(r["medal"])
+	if mode == "shot":
+		await _shot("5_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt56(medal: String) -> void:
+	check(Auftraege.medaille("5.6") == medal, "Fortschritt gespeichert: 5.6 = %s (%s)" % [medal, Auftraege.medaille("5.6")])

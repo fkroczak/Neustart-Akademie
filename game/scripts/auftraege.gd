@@ -47,6 +47,7 @@ const KATALOG := [
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.4", "kapitel": 5, "titel": "„Das ganze Netz steht“", "richtzeit": 30, "spielbar": true},
 	{"id": "5.5", "kapitel": 5, "titel": "„Neuer PC hat kein Netz (IP-Konflikt)“", "richtzeit": 20, "spielbar": true},
+	{"id": "5.6", "kapitel": 5, "titel": "„Keine Webseite, aber Ping auf IP geht“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.1", "kapitel": 6, "titel": "„Drucker druckt nicht mehr“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.2", "kapitel": 6, "titel": "„Zweiter Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 20, "spielbar": true},

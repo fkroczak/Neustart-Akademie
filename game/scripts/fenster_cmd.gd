@@ -184,7 +184,10 @@ static func nslookup(pc, name: String) -> String:
 	if d.get("art", "") != "dhcp":
 		return "DNS request timed out.\n    timeout was 2 seconds.\nServer:  UnKnown\nAddress:  %s\n\n*** Zeitüberschreitung bei Anforderung an UnKnown." % d.get("dns", "")
 	var t := ""
-	if Kundendomaene.aktiv and (KundenDNS.kurzname(name) != "" or name.begins_with("192.168.50.")):
+	var da := dns_art(str(d.get("dns", "")))
+	if da == "keiner" and not Kundendomaene.aktiv:
+		t = "DNS request timed out.\n    timeout was 2 seconds.\nServer:  UnKnown\nAddress:  %s\n\nDNS request timed out.\n    timeout was 2 seconds.\n*** Zeitüberschreitung bei Anforderung an UnKnown." % d["dns"]
+	elif Kundendomaene.aktiv and (KundenDNS.kurzname(name) != "" or name.begins_with("192.168.50.")):
 		t = Kundendomaene.aktiv.dns.nslookup(name)
 	else:
 		var r := _ziel(name, d)
@@ -202,8 +205,35 @@ static func hostname(pc) -> String:
 	return "PC-%s" % (str(pc.os_benutzer).to_upper() if pc else "WERKSTATT")
 
 
+## DNS-Server im Werkstattnetz: Firewall 10.20.0.1 / 10.30.0.1 (löst interne und Internet-Namen auf),
+## öffentlicher Resolver (Dokumentationsadresse, nur Internet-Namen), alles andere antwortet nicht (5.6).
+const DNS_OEFFENTLICH := "203.0.113.53"
+
+
+static func dns_art(dns: String) -> String:
+	if dns in ["10.20.0.1", "10.30.0.1"]:
+		return "intern"
+	if dns == DNS_OEFFENTLICH:
+		return "extern"
+	return "keiner"
+
+
+static func _intern_name(z: String) -> bool:
+	return not "." in z or z.ends_with(".werkstatt.local") or z.ends_with(".gast.local")
+
+
 ## IP-Daten aus dem Netzwerkstatus: {art, ip, maske, gateway, dns}. art: "getrennt", "apipa", "dhcp".
+## Ein fest eingetragener DNS-Server (OfficePC.dns_fest) ersetzt den vom DHCP gelieferten.
 static func ip_daten(pc) -> Dictionary:
+	var d := _ip_daten(pc)
+	var dns_f: String = str(pc.get("dns_fest")) if pc != null and pc.get("dns_fest") != null else ""
+	if dns_f != "" and d.get("art", "") == "dhcp":
+		d["dns"] = dns_f
+		d["dns_statisch"] = true
+	return d
+
+
+static func _ip_daten(pc) -> Dictionary:
 	if pc != null and adapter_name(pc) == "":
 		return {"art": "kein_adapter"}
 	if pc == null or Game.net == null:
@@ -294,6 +324,11 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 		if KundenDNS.kurzname(z) != "":
 			var ip := Kundendomaene.aktiv.dns.aufloesen(z)
 			return [ip, "kunde"] if ip != "" else []
+	# Namen brauchen einen DNS-Server, der antwortet (5.6); der öffentliche kennt keine internen Namen
+	if not z.is_valid_ip_address() and d.get("art", "") == "dhcp" and not d.get("dns", "") in ["", "10.20.0.1", "10.30.0.1"]:
+		var da := dns_art(str(d["dns"]))
+		if da == "keiner" or (da == "extern" and _intern_name(z)):
+			return []
 	var dr: Drucker = Game.net.drucker if Game.net else null
 	if dr != null and (z in ["werkstatt-laser", "werkstatt-laser.werkstatt.local", Drucker.FEST] or z == dr.ip):
 		return [z if z.is_valid_ip_address() else Drucker.FEST, "drucker"]
@@ -309,6 +344,8 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 static func ping(pc, ziel: String) -> String:
 	var d := ip_daten(pc)
 	var r := _ziel(ziel, d)
+	if not ziel.is_valid_ip_address() and Game.fall and Game.fall.has_method("ping_name"):
+		Game.fall.ping_name(ziel.to_lower(), not r.is_empty(), r[1] if not r.is_empty() else "")
 	if r.is_empty():
 		return "Ping-Anforderung konnte Host \"%s\" nicht finden. Überprüfen Sie den Namen, und versuchen Sie es erneut." % ziel
 	var ip: String = r[0]
