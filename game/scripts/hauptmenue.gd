@@ -25,6 +25,7 @@ var maus_regler: HSlider
 var laut_regler: HSlider
 var vollbild_box: CheckBox
 var leiste_box: CheckBox
+var grafik_wahl: OptionButton
 var _seiten: Dictionary = {}
 var _untertitel: Label
 
@@ -117,7 +118,7 @@ func _seite_start(sv: VBoxContainer) -> void:
 	sv.add_child(sp)
 	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
 			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
-			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Tastenleiste"],
+			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Grafik"],
 			["beenden", "Beenden", ""]]:
 		var b := _button(e[1], sv)
 		b.custom_minimum_size = Vector2(420, 56)
@@ -238,6 +239,22 @@ func _seite_einstellungen(sv: VBoxContainer) -> void:
 	leiste_box.toggled.connect(func(on): Einstellungen.tastenleiste = on; Einstellungen.speichern())
 	g.add_child(leiste_box)
 	g.add_child(Control.new())
+	var gl := _label("Grafik-Detailstufe", 18, g)
+	gl.custom_minimum_size.x = 240
+	grafik_wahl = OptionButton.new()
+	grafik_wahl.add_theme_font_size_override("font_size", 18)
+	for n in Grafik.NAMEN:
+		grafik_wahl.add_item(n)
+	grafik_wahl.select(Einstellungen.detailstufe)
+	g.add_child(grafik_wahl)
+	var gb := _label(Grafik.BESCHREIBUNG[Einstellungen.detailstufe], 15, g, HUD.C_MUTED)
+	gb.custom_minimum_size.x = 420
+	gb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	grafik_wahl.item_selected.connect(func(i):
+		Einstellungen.detailstufe = i
+		gb.text = Grafik.BESCHREIBUNG[i]
+		Einstellungen.speichern()
+		Einstellungen.anwenden())
 	var hinweis := _label("Tastenhinweise sind immer eingeschaltet. Die Oberfläche passt sich der Fenstergröße an.", 15, sv, HUD.C_MUTED)
 	hinweis.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var fill := Control.new()
@@ -251,7 +268,9 @@ func _seite_einstellungen(sv: VBoxContainer) -> void:
 		maus_regler.value = Einstellungen.maus
 		laut_regler.value = Einstellungen.lautstaerke
 		vollbild_box.button_pressed = Einstellungen.vollbild
-		leiste_box.button_pressed = Einstellungen.tastenleiste)
+		leiste_box.button_pressed = Einstellungen.tastenleiste
+		grafik_wahl.select(Einstellungen.detailstufe)
+		grafik_wahl.item_selected.emit(Einstellungen.detailstufe))
 
 
 func _regler(g: GridContainer, titel: String, von: float, bis: float, schritt: float, wert: float, fmt: Callable) -> HSlider:
