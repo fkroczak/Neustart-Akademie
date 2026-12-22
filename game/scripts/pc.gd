@@ -220,6 +220,7 @@ func port(id: String) -> Port:
 
 ## Mehrere Bildschirme (Win+P): "pc" Nur PC-Bildschirm, "duplizieren", "erweitern", "zweiter" Nur zweiter Bildschirm.
 var projektion := "erweitern"
+var audio: PcAudio = null   ## Sound und Mikrofonzugriff (6.6), null = alles in Ordnung
 var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 var dns_fest := ""  ## fest eingetragener DNS-Server (leer = automatisch per DHCP), 5.6
 var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); richtig ist die Firewall 10.20.0.1

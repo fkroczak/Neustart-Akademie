@@ -31,6 +31,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
 	FensterSpeicher.registrieren(os)
 	FensterDateien.registrieren(os)
+	FensterAudio.registrieren(os)
 	FensterServer.registrieren(os)
 
 

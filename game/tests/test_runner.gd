@@ -150,6 +150,8 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
+	elif Game.auftrag == "6.6":
+		_run66.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9462,3 +9464,105 @@ func _shot29_header() -> void:
 		pc.drehen_90()
 		await wait(0.6)
 	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 6.6 „Im Online-Termin hört mich keiner“
+
+func _run66() -> void:
+	await wait(0.3)
+	var f: Fall66 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall66 and pc.audio != null and not pc.audio.mikro_zugriff, "Auftrag 6.6: Mikrofonzugriff aus")
+	for q in Fall66.FRAGEN_66:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	fos.ausfuehren("besprechungen")
+	await wait(0.2)
+	var bw: FensterOSFenster = fos.oberstes()
+	check(bw != null and bw.id == "besprechung", "Besprechungs-App geöffnet")
+	_finde(bw, Button, "Testanruf starten").emit_signal("pressed")
+	await wait(0.2)
+	check(f.stumm_gesehen and not f.test_ok, "Testanruf: Aufnahme stumm")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_6_01_testanruf")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		var snd: FensterOSFenster = fos.starten("mmsys")
+		await wait(0.2)
+		var standard: Array = snd.find_children("*", "Button", true, false).filter(func(b): return b.text == "Als Standard")
+		standard[-1].emit_signal("pressed")
+		await wait(0.2)
+		check(pc.audio.aufnahme == "webcam", "Webcam-Mikrofon als Standard (Falle)")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "tausch": true, "webcam": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Headset-Tausch statt Ursache: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt66("keine")
+		_finish()
+		return
+	if gm:
+		var snd: FensterOSFenster = fos.starten("mmsys")
+		await wait(0.2)
+		_finde(snd, Button, "Ins Mikrofon sprechen (Pegel prüfen)").emit_signal("pressed")
+		await wait(0.2)
+		check(f.pegel_vorher, "Gegenprobe: Pegel schlägt aus, Hardware in Ordnung")
+		if mode == "shot":
+			await _os_bild(fos, "6_6_02_pegel")
+		await _fenster_schliessen32(fos)
+	fos.ausfuehren("ms-settings:privacy-microphone")
+	await wait(0.3)
+	check(f.befund, "Datenschutz > Mikrofon: Zugriff aus")
+	if mode == "shot":
+		await _os_bild(fos, "6_6_03_datenschutz")
+	_finde(fos.oberstes(), Button, "Zugriff einschalten").emit_signal("pressed")
+	await wait(0.2)
+	check(pc.audio.mikro_zugriff and f._behoben(), "Zugriff auf das Mikrofon eingeschaltet")
+	await _fenster_schliessen32(fos)
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testanruf: Bronze (%s)" % rb["medal"])
+		_check_fortschritt66("bronze")
+		_finish()
+		return
+	fos.ausfuehren("besprechungen")
+	await wait(0.2)
+	_finde(fos.oberstes(), Button, "Testanruf starten").emit_signal("pressed")
+	await wait(0.2)
+	check(f.test_ok, "Testanruf: eigene Aufnahme im Headset")
+	if mode == "shot":
+		await _os_bild(fos, "6_6_04_test_ok")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "pegel": gm, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt66(r["medal"])
+	if mode == "shot":
+		await _shot("6_6_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt66(medal: String) -> void:
+	check(Auftraege.medaille("6.6") == medal, "Fortschritt gespeichert: 6.6 = %s (%s)" % [medal, Auftraege.medaille("6.6")])
