@@ -148,12 +148,14 @@ static func oeffnen(os) -> FensterOSFenster:
 		var s: String = gewaehlt.call()
 		if s != "":
 			eigenschaften(os, s))
+	var k_grp := FensterOSFenster.knopf("Neue Gruppe")
+	k_grp.pressed.connect(func(): neue_gruppe(os))
 	var k_del := FensterOSFenster.knopf("Löschen")
 	k_del.pressed.connect(func():
 		var s: String = gewaehlt.call()
 		if s != "":
 			loeschen_dialog(os, s, neu_laden))
-	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_kw, k_gr, k_akt, k_ver, k_eig, k_del]))
+	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_grp, k_kw, k_gr, k_akt, k_ver, k_eig, k_del]))
 	if Game.fall and Game.fall.has_method("ad_geoeffnet"):
 		Game.fall.ad_geoeffnet()
 	return f
@@ -189,6 +191,30 @@ static func neuer_benutzer(os, ou: String, fertig: Callable) -> FensterOSFenster
 	f.set_meta("felder", {"vorname": vn, "nachname": nn, "sam": sam, "kw": kw, "kw2": kw2, "aendern": aendern, "ok": ok})
 	_zeigen(os, f)
 	vn.grab_focus()
+	return f
+
+
+static func neue_gruppe(os) -> FensterOSFenster:
+	var f := _dialog(os, "Neues Objekt – Gruppe")
+	f.id = "ad_gruppe_neu"
+	var v := f.inhalt
+	v.add_child(FensterKonsolen._label("Erstellen in: %s/%s" % [Kundendomaene.DOMAENE, Kundendomaene.OU_MA], 12, AKZENT))
+	var name := _feld(v, "Gruppenname:")
+	var bes := _feld(v, "Beschreibung:")
+	v.add_child(FensterKonsolen._label("Gruppenbereich: Global · Gruppentyp: Sicherheit", 12))
+	var ok := FensterOSFenster.knopf("OK")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		var fehler: String = Kundendomaene.aktiv.gruppe_anlegen(name.text, bes.text)
+		if fehler != "":
+			os.meldung("Verzeichnisdienst", fehler, "fehler")
+			return
+		f.schliessen())
+	v.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"name": name, "beschreibung": bes, "ok": ok})
+	_zeigen(os, f)
+	name.grab_focus()
 	return f
 
 
@@ -248,10 +274,10 @@ static func gruppen_dialog(os, sam: String) -> FensterOSFenster:
 		for g in b["gruppen"]:
 			var it := t.create_item(w)
 			it.set_text(0, g)
-			it.set_text(1, Kundendomaene.GRUPPEN.get(g, ""))
+			it.set_text(1, d.gruppen.get(g, ""))
 	laden.call()
 	var wahl := OptionButton.new()
-	for g in Kundendomaene.GRUPPEN:
+	for g in d.gruppen:
 		wahl.add_item(g)
 	v.add_child(wahl)
 	var hinzu := FensterOSFenster.knopf("Hinzufügen")
@@ -333,39 +359,124 @@ static func freigaben(os) -> FensterOSFenster:
 	if not erreichbar(os):
 		f.inhalt.add_child(FensterKonsolen._label("Der Computer \\\\%s kann nicht erreicht werden. Netzwerkverbindung (VPN) prüfen." % Kundendomaene.DC, 13, TEXT, 700))
 		return f
-	var zeilen: Array = []
-	for fr in Kundendomaene.FREIGABEN:
-		zeilen.append([fr[0], fr[1], fr[2]])
-	var t := FensterKonsolen._tabelle(["Freigabename", "Ordnerpfad", "Beschreibung"], zeilen, [160, 220, 300])
+	var t := FensterKonsolen._tabelle(["Freigabename", "Ordnerpfad", "Beschreibung"], [], [160, 220, 300])
+	var laden := func():
+		t.clear()
+		var w := t.create_item()
+		for fr in Kundendomaene.aktiv.freigaben:
+			var it := t.create_item(w)
+			it.set_text(0, fr[0])
+			it.set_text(1, fr[1])
+			it.set_text(2, fr[2])
+	laden.call()
 	var k := FensterOSFenster.knopf("Berechtigungen")
 	k.pressed.connect(func():
 		var it := t.get_selected()
 		if it != null:
 			berechtigungen(os, it.get_text(0)))
+	var k_neu := FensterOSFenster.knopf("Neue Freigabe")
+	k_neu.pressed.connect(func(): neue_freigabe(os, laden))
 	f.inhalt.add_child(t)
-	f.inhalt.add_child(FensterKonsolen._knopfleiste([k]))
+	f.inhalt.add_child(FensterKonsolen._knopfleiste([k, k_neu]))
 	f.set_meta("liste", t)
+	return f
+
+
+## Assistent „Freigabe erstellen“ (verkürzt): Ordner unter D:\Daten, Name, Beschreibung, Freigabeberechtigung.
+static func neue_freigabe(os, fertig: Callable) -> FensterOSFenster:
+	var f := _dialog(os, "Assistent zum Erstellen von Freigaben", 480.0)
+	f.id = "ad_freigabe_neu"
+	var v := f.inhalt
+	v.add_child(FensterKonsolen._label("Ordner wird angelegt unter D:\\Daten auf \\\\%s." % Kundendomaene.DC, 12, AKZENT))
+	var name := _feld(v, "Freigabename:")
+	var bes := _feld(v, "Beschreibung:")
+	v.add_child(FensterKonsolen._label("Freigabeberechtigungen:", 12))
+	var recht := OptionButton.new()
+	for r in ["Jeder: Lesen", "Authentifizierte Benutzer: Ändern", "Jeder: Vollzugriff"]:
+		recht.add_item(r)
+	v.add_child(recht)
+	v.add_child(FensterKonsolen._label("Standard ist „Jeder: Lesen“. Die NTFS-Rechte regeln Sie danach unter „Berechtigungen“.", 11, Color(0.35, 0.35, 0.4), 440))
+	var ok := FensterOSFenster.knopf("Fertig stellen")
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	ok.pressed.connect(func():
+		var fehler: String = Kundendomaene.aktiv.freigabe_anlegen(name.text, bes.text, recht.get_item_text(recht.selected))
+		if fehler != "":
+			os.meldung("Freigegebene Ordner", fehler, "fehler")
+			return
+		f.schliessen()
+		fertig.call())
+	v.add_child(FensterKonsolen._knopfleiste([ok, ab]))
+	f.set_meta("felder", {"name": name, "beschreibung": bes, "recht": recht, "ok": ok})
+	_zeigen(os, f)
+	name.grab_focus()
 	return f
 
 
 static func berechtigungen(os, freigabe: String) -> FensterOSFenster:
 	var d: Kundendomaene = Kundendomaene.aktiv
-	var fr: Array = []
-	for x in Kundendomaene.FREIGABEN:
-		if x[0] == freigabe:
-			fr = x
+	var fr: Array = d.freigabe_daten(freigabe)
 	Game.add_time(15)
-	var dlg := _dialog(os, "Berechtigungen für %s" % freigabe, 520.0)
+	var dlg := _dialog(os, "Berechtigungen für %s" % freigabe, 560.0)
 	dlg.id = "ad_berechtigungen"
 	var v := dlg.inhalt
-	v.add_child(FensterKonsolen._label("Freigabeberechtigungen: Authentifizierte Benutzer – Ändern", 12))
+	var fz := HBoxContainer.new()
+	fz.add_child(FensterKonsolen._label("Freigabeberechtigungen:", 12))
+	var frecht := OptionButton.new()
+	for r in Kundendomaene.FREIGABE_RECHTE:
+		frecht.add_item(r)
+		if r == fr[4]:
+			frecht.select(frecht.item_count - 1)
+	frecht.item_selected.connect(func(i: int): d.freigabe_recht_setzen(freigabe, frecht.get_item_text(i)))
+	fz.add_child(frecht)
+	v.add_child(fz)
 	v.add_child(FensterKonsolen._label("Sicherheit (NTFS) – %s:" % fr[1], 12, AKZENT))
 	var alt := FensterKonsolen.tabellen_breite
-	FensterKonsolen.tabellen_breite = 480.0
-	var t := FensterKonsolen._tabelle(["Gruppe oder Benutzer", "Berechtigung"], fr[3], [300, 180])
+	FensterKonsolen.tabellen_breite = 520.0
+	var t := FensterKonsolen._tabelle(["Gruppe oder Benutzer", "Berechtigung", "Geerbt von"], [], [240, 120, 160])
 	FensterKonsolen.tabellen_breite = alt
-	t.custom_minimum_size = Vector2(0, 120)
+	t.custom_minimum_size = Vector2(0, 130)
+	var ntfs_laden := func():
+		t.clear()
+		var w := t.create_item()
+		for e in fr[3]:
+			var it := t.create_item(w)
+			it.set_text(0, e[0])
+			it.set_text(1, e[1])
+			it.set_text(2, "D:\\Daten" if e[2] else "–")
+	ntfs_laden.call()
 	v.add_child(t)
+	var nz := HBoxContainer.new()
+	var konto := OptionButton.new()
+	for g in ["Domänen-Benutzer"] + d.gruppen.keys():
+		konto.add_item(g)
+	for b in d.benutzer:
+		konto.add_item(b["sam"])
+	var recht := OptionButton.new()
+	for r in ["Lesen", "Ändern", "Vollzugriff"]:
+		recht.add_item(r)
+	recht.select(1)
+	var k_hinzu := FensterOSFenster.knopf("Hinzufügen")
+	k_hinzu.pressed.connect(func():
+		d.ntfs_setzen(freigabe, konto.get_item_text(konto.selected), recht.get_item_text(recht.selected))
+		ntfs_laden.call())
+	var k_weg := FensterOSFenster.knopf("Entfernen")
+	k_weg.pressed.connect(func():
+		var it := t.get_selected()
+		if it == null:
+			return
+		var fehler := d.ntfs_entfernen(freigabe, it.get_text(0))
+		if fehler != "":
+			os.meldung("Sicherheit", fehler, "warnung")
+		ntfs_laden.call())
+	var k_erb := FensterOSFenster.knopf("Vererbung deaktivieren")
+	k_erb.pressed.connect(func():
+		d.vererbung_deaktivieren(freigabe)
+		ntfs_laden.call())
+	nz.add_child(konto)
+	nz.add_child(recht)
+	v.add_child(nz)
+	v.add_child(FensterKonsolen._knopfleiste([k_hinzu, k_weg, k_erb]))
 	v.add_child(FensterKonsolen._label("Effektiver Zugriff – Benutzer wählen:", 12, AKZENT))
 	var wahl := OptionButton.new()
 	for b in d.benutzer:
@@ -384,7 +495,8 @@ static func berechtigungen(os, freigabe: String) -> FensterOSFenster:
 	ok.pressed.connect(dlg.schliessen)
 	v.add_child(FensterKonsolen._knopfleiste([k, ok]))
 	v.add_child(erg)
-	dlg.set_meta("felder", {"wahl": wahl, "pruefen": k, "ergebnis": erg})
+	dlg.set_meta("felder", {"wahl": wahl, "pruefen": k, "ergebnis": erg, "freigabe_recht": frecht, "konto": konto,
+		"recht": recht, "hinzu": k_hinzu, "weg": k_weg, "vererbung": k_erb, "ntfs": t})
 	if Game.fall and Game.fall.has_method("berechtigungen_gelesen"):
 		Game.fall.berechtigungen_gelesen(freigabe)
 	_zeigen(os, dlg)

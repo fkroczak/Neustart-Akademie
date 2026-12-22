@@ -96,6 +96,8 @@ func _ready() -> void:
 		_run48.call_deferred()
 	elif Game.auftrag == "4.9":
 		_run49.call_deferred()
+	elif Game.auftrag == "4.10":
+		_run410.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -7410,3 +7412,170 @@ func _shot27_karte() -> void:
 	await wait(0.3)
 	await _shot("2_7_04_austauschkarte")
 	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 4.10 „Ordner für das neue Projektteam“
+
+func _ob_waehlen410(ob: OptionButton, text: String) -> bool:
+	for i in ob.item_count:
+		if ob.get_item_text(i) == text:
+			ob.select(i)
+			ob.item_selected.emit(i)
+			return true
+	return false
+
+
+func _fsmgmt410(fos: FensterOS) -> FensterOSFenster:
+	fos.druecken(KEY_R, true)
+	fos.tippen("fsmgmt.msc /computer=SRV-DC01")
+	fos.druecken(KEY_ENTER)
+	var fs = fos.oberstes()
+	check(fs != null and fs.id == "srvfs", "fsmgmt.msc /computer=SRV-DC01 geöffnet")
+	return fs
+
+
+## Öffnet die Berechtigungen der Freigabe Insolvenz im Fenster fs.
+func _rechte410(fos: FensterOS, fs: FensterOSFenster) -> Dictionary:
+	var liste: Tree = fs.get_meta("liste")
+	var da := false
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == "Insolvenz":
+			it.select(0)
+			da = true
+	check(da, "Freigabe Insolvenz steht in der Liste")
+	_finde(fs, Button, "Berechtigungen").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "ad_berechtigungen", "Berechtigungen für Insolvenz geöffnet")
+	return dlg.get_meta("felder")
+
+
+func _effektiv410(fe: Dictionary, sam: String) -> String:
+	_ob_waehlen410(fe["wahl"], sam)
+	fe["pruefen"].pressed.emit()
+	return fe["ergebnis"].text
+
+
+func _ntfs_weg410(fe: Dictionary, konto: String) -> void:
+	var t: Tree = fe["ntfs"]
+	for it in t.get_root().get_children():
+		if it.get_text(0) == konto:
+			it.select(0)
+	fe["weg"].pressed.emit()
+
+
+func _run410() -> void:
+	await wait(0.3)
+	var f: Fall410 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall410 and d.freigabe_daten("Insolvenz") == null and d.zugriff("s.lorenz", "Buchhaltung") == "Kein Zugriff", "Auftrag 4.10: Freigabe Insolvenz gibt es noch nicht, Bestandsrechte unverändert")
+	check(d.zugriff("adm.systemhaus", "Ablage") == "Ändern", "Freigaberecht begrenzt auch Admins (Ändern statt Vollzugriff)")
+	for q in Fall410.FRAGEN_410:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wer"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "silber" or gm:
+		_finde(ad, Button, "Neue Gruppe").pressed.emit()
+		var gd: FensterOSFenster = fos.oberstes()
+		check(gd.id == "ad_gruppe_neu", "Dialog „Neues Objekt – Gruppe“")
+		var gf: Dictionary = gd.get_meta("felder")
+		gf["name"].text = "Team Insolvenz"
+		gf["beschreibung"].text = "Projekt Insolvenzverfahren"
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_10_01_neue_gruppe")
+		gf["ok"].pressed.emit()
+		check(d.gruppen.has("Team Insolvenz") and f.neue_gruppen == ["Team Insolvenz"], "Gruppe Team Insolvenz angelegt")
+		for s in Fall410.TEAM:
+			check(_ad_waehlen(ad, s), "%s markiert" % s)
+			_finde(ad, Button, "Mitglied von").pressed.emit()
+			var md: FensterOSFenster = fos.oberstes()
+			var mf: Dictionary = md.get_meta("felder")
+			check(_ob_waehlen410(mf["wahl"], "Team Insolvenz"), "Team Insolvenz in der Gruppenauswahl")
+			mf["hinzu"].pressed.emit()
+			md.schliessen()
+		check(f._teamgruppe() == "Team Insolvenz", "Team Insolvenz hat genau Berg, Kaiser, Lorenz")
+	await _fenster_schliessen32(fos)
+	var fs := _fsmgmt410(fos)
+	_finde(fs, Button, "Neue Freigabe").pressed.emit()
+	var nd: FensterOSFenster = fos.oberstes()
+	check(nd.id == "ad_freigabe_neu", "Assistent zum Erstellen von Freigaben")
+	var nf: Dictionary = nd.get_meta("felder")
+	nf["name"].text = "Insolvenz"
+	nf["beschreibung"].text = "Insolvenzverfahren (vertraulich)"
+	var bewusst: bool = mode == "silber" or gm
+	if bewusst:
+		check(_ob_waehlen410(nf["recht"], "Authentifizierte Benutzer: Ändern"), "Freigaberecht: Authentifizierte Benutzer: Ändern")
+	nf["ok"].pressed.emit()
+	var fr = d.freigabe_daten("Insolvenz")
+	check(fr != null and f.freigabe_da and fr[4] == ("Authentifizierte Benutzer: Ändern" if bewusst else "Jeder: Lesen"), "Freigabe Insolvenz angelegt (%s)" % (fr[4] if fr != null else "-"))
+	check(d.zugriff("o.aydin", "Insolvenz") == "Lesen", "Geerbt: Domänen-Benutzer lesen den neuen Ordner")
+	var fe := _rechte410(fos, fs)
+	if not bewusst:
+		# Einzelrechte am Ordner (Falle) – und das Standard-Freigaberecht begrenzt auf Lesen
+		for s in Fall410.TEAM:
+			check(_ob_waehlen410(fe["konto"], s), "Konto %s wählbar" % s)
+			_ob_waehlen410(fe["recht"], "Ändern")
+			fe["hinzu"].pressed.emit()
+		check(_effektiv410(fe, "t.kaiser") == "t.kaiser auf Insolvenz: Lesen", "„Jeder: Lesen“ begrenzt: Team nur Lesen")
+		if mode == "keine":
+			f.ask_question("einzeln")
+			await _fenster_schliessen32(fos)
+			bs.verlassen()
+			f.save_doc({"fa": true, "inst": true})
+			var r0 := f.handover()
+			check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Team nur Lesen, alle lesen mit: keine Medaille (%s)" % r0["medal"])
+			_check_fortschritt410("keine")
+			_finish()
+			return
+		_ob_waehlen410(fe["freigabe_recht"], "Authentifizierte Benutzer: Ändern")
+		check(fr[4] == "Authentifizierte Benutzer: Ändern", "Freigaberecht nachträglich geändert")
+	else:
+		check(_ob_waehlen410(fe["konto"], "Team Insolvenz"), "Teamgruppe im NTFS wählbar")
+		_ob_waehlen410(fe["recht"], "Ändern")
+		fe["hinzu"].pressed.emit()
+	_ntfs_weg410(fe, "Domänen-Benutzer")
+	var warn: FensterOSFenster = fos.oberstes()
+	check(d.zugriff("o.aydin", "Insolvenz") == "Lesen" and warn.id != "ad_berechtigungen", "Geerbter Eintrag lässt sich nicht direkt entfernen (Hinweis)")
+	if mode == "shot":
+		await _os_bild(fos, "4_10_02_geerbt")
+	warn.schliessen()
+	fe["vererbung"].pressed.emit()
+	_ntfs_weg410(fe, "Domänen-Benutzer")
+	check(f._behoben(), "Team ändert, alle anderen ohne Zugriff")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f._ueber_gruppe(), "Einzelrechte statt Gruppe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt410("bronze")
+		_finish()
+		return
+	check(f._ueber_gruppe(), "Rechte nur über die Teamgruppe")
+	check(_effektiv410(fe, "s.lorenz") == "s.lorenz auf Insolvenz: Ändern" and f.test_mitglied, "Effektiver Zugriff s.lorenz = Ändern")
+	if gm:
+		check(_effektiv410(fe, "o.aydin") == "o.aydin auf Insolvenz: Kein Zugriff" and f.test_fremd, "Gegenprobe o.aydin = kein Zugriff")
+		if mode == "shot":
+			await _os_bild(fos, "4_10_03_berechtigungen")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "gruppe": true, "inst": true, "test1": true, "test2": gm, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt410(r["medal"])
+	if mode == "shot":
+		await _shot("4_10_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt410(medal: String) -> void:
+	check(Auftraege.medaille("4.10") == medal, "Fortschritt gespeichert: 4.10 = %s (%s)" % [medal, Auftraege.medaille("4.10")])
