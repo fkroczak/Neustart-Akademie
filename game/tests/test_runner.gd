@@ -186,6 +186,8 @@ func _ready() -> void:
 		_run69.call_deferred()
 	elif Game.auftrag == "6.10":
 		_run610.call_deferred()
+	elif Game.auftrag == "4.23":
+		_run423.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -7496,6 +7498,110 @@ func _shot_monitor69(name: String) -> void:
 
 func _check_fortschritt69(medal: String) -> void:
 	check(Auftraege.medaille("6.9") == medal, "Fortschritt gespeichert: 6.9 = %s (%s)" % [medal, Auftraege.medaille("6.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.23 „Netzlaufwerk weg – Uhr geht falsch“
+
+func _run423() -> void:
+	await wait(0.3)
+	var f: Fall423 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	check(f is Fall423 and pc.uhr_versatz == Fall423.VERSATZ, "Auftrag 4.23: Uhr des Empfangs-PCs 11 Minuten vor")
+	for q in Fall423.FRAGEN_423:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	check(f._dienst()[3] == "Deaktiviert" and not f._laeuft(), "Zeitgeber deaktiviert")
+	var t: String = await _cmd23(bs, fos, "net use K: \\\\srv-dc01\\kanzlei")
+	check("1398" in t and f.fehler_gesehen, "net use: Systemfehler 1398")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_23_01_net_use")
+	if mode == "keine":
+		f.ask_question("kennwort")
+		bs.verlassen()
+		f.save_doc({"fa": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kennwort statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt423("keine")
+		_finish()
+		return
+	if gm:
+		t = await _cmd23(bs, fos, "net time \\\\SRV-DC01")
+		check(f.zeit_verglichen and "SRV-DC01" in t, "net time: Zeit am DC")
+		if mode == "shot":
+			await _os_bild(fos, "4_23_02_net_time")
+	t = await _cmd23(bs, fos, "w32tm /resync")
+	check("0x80070426" in t and not f._zeit_ok(), "w32tm /resync ohne Dienst: 0x80070426")
+	if mode == "bronze":
+		check(await _dienst423(fos, "Manuell", true), "Zeitgeber manuell gestartet")
+	else:
+		check(await _dienst423(fos, "Automatisch", true), "Zeitgeber: Automatisch und gestartet")
+	check(f._laeuft(), "Zeitgeber läuft")
+	t = await _cmd23(bs, fos, "w32tm /resync")
+	check("erfolgreich" in t and f._zeit_ok() and pc.uhr_versatz == 0, "w32tm /resync: Uhr synchronisiert")
+	t = await _cmd23(bs, fos, "net use K: \\\\srv-dc01\\kanzlei")
+	check("erfolgreich" in t and f.getestet, "net use K: erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "4_23_03_erfolgreich")
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Dienst nur manuell: Bronze (%s)" % rb["medal"])
+		_check_fortschritt423("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.23: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt423(r["medal"])
+	if mode == "shot":
+		await _shot("4_23_04_ergebnis")
+	_finish()
+
+
+## services.msc: Zeitgeber auf Starttyp setzen und starten.
+func _dienst423(fos: FensterOS, typ: String, starten: bool) -> bool:
+	var sv: FensterOSFenster = fos.starten("services")
+	var liste: Tree = _finde(sv, Tree)
+	var ok := false
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == Fall423.DIENST:
+			it.select(0)
+			_finde(sv, Button, "Starttyp …").pressed.emit()
+			await get_tree().process_frame
+			var d: FensterOSFenster = fos.oberstes()
+			if d != null and d.id == "dienst_starttyp":
+				var felder: Dictionary = d.get_meta("felder")
+				var wahl: OptionButton = felder["wahl"]
+				for i in wahl.item_count:
+					if wahl.get_item_text(i) == typ:
+						wahl.select(i)
+				(felder["ok"] as Button).pressed.emit()
+				await get_tree().process_frame
+			it.select(0)
+			if starten:
+				_finde(sv, Button, "Starten").pressed.emit()
+				await get_tree().process_frame
+			ok = it.get_text(3) == typ and (not starten or it.get_text(2) == "Wird ausgeführt")
+	sv.schliessen()
+	await get_tree().process_frame
+	return ok
+
+
+func _check_fortschritt423(medal: String) -> void:
+	check(Auftraege.medaille("4.23") == medal, "Fortschritt gespeichert: 4.23 = %s (%s)" % [medal, Auftraege.medaille("4.23")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“
