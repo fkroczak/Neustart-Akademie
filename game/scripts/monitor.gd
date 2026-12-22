@@ -24,6 +24,8 @@ var artefakte := false  ## Quelle liefert Bildfehler (bunte Streifen, defekter G
 var _streifen: Node3D
 var unschaerfe: Array = []   ## Gründe für ein unscharfes Bild der Quelle: "skaliert" (nicht native Auflösung), "schatten" (VGA-Geisterbild), 6.9
 var _unscharf: Node3D
+var licht_defekt := false   ## Hintergrundbeleuchtung ausgefallen (6.12): Bild nur ganz schwach, mit Taschenlampe erkennbar
+var beleuchtet := false     ## Taschenlampe hält Licht schräg auf das Panel
 
 
 func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Monitor:
@@ -278,7 +280,7 @@ func zeigt_firmware() -> bool:
 
 
 func _set_screen(st: String, inp: String) -> void:
-	var key := st + "|" + inp + ("|A" if artefakte else "") + ("|U" + ",".join(unschaerfe) if not unschaerfe.is_empty() else "")
+	var key := st + "|" + inp + ("|A" if artefakte else "") + ("|L%d" % int(beleuchtet) if licht_defekt else "") + ("|U" + ",".join(unschaerfe) if not unschaerfe.is_empty() else "")
 	# Veränderliche Inhalte (UEFI-Auswahl, Uhr am Desktop) erneuern die Anzeige
 	if _pc and st == "bios" and _pc.has_method("bios_text"):
 		key += "|" + _pc.bios_text()
@@ -341,6 +343,11 @@ func _set_screen(st: String, inp: String) -> void:
 	# Konsolen (Eingabeaufforderung der Wiederherstellung) linksbündig wie ein echtes Textterminal
 	var links: bool = st == "bios" and _pc != null and _pc.has_method("bios_linksbuendig") and _pc.bios_linksbuendig()
 	_screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if links else HORIZONTAL_ALIGNMENT_CENTER
+	# Ohne Hintergrundbeleuchtung bleibt das LCD-Bild (auch das Monitormenü) fast unsichtbar; Taschenlampe = schwach erkennbar
+	if licht_defekt and st != "off":
+		var d := 0.22 if beleuchtet else 0.035
+		_screen_mat.albedo_color = Color(_screen_mat.albedo_color.r * d, _screen_mat.albedo_color.g * d, _screen_mat.albedo_color.b * d)
+		_screen_label.modulate = Color(d, d, d)
 	# Label3D richtet links am Ursprung aus: Ursprung an den linken Rand des Textfelds (aus Sicht des Betrachters lokal +X)
 	_screen_label.position.x = _screen_label.width * _screen_label.pixel_size * 0.5 if links else 0.0
 
@@ -410,6 +417,10 @@ func _streifen_zeigen(an: bool) -> void:
 	_streifen.visible = true
 
 
+func _led_blau() -> bool:
+	return shown.split("|")[0] in ["post", "boot", "desktop", "shutdown", "erweitert"]
+
+
 func status_text() -> String:
 	return _screen_label.text.replace("\n", " ")
 
@@ -421,7 +432,12 @@ func _inspect() -> String:
 		names.append(i[1])
 	t += ", ".join(names)
 	t += "\nStrom: " + ("liegt an" if has_power() else "KEIN STROM – Kaltgerätekabel und Steckdose prüfen")
-	t += "\nAnzeige: " + (status_text() if status_text() != "" else "dunkel")
+	if licht_defekt and has_power() and not shown.begins_with("off"):
+		t += "\nAnzeige: fast schwarz – Betriebs-LED leuchtet %s" % ("blau (Signal erkannt)" if _led_blau() else "orange (kein Signal)")
+		if Game.fall and Game.fall.has_method("monitor_dunkel_gesehen"):
+			Game.fall.monitor_dunkel_gesehen(self)
+	else:
+		t += "\nAnzeige: " + (status_text() if status_text() != "" else "dunkel")
 	var sig := signal_text()
 	if sig != "":
 		t += "\nMonitormenü – Information: " + sig + " (empfohlen: %s)" % nativ()

@@ -107,6 +107,9 @@ static func shutdown_auswerten(args: Array) -> Array:
 				aktion = "neu"
 			"/a":
 				aktion = "abbrechen"
+			"/l":
+				aktion = "abmelden"
+				sek = 0
 			"/t":
 				if i + 1 >= args.size() or not str(args[i + 1]).is_valid_int():
 					return ["fehler", "Ungültiger Wert für /t."]
@@ -118,5 +121,5 @@ static func shutdown_auswerten(args: Array) -> Array:
 				return ["fehler", "Ungültiger Parameter: %s" % args[i]]
 		i += 1
 	if aktion == "":
-		return ["fehler", "Syntax: shutdown /s | /r | /a [/t Sekunden]\n  /s  Computer herunterfahren\n  /r  Computer neu starten\n  /a  geplantes Herunterfahren abbrechen\n  /t  Zeitlimit in Sekunden (Standard 30)"]
+		return ["fehler", "Syntax: shutdown /s | /r | /a [/t Sekunden]\n  /s  Computer herunterfahren\n  /r  Computer neu starten\n  /a  geplantes Herunterfahren abbrechen\n  /l  abmelden\n  /t  Zeitlimit in Sekunden (Standard 30)"]
 	return [aktion, sek]

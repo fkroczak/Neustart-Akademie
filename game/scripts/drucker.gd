@@ -29,6 +29,8 @@ const TREIBER := ["Kronwerk LaserPro 400 PCL6", "Kronwerk LaserPro 200 PCL5", "K
 var treiber: String = TREIBER[0]
 ## Ausgabefach: zuletzt gedruckte Seiten (Beschreibung), neueste zuerst
 var ausgabe: Array = []
+var geraet: Clickable          ## Gehäuse des Druckers (Kind-Knoten für Klappe und Trommel)
+var trommel: DruckerTrommel = null   ## Trommel und Toner hinter der Frontklappe (6.11), sonst null
 var _anzeige: Label3D
 var _led: MeshInstance3D
 
@@ -45,6 +47,7 @@ func _ready() -> void:
 	l.rotation_degrees.y = 180
 	# Drucker 40 × 28 × 38 cm
 	var g := Clickable.new()
+	geraet = g
 	g.display_name = "Multifunktionsgerät „Werkstatt-Laser“"
 	g.position = Vector3(0, SCHRANK_H, 0)
 	add_child(g)
@@ -134,14 +137,18 @@ func bedienfeld() -> void:
 	if Game.fall and Game.fall.has_method("drucker_bedienfeld"):
 		Game.fall.drucker_bedienfeld(ip)
 	var t := "Display:  %s\n\nTCP/IPv4:  %s\nAdresse:  %s\nSubnetzmaske:  255.255.255.0\nGateway:  10.20.0.1\n\nZähler: %d Seiten" % [status_display(), "DHCP (automatisch)" if dhcp else "Manuell", ip, seiten]
-	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, [
+	var opts: Array = [
 		["Scannen > In Ordner (%s)" % scan_pfad, func(): scannen(); bedienfeld()],
 		["Ausgabefach ansehen", ausgabefach],
 		["Berichte > Konfigurationsseite drucken", konfigseite],
 		["Berichte > Scan-Protokoll", protokoll_zeigen],
-		["Einstellungen > Netzwerk > TCP/IPv4", tcpip],
-		["Schließen", func(): Game.hud.close_dialog()],
-	], "", "Kronwerk LaserPro M400dn")
+	]
+	if trommel != null:
+		t = trommel.display_zusatz(t)
+		opts.append_array(trommel.optionen())
+	opts.append(["Einstellungen > Netzwerk > TCP/IPv4", tcpip])
+	opts.append(["Schließen", func(): Game.hud.close_dialog()])
+	Game.hud.show_dialog("Werkstatt-Laser · Bedienfeld", t, opts, "", "Kronwerk LaserPro M400dn")
 
 
 func konfigseite() -> void:
@@ -250,6 +257,8 @@ func _ausgeben() -> void:
 			t = "Testseite lesbar. Darauf: „Treiber: Kronwerk LaserPro 200 PCL5 · Duplexeinheit: nicht installiert · Fach 2: nicht verfügbar“."
 		_:
 			t = "Testseite sauber. Darauf: „Treiber: Kronwerk LaserPro 400 PCL6 · Duplexeinheit: installiert · Fach 2: 500 Blatt“."
+	if trommel != null:
+		t = trommel.muster(t)
 	ausgabe.push_front(t)
 
 

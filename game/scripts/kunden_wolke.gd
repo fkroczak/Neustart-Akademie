@@ -13,6 +13,9 @@ extends RefCounted
 ## Praxis dürfen neue Gruppen standardmäßig nur intern angeschrieben werden (externe Absender: 550 5.7.133).
 ## Räume (4.16): Raumpostfächer ohne Lizenz mit Kapazität, Ort und Buchungsoptionen (automatisch annehmen, Konflikte
 ## zulassen); ab Werk nimmt ein Raum Anfragen automatisch an und lehnt Überschneidungen ab, wie in der Praxis.
+## Posteingangsregeln je Benutzer (`regeln`) und Kennwort zurücksetzen (4.27, kompromittiertes Konto).
+## Kalenderberechtigungen je Benutzer (4.28, `kalender`: upn -> Stufe aus `KALENDER_STUFEN`; Standard für alle in der
+## Organisation = „Verfügbarkeit“), private Elemente nur für ausgewählte Stellvertretungen (`kalender_privat`).
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -32,6 +35,11 @@ const TEXTE_EXTERN := [
 	"Vielen Dank für Ihre Nachricht. Ich bin bis einschließlich 07.01.2027 nicht im Büro. In dringenden Fällen wenden Sie sich bitte an info@kanzlei-berg.de oder 0421 556 60-0.",
 	"Bin bis 07.01. auf Teneriffa! Privat erreichbar unter 0171 2345678. Das Büro ist über die Feiertage nicht besetzt.",
 ]
+## Kalenderberechtigungen wie im Kalender echter Office-Dienste (Index = Stufe).
+const KALENDER_STUFEN := ["Keine", "Verfügbarkeit (nur frei/gebucht)", "Prüfer (alle Details lesen)",
+	"Bearbeiter (lesen, anlegen, ändern)", "Stellvertretung (Bearbeiter + Besprechungsanfragen)"]
+const KALENDER_STANDARD := 1
+const VORLAEUFIG := "Kb-4127-Start!"   ## vorläufiges Kennwort beim Zurücksetzen (Spielwert, kein echtes Geheimnis)
 const WEITERLEITUNG_ZIELE := ["", "t.kaiser@kanzlei-berg.de", "sabine.lorenz@privatpost.de"]
 
 ## Gruppentypen wie im Admin Center: ob sie eine Adresse haben und wohin Mails gehen.
@@ -75,7 +83,8 @@ static func _b(anzeige: String, sam: String, lizenz: bool) -> Dictionary:
 		"aktiv": true, "loeschung": false, "mfa": "App", "mfa_geraet": "Handy", "sitzungen": 2,
 		"gb": 6.5, "alt_gb": 1.2, "archiv": false, "archiv_gb": 0.0,
 		"auto": {"an": false, "geplant": false, "intern": 0, "extern_an": false, "extern": 0},
-		"weiterleitung": "", "kopie": true, "vollzugriff": []}
+		"weiterleitung": "", "kopie": true, "vollzugriff": [], "regeln": [], "kennwort_neu": false,
+		"kalender": {}, "kalender_privat": []}
 
 
 func finde(upn: String) -> Variant:
@@ -279,6 +288,57 @@ func sitzungen_widerrufen(upn: String) -> void:
 	b["sitzungen"] = 0
 	Game.add_time(Peripherie.eingabe_zeit(15))
 	_log("Alle Sitzungen widerrufen", b["upn"], "alle Geräte müssen sich neu anmelden")
+
+
+## Kennwort zurücksetzen (4.27): vorläufiges Kennwort, Änderung bei der nächsten Anmeldung erzwungen. Bestehende
+## Sitzungen bleiben gültig, bis sie widerrufen werden – wie bei echten Cloud-Diensten (Aktualisierungstoken).
+func kennwort_zuruecksetzen(upn: String) -> String:
+	var b = finde(upn)
+	b["kennwort_neu"] = true
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("Kennwort zurückgesetzt", b["upn"], "vorläufiges Kennwort, Änderung bei der nächsten Anmeldung")
+	return VORLAEUFIG
+
+
+func kalender_stufe(upn: String, wer: String) -> int:
+	var b = finde(upn)
+	var u := _upn_voll(wer)
+	return int(b["kalender"].get(u, KALENDER_STANDARD))
+
+
+func kalender_setzen(upn: String, wer: String, stufe: int, privat: bool) -> void:
+	var b = finde(upn)
+	var u := _upn_voll(wer)
+	if stufe == KALENDER_STANDARD:
+		b["kalender"].erase(u)
+	else:
+		b["kalender"][u] = stufe
+	var p: Array = b["kalender_privat"]
+	if privat and stufe == 4 and not u in p:
+		p.append(u)
+	elif (not privat or stufe != 4) and u in p:
+		p.erase(u)
+	Game.add_time(Peripherie.eingabe_zeit(25))
+	_log("Kalenderberechtigung", b["upn"], "%s: %s%s" % [u, KALENDER_STUFEN[stufe], ", private Elemente sichtbar" if u in p else ""])
+
+
+func _upn_voll(wer: String) -> String:
+	var u := wer.strip_edges().to_lower()
+	if not "@" in u:
+		u += "@" + MANDANT
+	return u
+
+
+## Posteingangsregel löschen (4.27). Regeln: {name, wenn, dann}.
+func regel_loeschen(upn: String, idx: int) -> void:
+	var b = finde(upn)
+	var l: Array = b["regeln"]
+	if idx < 0 or idx >= l.size():
+		return
+	var r: Dictionary = l[idx]
+	l.remove_at(idx)
+	Game.add_time(Peripherie.eingabe_zeit(15))
+	_log("Posteingangsregel gelöscht", b["upn"], "„%s“" % r["name"])
 
 
 func _log(art: String, upn: String, detail := "") -> void:
