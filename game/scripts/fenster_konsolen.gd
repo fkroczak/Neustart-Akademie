@@ -667,7 +667,13 @@ static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
 	h.add_theme_constant_override("separation", 12)
 	f.inhalt.add_child(h)
 	h.add_child(FensterSymbol.neu("netz" if d["art"] != "getrennt" else "netz_aus", 40, AKZENT))
-	var l := _label("Ethernet\n%s\n%s" % [status, FensterCmd.adapter_name(os.pc)])
+	var rate := ""
+	if d["art"] == "dhcp" and Game.net:
+		var m := int(Game.net.pc_status(os.pc).get("mbit", 1000))
+		rate = "\nÜbertragungsrate: %s" % ("1,0 GBit/s" if m >= 1000 else "%d MBit/s" % m)
+		if Game.fall and Game.fall.has_method("rate_angezeigt"):
+			Game.fall.rate_angezeigt(m)
+	var l := _label("Ethernet\n%s\n%s%s" % [status, FensterCmd.adapter_name(os.pc), rate])
 	h.add_child(l)
 	var det := FensterOSFenster.knopf("Details …")
 	det.pressed.connect(func(): os.meldung("Netzwerkverbindungsdetails", FensterCmd.ipconfig(os.pc, true).strip_edges(), "info"))

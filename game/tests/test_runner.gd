@@ -92,6 +92,8 @@ func _ready() -> void:
 		_run47.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
+	elif Game.auftrag == "5.2":
+		_run52.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6050,3 +6052,113 @@ func _shot_rack51() -> void:
 
 func _check_fortschritt51(medal: String) -> void:
 	check(Auftraege.medaille("5.1") == medal, "Fortschritt gespeichert: 5.1 = %s (%s)" % [medal, Auftraege.medaille("5.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.2 „Netz ist plötzlich langsam“
+
+func _rate52(fos: FensterOS) -> String:
+	await _fenster_schliessen32(fos)
+	var nc: FensterOSFenster = fos.starten("ncpa")
+	return _finde_text52(nc)
+
+
+func _finde_text52(n: Node) -> String:
+	var t := ""
+	for c in n.get_children():
+		if c is Label:
+			t += (c as Label).text + "\n"
+		t += _finde_text52(c)
+	return t
+
+
+func _run52() -> void:
+	await wait(0.3)
+	var f: Fall52 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall52 and Game.net.mbit(pc.port("rj45")) == 100, "Auftrag 5.2: Patchkabel WB2 mit Ader 7/8 offen, nur 100 Mbit/s")
+	for q in Fall52.FRAGEN_52:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	if mode == "keine":
+		f.ask_question("switch")
+		bs.verlassen()
+		f.save_doc({"fa": true, "switch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Switch auf Verdacht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt52("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "robocopy \\\\fs01\\images C:\\images win11.wim")
+		check("11,3 MB/Sek." in t0 and f.gemessen, "robocopy vom Server: nur 11,3 MB/s")
+		var r0 := await _rate52(fos)
+		check("100 MBit/s" in r0, "Netzwerkverbindungen: Übertragungsrate 100 MBit/s")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "5_2_01_rate")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	var alt: Cable = f.altes_kabel
+	alt.plug_a.pull_out(null)
+	alt.plug_b.pull_out(null)
+	if gm:
+		var kt: Kabeltester = wb.kabeltester
+		check(kt.master.try_insert(alt.plug_a) and kt.remote.try_insert(alt.plug_b), "Altes Kabel im Kabeltester")
+		kt.pruefen()
+		check(f.getestet and "7" in kt._anzeige.text, "Kabeltester: Ader 7 und 8 offen")
+		if mode == "shot":
+			var ziel: Vector3 = kt.global_position + Vector3(0, 0.03, 0)
+			Game.hud.show_help(false)
+			aim(Vector3(ziel.x + 0.1, 0, 2.6), ziel)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			aim(Vector3(ziel.x + 0.1, 0, 2.6), ziel)
+			await _shot("5_2_02_kabeltester")
+	var neu: Cable = wb.spawn_patch(null)
+	check(pc.port("rj45").try_insert(neu.plug_a) and wb.duct.jacks[0].try_insert(neu.plug_b), "Neues Patchkabel PC – Dose WB2-1")
+	await wait(0.4)
+	check(f._behoben(), "Wieder 1 GBit/s im VLAN 20")
+	if mode != "bronze":
+		f.on_monitor_click(wb.monitor)
+		var r1 := await _rate52(fos)
+		check("1,0 GBit/s" in r1 and f.nachher, "Übertragungsrate 1,0 GBit/s")
+		if gm:
+			check("112,4 MB/Sek." in _cmd23(bs, fos, "robocopy \\\\fs01\\images C:\\images win11.wim"), "robocopy: wieder 112 MB/s")
+			if mode == "shot":
+				await _os_bild(fos, "5_2_03_robocopy")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Messung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt52("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt52(r["medal"])
+	if mode == "shot":
+		await _shot("5_2_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt52(medal: String) -> void:
+	check(Auftraege.medaille("5.2") == medal, "Fortschritt gespeichert: 5.2 = %s (%s)" % [medal, Auftraege.medaille("5.2")])

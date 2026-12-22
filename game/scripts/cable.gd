@@ -15,6 +15,9 @@ var seg_count := 24
 var plug_a = null
 var plug_b = null
 var fixed_b: Node3D = null
+## Netzwerkkabel: unterbrochene Adern 1–8 (z. B. gequetscht). Gigabit braucht alle vier Paare; fehlt Paar 4/5
+## oder 7/8, handeln die Netzwerkkarten nur 100 Mbit/s aus (Downshift), fehlt 1/2 oder 3/6, gibt es keinen Link.
+var adern_offen: Array = []
 
 var _pts := PackedVector3Array()
 var _segs: Array = []

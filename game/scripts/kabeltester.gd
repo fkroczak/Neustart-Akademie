@@ -75,6 +75,18 @@ func pruefen() -> void:
 			return
 	Game.add_time(20)
 	getestet += 1
+	var offen: Array = master.plug.cable.adern_offen
+	if not offen.is_empty():
+		for i in 8:
+			Build.set_led(_leds[i], not (i + 1) in offen, Color(0.2, 1.0, 0.3))
+		var adern := ", ".join(offen.map(func(a): return str(a)))
+		_anzeige.text = "OPEN %s" % adern
+		Game.msg("Kabeltester: Ader %s ohne Durchgang (LED bleibt dunkel) – das Patchkabel ist defekt." % adern)
+		if Game.fall:
+			Game.fall.log_event("Kabeltester: Patchkabel defekt – Ader %s unterbrochen" % adern)
+			if Game.fall.has_method("kabel_defekt"):
+				Game.fall.kabel_defekt(offen)
+		return
 	for l in _leds:
 		Build.set_led(l, true, Color(0.2, 1.0, 0.3))
 	_anzeige.text = "1–8 OK"
