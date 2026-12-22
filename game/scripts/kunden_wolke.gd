@@ -9,6 +9,8 @@ extends RefCounted
 ## löscht die Methode, „Sitzungen widerrufen“ meldet alle Geräte ab (4.8). Anmeldeprotokoll in `anmeldungen`.
 ## Postfachgröße (4.11): Kontingent 50 GB (Warnung ab 49 GB, Senden gesperrt ab 49,5 GB, ab 50 GB auch Empfangen),
 ## Archivpostfach (Onlinearchiv) und Standard-Aufbewahrungsrichtlinie „älter als 2 Jahre ins Archiv“.
+## Gruppen (4.14): Verteilerliste, Wolke-365-Gruppe, E-Mail-aktivierte Sicherheitsgruppe, Sicherheitsgruppe; wie in der
+## Praxis dürfen neue Gruppen standardmäßig nur intern angeschrieben werden (externe Absender: 550 5.7.133).
 ## Kundendomaene.aktiv.wolke. Keine Geometrie.
 
 const MANDANT := "kanzlei-berg.de"
@@ -30,6 +32,9 @@ const TEXTE_EXTERN := [
 ]
 const WEITERLEITUNG_ZIELE := ["", "t.kaiser@kanzlei-berg.de", "sabine.lorenz@privatpost.de"]
 
+## Gruppentypen wie im Admin Center: ob sie eine Adresse haben und wohin Mails gehen.
+const GRUPPENTYPEN := ["Wolke-365-Gruppe", "Verteilerliste", "E-Mail-aktivierte Sicherheitsgruppe", "Sicherheitsgruppe"]
+
 ## Benutzer: {anzeige, upn, lizenz (bool), postfach ("Benutzer", "Freigegeben", ""), aktiv (Anmeldung erlaubt), loeschung (Postfach wird gelöscht)}
 var benutzer: Array = []
 ## Freigegebene Postfächer: Name -> {adresse, vollzugriff: [upn], senden_als: [upn]}
@@ -37,6 +42,8 @@ var freigegeben := {}
 var protokoll: Array = []
 ## Anmeldeprotokoll: [Zeit, upn, Gerät/App, Ergebnis]
 var anmeldungen: Array = []
+## Gruppen: Name -> {typ, adresse ("" bei Sicherheitsgruppe), mitglieder: [upn], extern (externe Absender erlaubt)}
+var gruppen := {}
 
 
 static func neu() -> KundenWolke:
@@ -50,6 +57,11 @@ static func neu() -> KundenWolke:
 	w.freigegeben = {
 		"Buchhaltung": {"adresse": "buchhaltung@" + MANDANT, "vollzugriff": ["o.aydin@" + MANDANT], "senden_als": ["o.aydin@" + MANDANT]},
 		"Info": {"adresse": "info@" + MANDANT, "vollzugriff": ["s.lorenz@" + MANDANT, "k.berg@" + MANDANT], "senden_als": ["s.lorenz@" + MANDANT]},
+	}
+	w.gruppen = {
+		"Alle Mitarbeitenden": {"typ": "Verteilerliste", "adresse": "alle@" + MANDANT, "extern": false,
+			"mitglieder": ["k.berg@" + MANDANT, "t.kaiser@" + MANDANT, "s.lorenz@" + MANDANT, "o.aydin@" + MANDANT]},
+		"Kanzlei-Drucker": {"typ": "Sicherheitsgruppe", "adresse": "", "extern": false, "mitglieder": ["k.berg@" + MANDANT, "s.lorenz@" + MANDANT]},
 	}
 	return w
 
@@ -271,3 +283,96 @@ func _log(art: String, upn: String, detail := "") -> void:
 		Game.fall.log_event("Wolke 365: %s %s%s" % [art, upn, (" – " + detail) if detail != "" else ""])
 		if Game.fall.has_method("wolke_geaendert"):
 			Game.fall.wolke_geaendert(art, upn, detail)
+
+
+# ---------------------------------------------------------------- Gruppen (4.14)
+
+## Ist eine Adresse schon vergeben (Benutzer, freigegebenes Postfach oder Gruppe)?
+func adresse_belegt(adresse: String) -> bool:
+	var a := adresse.to_lower()
+	for b in benutzer:
+		if b["upn"] == a:
+			return true
+	for n in freigegeben:
+		if freigegeben[n]["adresse"] == a:
+			return true
+	for n in gruppen:
+		if gruppen[n]["adresse"] == a:
+			return true
+	return false
+
+
+## Legt eine Gruppe an; Rückgabe = Fehlermeldung oder "". Alias ohne @Domäne.
+func gruppe_anlegen(name: String, typ: String, alias: String, mitglieder: Array, extern: bool) -> String:
+	name = name.strip_edges()
+	alias = alias.strip_edges().to_lower().get_slice("@", 0)
+	if name == "":
+		return "Bitte einen Namen für die Gruppe eingeben."
+	if gruppen.has(name):
+		return "Eine Gruppe mit dem Namen „%s“ gibt es bereits." % name
+	var adresse := ""
+	if typ != "Sicherheitsgruppe":
+		if alias == "" or not alias.is_valid_filename() or " " in alias:
+			return "Bitte eine gültige E-Mail-Adresse (Alias) eingeben."
+		adresse = "%s@%s" % [alias, MANDANT]
+		if adresse_belegt(adresse):
+			return "Die Adresse %s ist bereits vergeben." % adresse
+	gruppen[name] = {"typ": typ, "adresse": adresse, "mitglieder": mitglieder.duplicate(), "extern": extern and typ != "Sicherheitsgruppe"}
+	Game.add_time(Peripherie.eingabe_zeit(60))
+	_log("Gruppe erstellt", adresse if adresse != "" else name, "%s „%s“, Mitglieder: %s, extern: %s" % [typ, name, _kurz(mitglieder), "ja" if extern else "nein"])
+	return ""
+
+
+func gruppe_aendern(name: String, mitglieder: Array, extern: bool) -> void:
+	var g: Dictionary = gruppen[name]
+	g["mitglieder"] = mitglieder.duplicate()
+	g["extern"] = extern and g["typ"] != "Sicherheitsgruppe"
+	Game.add_time(Peripherie.eingabe_zeit(30))
+	_log("Gruppe geändert", g["adresse"] if g["adresse"] != "" else name, "Mitglieder: %s, extern: %s" % [_kurz(mitglieder), "ja" if g["extern"] else "nein"])
+
+
+func gruppe_loeschen(name: String) -> void:
+	var g: Dictionary = gruppen[name]
+	gruppen.erase(name)
+	Game.add_time(20)
+	_log("Gruppe gelöscht", g["adresse"] if g["adresse"] != "" else name, name)
+
+
+func gruppe_zu_adresse(adresse: String) -> String:
+	var a := adresse.strip_edges().to_lower()
+	for n in gruppen:
+		if gruppen[n]["adresse"] == a:
+			return n
+	return ""
+
+
+static func _kurz(upns: Array) -> String:
+	return ", ".join(upns.map(func(u): return str(u).get_slice("@", 0))) if not upns.is_empty() else "keine"
+
+
+## Testmail eines Mandanten von außen an eine Adresse des Mandanten (4.14). Ergebnis wie im Nachrichtenablauf.
+func testmail_extern(adresse: String) -> String:
+	var a := adresse.strip_edges().to_lower()
+	if a == "":
+		return "Bitte eine Empfängeradresse eingeben."
+	if not "@" in a:
+		a += "@" + MANDANT
+	Game.add_time(60)
+	var t := ""
+	var n := gruppe_zu_adresse(a)
+	if n != "":
+		var g: Dictionary = gruppen[n]
+		if not g["extern"]:
+			t = "Unzustellbar: 550 5.7.133 Absender ist für die Gruppe nicht authentifiziert – die Gruppe nimmt nur Mails aus der eigenen Organisation an."
+		elif g["mitglieder"].is_empty():
+			t = "Angenommen, aber die Gruppe hat keine Mitglieder: Die Mail erreicht niemanden."
+		elif g["typ"] == "Wolke-365-Gruppe":
+			t = "Zugestellt im Gruppenpostfach „%s“. Im Posteingang der Mitglieder (%s) erscheint sie nicht – nur in der Gruppenunterhaltung." % [n, _kurz(g["mitglieder"])]
+		else:
+			t = "Zugestellt an %d Mitglied(er), jeweils im eigenen Posteingang: %s." % [g["mitglieder"].size(), _kurz(g["mitglieder"])]
+	elif adresse_belegt(a):
+		t = "Zugestellt an %s." % a
+	else:
+		t = "Unzustellbar: 550 5.1.10 Empfänger nicht gefunden (%s)." % a
+	_log("Testmail von extern", a, t.get_slice(":", 0) if t.begins_with("Unzustellbar") else "zugestellt")
+	return t

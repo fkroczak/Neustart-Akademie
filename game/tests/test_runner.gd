@@ -108,6 +108,8 @@ func _ready() -> void:
 		_run412.call_deferred()
 	elif Game.auftrag == "4.13":
 		_run413.call_deferred()
+	elif Game.auftrag == "4.14":
+		_run414.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -8637,3 +8639,125 @@ func _run56() -> void:
 
 func _check_fortschritt56(medal: String) -> void:
 	check(Auftraege.medaille("5.6") == medal, "Fortschritt gespeichert: 5.6 = %s (%s)" % [medal, Auftraege.medaille("5.6")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.14 „Neue Adresse für Mandantenanfragen“
+
+func _gruppe414(fos: FensterOS, wf: FensterOSFenster, typ: String, mitglieder: Array, extern: bool) -> String:
+	_wolke_seite46(wf, "Teams und Gruppen")
+	_finde(wf, Button, "Gruppe hinzufügen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	if d == null or d.id != "wolke_gruppe":
+		return "kein Dialog"
+	var fe: Dictionary = d.get_meta("felder")
+	var ob: OptionButton = fe["typ"]
+	var i := KundenWolke.GRUPPENTYPEN.find(typ)
+	ob.select(i)
+	ob.item_selected.emit(i)
+	(fe["name"] as LineEdit).text = "Mandate"
+	(fe["alias"] as LineEdit).text = "mandate"
+	for u in fe["mitglieder"]:
+		(fe["mitglieder"][u] as CheckBox).button_pressed = str(u).get_slice("@", 0) in mitglieder
+	(fe["extern"] as CheckBox).button_pressed = extern
+	(fe["ok"] as Button).pressed.emit()
+	var o: FensterOSFenster = fos.oberstes()
+	return "ok" if o == null or o.id == "wolke" else "fehler"
+
+
+func _testmail414(wf: FensterOSFenster, an: String) -> String:
+	_wolke_seite46(wf, "Teams und Gruppen")
+	var tm: Dictionary = wf.get_meta("testmail")
+	(tm["an"] as LineEdit).text = an
+	(tm["senden"] as Button).pressed.emit()
+	return (tm["ergebnis"] as Label).text
+
+
+func _run414() -> void:
+	await wait(0.3)
+	var f: Fall414 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall414 and w.gruppe_zu_adresse(Fall414.ADRESSE) == "" and w.gruppen.size() == 2, "Auftrag 4.14: noch keine Gruppe mandate@")
+	for q in Fall414.FRAGEN_414:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "extern"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var t0 := _testmail414(wf, "mandate")
+	check("5.1.10" in t0, "Testmail vorher: Empfänger nicht gefunden (%s)" % t0)
+	check("5.7.133" in _testmail414(wf, "alle@kanzlei-berg.de"), "Bestehende Verteilerliste weist externe Absender ab")
+	if mode == "keine":
+		f.ask_question("alle")
+		check(_gruppe414(fos, wf, "Wolke-365-Gruppe", ["k.berg", "t.kaiser", "s.lorenz", "o.aydin"], true) == "ok", "Wolke-365-Gruppe angelegt")
+		var tk := _testmail414(wf, Fall414.ADRESSE)
+		check("Gruppenpostfach" in tk and not f.test_ok and not f._behoben(), "Wolke-365-Gruppe: Mail nur im Gruppenpostfach")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "liste": true, "alle": true, "lizenz": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Falscher Gruppentyp: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt414("keine")
+		_finish()
+		return
+	if mode == "silber":
+		check(_gruppe414(fos, wf, "Sicherheitsgruppe", ["k.berg", "t.kaiser"], true) == "ok", "Sicherheitsgruppe angelegt")
+		check("5.1.10" in _testmail414(wf, Fall414.ADRESSE) and not f._behoben(), "Sicherheitsgruppe hat keine Adresse")
+		_wolke_seite46(wf, "Teams und Gruppen")
+		check(_wolke_waehlen46(wf, "Mandate"), "Sicherheitsgruppe markiert")
+		_finde(wf, Button, "Gruppe löschen").pressed.emit()
+	var mitgl := ["k.berg", "t.kaiser", "s.lorenz"] if mode == "bronze" else ["k.berg", "t.kaiser"]
+	check(_gruppe414(fos, wf, "Verteilerliste", mitgl, false) == "ok", "Verteilerliste mandate@ angelegt")
+	var t1 := _testmail414(wf, Fall414.ADRESSE)
+	check("5.7.133" in t1 and not f.test_ok and f.test_abgewiesen, "Ohne externe Absender: 550 5.7.133")
+	_wolke_seite46(wf, "Teams und Gruppen")
+	check(_wolke_waehlen46(wf, "Mandate"), "Gruppe Mandate markiert")
+	_finde(wf, Button, "Gruppe bearbeiten").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_gruppe", "Gruppe bearbeiten")
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["extern"] as CheckBox).button_pressed = true
+	(fe["ok"] as Button).pressed.emit()
+	check(f._behoben(), "Externe Absender zugelassen")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "extern": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Dritte Person in der Liste, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt414("bronze")
+		_finish()
+		return
+	var t2 := _testmail414(wf, Fall414.ADRESSE)
+	check(f.test_ok and "eigenen Posteingang" in t2 and "k.berg" in t2 and "t.kaiser" in t2, "Testmail von extern bei beiden im Posteingang")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_14_01_gruppen")
+		_finde(wf, Button, "Gruppe hinzufügen").pressed.emit()
+		await _os_bild(fos, "4_14_02_dialog")
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "liste": true, "extern": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt414(r["medal"])
+	if mode == "shot":
+		await _shot("4_14_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt414(medal: String) -> void:
+	check(Auftraege.medaille("4.14") == medal, "Fortschritt gespeichert: 4.14 = %s (%s)" % [medal, Auftraege.medaille("4.14")])
