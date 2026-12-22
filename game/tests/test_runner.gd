@@ -78,6 +78,8 @@ func _ready() -> void:
 		_run37.call_deferred()
 	elif Game.auftrag == "3.8":
 		_run38.call_deferred()
+	elif Game.auftrag == "3.9":
+		_run39.call_deferred()
 	elif Game.auftrag == "4.1":
 		_run41.call_deferred()
 	elif Game.auftrag == "4.2":
@@ -98,6 +100,10 @@ func _ready() -> void:
 		_run49.call_deferred()
 	elif Game.auftrag == "4.10":
 		_run410.call_deferred()
+	elif Game.auftrag == "4.11":
+		_run411.call_deferred()
+	elif Game.auftrag == "4.12":
+		_run412.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -108,6 +114,8 @@ func _ready() -> void:
 		_run54.call_deferred()
 	elif Game.auftrag == "5.5":
 		_run55.call_deferred()
+	elif Game.auftrag == "5.6":
+		_run56.call_deferred()
 	elif Game.auftrag == "6.1":
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
@@ -5024,6 +5032,169 @@ func _check_fortschritt37(medal: String) -> void:
 	check(Auftraege.medaille("3.7") == medal, "Fortschritt gespeichert: 3.7 = %s (%s)" % [medal, Auftraege.medaille("3.7")])
 
 
+# ---------------------------------------------------------------- Auftrag 3.9 „Laufwerk C: voll, Updates scheitern“
+
+## Datenträgerbereinigung öffnen, gewünschte Kategorien setzen, OK und „Dateien löschen“.
+func _bereinigen39(fos: FensterOS, an: Array) -> float:
+	var cm: FensterOSFenster = fos.starten("cleanmgr")
+	var boxen: Dictionary = cm.get_meta("boxen")
+	for id in boxen:
+		(boxen[id] as CheckBox).button_pressed = id in an
+	(cm.get_meta("ok") as Button).pressed.emit()
+	await get_tree().process_frame
+	var frage: FensterOSFenster = fos.oberstes()
+	if frage == null or not frage.has_meta("loeschen"):
+		return -1.0
+	(frage.get_meta("loeschen") as Button).pressed.emit()
+	frage.schliessen()
+	await get_tree().process_frame
+	return (Game.pc as GamingPC).speicherplatz.frei()
+
+
+func _run39() -> void:
+	await wait(0.3)
+	var f: Fall39 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var sp: Speicherplatz = pc.speicherplatz
+	check(f is Fall39 and sp != null and sp.frei() < 2.0, "Auftrag 3.9: C: fast voll (%s frei)" % Speicherplatz.gb_text(sp.frei()))
+	for q in Fall39.FRAGEN_39:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "seidel" in m2.status_text(), "Desktop (seidel)")
+	f.on_monitor_click(m2)
+	# Explorer: C: mit rotem Balken
+	fos.ausfuehren("explorer")
+	var ex: FensterOSFenster = fos.oberstes()
+	check(ex != null and ex.id == "explorer" and "1,80 GB frei" in _finde_text52(ex), "Explorer: System (C:) 1,80 GB frei")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_02_explorer")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		var fr0 := await _bereinigen39(fos, ["papierkorb", "downloads", "temp"])
+		check(fr0 > 90.0 and sp.kundendaten_geloescht().size() == 2, "Papierkorb und Downloads gelöscht (%s frei)" % Speicherplatz.gb_text(fr0))
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "ssd": true, "papierkorb": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Update: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() >= 2 and f.malus.size() >= 3, "„SSD defekt“, „Papierkorb geleert“ falsch; Falle, Papierkorb, Downloads kosten Punkte (%s)" % [f.malus])
+		_check_fortschritt39("keine")
+		_finish()
+		return
+	# Fenster Update: Fehler 0x80070070
+	check(fos.ausfuehren("ms-settings:windowsupdate") == "" and fos.oberstes().id == "update", "Win+R ms-settings:windowsupdate öffnet Fenster Update")
+	var up: FensterOSFenster = fos.oberstes()
+	check(sp.update_fehler_gesehen and Speicherplatz.FEHLER in (up.get_meta("status") as Label).text, "Fenster Update: Fehler 0x80070070, nicht genügend Speicherplatz")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_01_update")
+	await _fenster_schliessen32(fos)
+	if gm:
+		fos.ausfuehren("ms-settings:storagesense")
+		check(fos.oberstes().id == "speicher" and sp.speicher_gelesen, "Einstellungen > Speicher: Belegung gelesen")
+		await _fenster_schliessen32(fos)
+	# Ohne Systemdateien reicht es nicht
+	var cm: FensterOSFenster = fos.starten("cleanmgr")
+	var boxen: Dictionary = cm.get_meta("boxen")
+	check(boxen.has("papierkorb") and boxen.has("downloads") and not boxen.has("update"), "cleanmgr: Papierkorb und Downloads angeboten, Update-Reste erst über „Systemdateien bereinigen“")
+	check(not (boxen["papierkorb"] as CheckBox).button_pressed and not (boxen["downloads"] as CheckBox).button_pressed, "Papierkorb und Downloads standardmäßig nicht angehakt")
+	await _fenster_schliessen32(fos)
+	if not gm:
+		var fr1 := await _bereinigen39(fos, ["dl_prog", "inet", "mini", "temp"])
+		check(fr1 > 15.0 and fr1 < Speicherplatz.UPDATE_BEDARF, "Ohne Systemdateien: %s frei – zu wenig" % Speicherplatz.gb_text(fr1))
+		fos.ausfuehren("ms-settings:windowsupdate")
+		(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+		await get_tree().process_frame
+		check(not sp.update_neustart and sp.update_versuche == 1, "„Erneut versuchen“: wieder 0x80070070")
+		await _fenster_schliessen32(fos)
+	cm = fos.starten("cleanmgr")
+	(cm.get_meta("system") as Button).pressed.emit()
+	await get_tree().process_frame
+	cm = fos.oberstes()
+	check(cm != null and cm.id == "cleanmgr" and sp.systemdateien and (cm.get_meta("boxen") as Dictionary).has("update"), "„Systemdateien bereinigen“: Fenster Update-Bereinigung angeboten")
+	if mode == "shot":
+		(cm.get_meta("boxen")["temp"] as CheckBox).button_pressed = true
+		await _os_bild(fos, "3_9_03_cleanmgr")
+	await _fenster_schliessen32(fos)
+	var fr2 := await _bereinigen39(fos, ["dl_prog", "inet", "mini", "temp", "update", "do", "upgrade_log"])
+	check(fr2 >= Speicherplatz.UPDATE_BEDARF and sp.kundendaten_geloescht().is_empty(), "Bereinigt: %s frei, Kundendaten unangetastet" % Speicherplatz.gb_text(fr2))
+	fos.ausfuehren("ms-settings:windowsupdate")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await get_tree().process_frame
+	check(sp.update_neustart and fos.oberstes().id == "update", "Update vorbereitet: Neustart erforderlich")
+	(fos.oberstes().get_meta("knopf") as Button).pressed.emit()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and sp.update_installiert, "Nach dem Neustart: Funktionsupdate installiert")
+	await wait(1.0)
+	f.on_monitor_click(m2)
+	fos.ausfuehren("ms-settings:windowsupdate")
+	await get_tree().process_frame
+	check(f.update_kontrolle and "neuesten Stand" in (fos.oberstes().get_meta("status") as Label).text, "Fenster Update: auf dem neuesten Stand")
+	if mode == "shot":
+		await _os_bild(fos, "3_9_04_aktuell")
+	await _fenster_schliessen32(fos)
+	if gm:
+		fos.ausfuehren("ms-settings:storagesense")
+		(fos.oberstes().get_meta("optimierung") as CheckButton).button_pressed = true
+		check(sp.optimierung, "Speicheroptimierung eingeschaltet")
+		if mode == "shot":
+			await _os_bild(fos, "3_9_05_speicher")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode != "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+		await wait(1.0)
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "update": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt39("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "update": true, "opt": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt39(r["medal"])
+	if mode == "shot":
+		await _shot("3_9_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt39(medal: String) -> void:
+	check(Auftraege.medaille("3.9") == medal, "Fortschritt gespeichert: 3.9 = %s (%s)" % [medal, Auftraege.medaille("3.9")])
+
+
 # ---------------------------------------------------------------- Auftrag 3.8 „Vermutlich ein Virus“
 
 func _werbung_zu38(fos: FensterOS) -> void:
@@ -7821,3 +7992,310 @@ func _run74() -> void:
 
 func _check_fortschritt74(medal: String) -> void:
 	check(Auftraege.medaille("7.4") == medal, "Fortschritt gespeichert: 7.4 = %s (%s)" % [medal, Auftraege.medaille("7.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.11 „Postfach voll, Mails kommen zurück“
+
+func _postfach411(fos: FensterOS, wf: FensterOSFenster) -> Dictionary:
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "s.lorenz"), "Sabine Lorenz markiert")
+	_finde(wf, Button, "Postfach").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_postfach", "Postfach-Dialog geöffnet")
+	return d.get_meta("felder")
+
+
+func _run411() -> void:
+	await wait(0.3)
+	var f: Fall411 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("s.lorenz")
+	check(f is Fall411 and b["gb"] == 49.7 and KundenWolke.postfach_status(b) == "Senden gesperrt" and not b["archiv"], "Auftrag 4.11: Postfach 49,7 GB, Senden gesperrt, kein Archiv")
+	for q in Fall411.FRAGEN_411:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "alt"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var fe := _postfach411(fos, wf)
+	check(f.befund and "49.7 GB von 50 GB" in fe["info"].text.replace(",", "."), "Postfachnutzung gelesen: 49,7 von 50 GB")
+	fe["testmail"].pressed.emit()
+	check("554 5.2.2" in fe["ergebnis"].text or "Zugestellt" in fe["ergebnis"].text, "Testmail vorher: %s" % fe["ergebnis"].text)
+	check(not f.test_ok, "Testmail vor der Lösung zählt nicht")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_11_01_postfach_voll")
+	if mode == "keine":
+		f.ask_question("lizenz")
+		fe["loeschen"].pressed.emit()
+		check(f.geloescht and b["gb"] < 20.0 and f.malus.size() >= 2, "Alte Mails gelöscht: Platz da, aber Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "loeschen": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gelöscht statt archiviert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt411("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		fe["richtlinie"].pressed.emit()
+		check(b["gb"] == 49.7 and "Kein Archivpostfach" in fe["ergebnis"].text, "Ohne Archiv verschiebt die Richtlinie nichts")
+	fe["archiv"].pressed.emit()
+	fe["richtlinie"].pressed.emit()
+	check(b["archiv"] and is_equal_approx(b["gb"], 18.1) and is_equal_approx(b["archiv_gb"], 31.6) and f._behoben(), "Archiv aktiv, 31,6 GB verschoben, Postfach 18,1 GB")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testmail: Bronze (%s)" % rb["medal"])
+		_check_fortschritt411("bronze")
+		_finish()
+		return
+	fe["testmail"].pressed.emit()
+	check(f.test_ok and "Zugestellt" in fe["ergebnis"].text, "Testmail zugestellt")
+	if mode == "shot":
+		await _os_bild(fos, "4_11_02_archiv")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.11: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt411(r["medal"])
+	if mode == "shot":
+		await _shot("4_11_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt411(medal: String) -> void:
+	check(Auftraege.medaille("4.11") == medal, "Fortschritt gespeichert: 4.11 = %s (%s)" % [medal, Auftraege.medaille("4.11")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.12 „Urlaubsvertretung einrichten“
+
+func _mail412(fos: FensterOS, wf: FensterOSFenster) -> Dictionary:
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "s.lorenz"), "Sabine Lorenz markiert")
+	_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d.id == "wolke_mail", "E-Mail-Einstellungen geöffnet")
+	return d.get_meta("felder")
+
+
+func _run412() -> void:
+	await wait(0.3)
+	var f: Fall412 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("s.lorenz")
+	check(f is Fall412 and not b["auto"]["an"] and b["vollzugriff"].is_empty(), "Auftrag 4.12: keine Abwesenheitsnotiz, keine Vertretung")
+	for q in Fall412.FRAGEN_412:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wann"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	var fe := _mail412(fos, wf)
+	check(f.angesehen, "E-Mail-Einstellungen von Frau Lorenz angesehen")
+	if mode == "keine":
+		f.ask_question("kennwort")
+		(fe["ziel"] as OptionButton).select(2)
+		fe["weiter_speichern"].pressed.emit()
+		fe["an"].button_pressed = true
+		fe["extern_an"].button_pressed = true
+		(fe["extern"] as OptionButton).select(1)
+		(fe["extern"] as OptionButton).item_selected.emit(1)
+		fe["auto_speichern"].pressed.emit()
+		fe["testmail"].pressed.emit()
+		check("5.7.520" in fe["ergebnis"].text and "Teneriffa" in fe["ergebnis"].text and "Teneriffa" in (fe["extern"].get_meta("vorschau") as Label).text, "Testmail: Weiterleitung nach außen blockiert, Urlaubsort in der Notiz")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "privat": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 2, "Privat weitergeleitet, Kennwort-Falle: keine Medaille (%s, %s)" % [r0["medal"], f.malus])
+		_check_fortschritt412("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		(fe["ziel"] as OptionButton).select(2)
+		fe["weiter_speichern"].pressed.emit()
+		fe["testmail"].pressed.emit()
+		check("550 5.7.520" in fe["ergebnis"].text and f.privat_weitergeleitet, "Externe Weiterleitung: 550 5.7.520 blockiert")
+		(fe["ziel"] as OptionButton).select(0)
+		fe["weiter_speichern"].pressed.emit()
+	fe["an"].button_pressed = true
+	fe["geplant"].button_pressed = mode != "bronze"
+	fe["extern_an"].button_pressed = true
+	fe["auto_speichern"].pressed.emit()
+	check(f._auto_ok() and not f._behoben(), "Notiz gespeichert, Vertretung fehlt noch")
+	if mode == "silber":
+		fe["testmail"].pressed.emit()
+		check(not f.test_ok, "Testmail ohne Vertretung zählt nicht")
+	var wer: OptionButton = fe["wer"]
+	for i in wer.item_count:
+		if wer.get_item_text(i) == Fall412.VERTRETUNG:
+			wer.select(i)
+	(fe["voll"] as CheckBox).button_pressed = true
+	fe["recht_speichern"].pressed.emit()
+	check(f._vertretung() and f._behoben() and "t.kaiser" in fe["info"].text, "t.kaiser hat Vollzugriff")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "voll": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Testmail: Bronze (%s)" % rb["medal"])
+		_check_fortschritt412("bronze")
+		_finish()
+		return
+	fe["testmail"].pressed.emit()
+	check(f.test_ok and "geplant ab 23.12.2026" in fe["ergebnis"].text, "Testmail zugestellt, Antwort geplant")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_12_01_einstellungen")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "auto": true, "voll": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt412(r["medal"])
+	if mode == "shot":
+		await _shot("4_12_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt412(medal: String) -> void:
+	check(Auftraege.medaille("4.12") == medal, "Fortschritt gespeichert: 4.12 = %s (%s)" % [medal, Auftraege.medaille("4.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“
+
+func _run56() -> void:
+	await wait(0.3)
+	var f: Fall56 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall56 and pc.dns_fest == Fall56.ALT, "Auftrag 5.6: DNS 10.20.0.254 fest eingetragen")
+	for q in Fall56.FRAGEN_56:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var d0 := FensterCmd.ip_daten(pc)
+	check(d0["art"] == "dhcp" and d0["dns"] == Fall56.ALT and f._kaputt(), "IP per DHCP, DNS-Server 10.20.0.254")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "ping 203.0.113.10")
+	check("Antwort von 203.0.113.10" in t0 and f.ip_ok, "ping auf IP: Antwort")
+	var t1 := _cmd23(bs, fos, "ping beispiel.de")
+	check("konnte Host" in t1 and f.name_fehlt, "ping auf Namen: Host nicht gefunden")
+	var t2 := _cmd23(bs, fos, "ping fs01")
+	check("konnte Host" in t2, "ping fs01: Host nicht gefunden")
+	if mode == "keine":
+		f.ask_question("oeffentlich")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt56("keine")
+		_finish()
+		return
+	if gm:
+		var t3 := _cmd23(bs, fos, "nslookup beispiel.de")
+		check("timed out" in t3 and "10.20.0.254" in t3 and f.ns_timeout, "nslookup: Zeitüberschreitung, Server 10.20.0.254")
+		var t4 := _cmd23(bs, fos, "ipconfig /all")
+		check("DNS-Server  . . . . . . . . . . . : 10.20.0.254" in t4 and "DHCP aktiviert. . . . . . . . . . : Ja" in t4, "ipconfig /all: DHCP an, DNS 10.20.0.254")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			_cmd23(bs, fos, "ping 203.0.113.10")
+			bs.tippen("nslookup beispiel.de")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_6_01_nslookup")
+	await _fenster_schliessen32(fos)
+	fos.starten("ncpa")
+	var nf: FensterOSFenster = fos.oberstes()
+	_finde(nf, Button, "Eigenschaften (IPv4) …").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "ipv4", "Eigenschaften von TCP/IPv4 offen")
+	var fe: Dictionary = d.get_meta("felder")
+	check(fe["auto"].button_pressed and fe["dns_manuell"].button_pressed and fe["dns"].text == Fall56.ALT, "IP automatisch, DNS fest 10.20.0.254")
+	if mode == "shot":
+		await _os_bild(fos, "5_6_02_ipv4")
+	if mode == "bronze":
+		fe["dns"].text = FensterCmd.DNS_OEFFENTLICH
+		fe["ok"].pressed.emit()
+		check(pc.dns_fest == FensterCmd.DNS_OEFFENTLICH and f.oeffentlich and f.malus.size() >= 1, "Öffentlicher DNS eingetragen: Abzug")
+		await _fenster_schliessen32(fos)
+		var tb1 := _cmd23(bs, fos, "ping beispiel.de")
+		var tb2 := _cmd23(bs, fos, "ping fs01")
+		check("Antwort von 203.0.113.10" in tb1 and "konnte Host" in tb2 and f._behoben() and not f._sauber(), "Internet-Namen gehen, fs01 nicht")
+		bs.verlassen()
+		f.save_doc({"fa": true, "oeff": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Öffentlicher DNS: Bronze (%s)" % rb["medal"])
+		_check_fortschritt56("bronze")
+		_finish()
+		return
+	fe["dns_auto"].button_pressed = true
+	fe["ok"].pressed.emit()
+	check(pc.dns_fest == "" and FensterCmd.ip_daten(pc)["dns"] == "10.20.0.1" and f._sauber(), "DNS automatisch: 10.20.0.1")
+	await _fenster_schliessen32(fos)
+	var t5 := _cmd23(bs, fos, "ping fs01")
+	var t6 := _cmd23(bs, fos, "ping beispiel.de")
+	check("Antwort von 10.20.0.10" in t5 and "Antwort von 203.0.113.10" in t6 and f.test_intern and f.test_extern, "ping fs01 und Internet-Name: Antwort")
+	if mode == "shot":
+		_cmd23(bs, fos, "cls")
+		_cmd23(bs, fos, "ping fs01")
+		bs.tippen("ping beispiel.de")
+		bs.taste(KEY_ENTER, true)
+		await _os_bild(fos, "5_6_03_ping_ok")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.6: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt56(r["medal"])
+	if mode == "shot":
+		await _shot("5_6_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt56(medal: String) -> void:
+	check(Auftraege.medaille("5.6") == medal, "Fortschritt gespeichert: 5.6 = %s (%s)" % [medal, Auftraege.medaille("5.6")])

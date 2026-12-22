@@ -138,6 +138,7 @@ var netz_treiber: NetzTreiber = null
 ## Wiederherstellungsumgebung (Automatische Reparatur, Starteinstellungen) oder null
 var chipsatz = null   ## Chipsatz (Auftrag 3.7), sonst null
 var adware = null     ## Adware (Auftrag 3.8), sonst null
+var speicherplatz = null   ## Speicherplatz auf C: (Auftrag 3.9), sonst null
 var winre: Wiederherstellung = null
 ## Abgesicherter Modus: "" normal, "minimal", "netzwerk" (mit Netzwerktreibern), "cmd"
 var abgesichert := ""

@@ -29,6 +29,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["desk"] = func(o): return _anzeige(o)
 	os.app_fabriken["intl"] = func(o): return _sprache(o)
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
+	FensterSpeicher.registrieren(os)
 
 
 static func oeffnen(os, id: String) -> FensterOSFenster:
@@ -178,6 +179,10 @@ static func hardware(pc) -> Dictionary:
 		if sp != null and sp.system_hdd:
 			# Auftrag 2.1: System auf einer 500-GB-HDD (bzw. nach dem Klonen auf der SSD)
 			hw["ssd"] = "Kronwerk SSD 500 GB SATA" if sp.boot_quelle() == "ssd" else "Kronwerk HDD 500 GB SATA"
+			hw["gb"] = 465.76
+		if pc.get("speicherplatz") != null:
+			# Auftrag 3.9: kleinere SSD, fast voll
+			hw["ssd"] = "Kronwerk NVMe SSD 500 GB"
 			hw["gb"] = 465.76
 		if pc.get("flashback") != null:
 			hw["bios"] = "Valtor UEFI %s" % pc.flashback.version + (", 12.11.2026" if pc.flashback.version == "1.50" else ", 12.03.2025")
@@ -401,7 +406,7 @@ static func _datentraeger(os) -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var zeilen := [
-		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(c * 0.74)],
+		["(C:) System", "Einfach", "Basis", "NTFS", "Fehlerfrei (Startpartition, Auslagerungsdatei, Absturzabbild)", _gb(c), _gb(_c_frei(os.pc, c))],
 		["(Datenträger 0 Partition 1)", "Einfach", "Basis", "", "Fehlerfrei (EFI-Systempartition)", "100 MB", "100 MB"],
 		["(Datenträger 0 Partition 4)", "Einfach", "Basis", "", "Fehlerfrei (Wiederherstellungspartition)", "750 MB", "750 MB"]]
 	if hdd(os.pc):
@@ -452,7 +457,7 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 	raster.add_theme_constant_override("h_separation", 24)
 	raster.add_theme_constant_override("v_separation", 12)
 	f.inhalt.add_child(raster)
-	var laufwerke := [["System (C:)", c, c * 0.74]]
+	var laufwerke := [["System (C:)", c, _c_frei(os.pc, c)]]
 	if hdd(os.pc):
 		laufwerke.append(["Daten (D:)", 1863.01, 712.4])
 	for lw in laufwerke:
@@ -466,13 +471,21 @@ static func _explorer(os, f: FensterOSFenster) -> void:
 		balken.custom_minimum_size = Vector2(220, 12)
 		balken.value = 100.0 * (1.0 - lw[2] / lw[1])
 		balken.add_theme_stylebox_override("background", FensterOSFenster.stil(Color(0.88, 0.89, 0.91), 1, Color(0.75, 0.76, 0.78)))
-		balken.add_theme_stylebox_override("fill", FensterOSFenster.stil(Color(0.15, 0.55, 0.9), 1))
+		# wie im Explorer von Windows: unter 10 % frei wird der Balken rot
+		var knapp: bool = lw[2] / lw[1] < 0.1
+		balken.add_theme_stylebox_override("fill", FensterOSFenster.stil(Color(0.82, 0.18, 0.15) if knapp else Color(0.15, 0.55, 0.9), 1))
 		v.add_child(balken)
 		v.add_child(_label("%s frei von %s" % [_gb(lw[2]), _gb(lw[1])], 11, Color(0.42, 0.44, 0.48)))
 		h.add_child(v)
 		h.set_meta("laufwerk", lw[0])
 		raster.add_child(h)
 	f.set_meta("laufwerke", laufwerke.map(func(x): return x[0]))
+
+
+## Freier Platz auf C: – aus der Simulation (Auftrag 3.9), sonst ein aufgeräumtes System.
+static func _c_frei(pc, c: float) -> float:
+	var sp = pc.get("speicherplatz") if pc != null else null
+	return sp.frei() if sp != null else c * 0.74
 
 
 static func _gb(gb: float) -> String:
@@ -848,7 +861,19 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
 	feld.add_theme_color_override("font_color", TEXT)
 	v.add_child(feld)
-	v.add_child(_label("Subnetzmaske: 255.255.255.0 · Standardgateway: 10.20.0.1 · DNS-Server: 10.20.0.1", 12))
+	v.add_child(_label("Subnetzmaske: 255.255.255.0 · Standardgateway: 10.20.0.1", 12))
+	var dns_f: String = str(pc.get("dns_fest")) if pc != null and pc.get("dns_fest") != null else ""
+	var gruppe_dns := ButtonGroup.new()
+	var dns_auto := FensterAD._haken(v, "DNS-Serveradresse automatisch beziehen", dns_f == "")
+	dns_auto.button_group = gruppe_dns
+	var dns_manuell := FensterAD._haken(v, "Folgende DNS-Serveradressen verwenden:", dns_f != "")
+	dns_manuell.button_group = gruppe_dns
+	var dns_feld := LineEdit.new()
+	dns_feld.text = dns_f
+	dns_feld.placeholder_text = "Bevorzugter DNS-Server"
+	dns_feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	dns_feld.add_theme_color_override("font_color", TEXT)
+	v.add_child(dns_feld)
 	var hinweis := _label("", 12, Color(0.7, 0.2, 0.1))
 	v.add_child(hinweis)
 	var ok := FensterOSFenster.knopf("OK")
@@ -859,6 +884,18 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 			if not neu.is_valid_ip_address() or not neu.begins_with("10.20.0."):
 				hinweis.text = "Ungültige Adresse für dieses Netz (10.20.0.x)."
 				return
+		var dns_neu := ""
+		if dns_manuell.button_pressed:
+			dns_neu = dns_feld.text.strip_edges()
+			if not dns_neu.is_valid_ip_address():
+				hinweis.text = "Ungültige Adresse für den DNS-Server."
+				return
+		if pc.get("dns_fest") != null and pc.dns_fest != dns_neu:
+			pc.dns_fest = dns_neu
+			if Game.fall:
+				Game.fall.log_event("TCP/IPv4: DNS-Server %s" % ("automatisch" if dns_neu == "" else "fest " + dns_neu))
+				if Game.fall.has_method("dns_server_geaendert"):
+					Game.fall.dns_server_geaendert(dns_neu)
 		pc.ip_fest = neu
 		Game.add_time(Peripherie.eingabe_zeit(30))
 		if Game.fall:
@@ -870,7 +907,7 @@ static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
 	var ab := FensterOSFenster.knopf("Abbrechen")
 	ab.pressed.connect(f.schliessen)
 	v.add_child(_knopfleiste([ok, ab]))
-	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "ok": ok})
+	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "ok": ok, "dns_auto": dns_auto, "dns_manuell": dns_manuell, "dns": dns_feld})
 	FensterAD._zeigen(os, f)
 	return f
 
