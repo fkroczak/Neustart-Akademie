@@ -214,6 +214,16 @@ func _ready() -> void:
 		_run427.call_deferred()
 	elif Game.auftrag == "4.28":
 		_run428.call_deferred()
+	elif Game.auftrag == "4.29":
+		_run429.call_deferred()
+	elif Game.auftrag == "4.30":
+		_run430.call_deferred()
+	elif Game.auftrag == "4.31":
+		_run431.call_deferred()
+	elif Game.auftrag == "4.32":
+		_run432.call_deferred()
+	elif Game.auftrag == "4.33":
+		_run433.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -663,7 +673,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr", "registrar"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -13409,3 +13419,635 @@ func _shot_monitor612(name_: String) -> void:
 
 func _check_fortschritt612(medal: String) -> void:
 	check(Auftraege.medaille("6.12") == medal, "Fortschritt gespeichert: 6.12 = %s (%s)" % [medal, Auftraege.medaille("6.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.29 „Mitarbeiter fristlos raus“
+
+func _run429() -> void:
+	await wait(0.3)
+	var f: Fall429 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde("o.aydin")
+	var h: Dictionary = Kundendomaene.aktiv.geraete.finde(Fall429.HANDY)
+	check(f is Fall429 and b["aktiv"] and b["sitzungen"] == 2 and h["besitz"] == "Privat", "Auftrag 4.29: o.aydin aktiv, 2 Sitzungen, privates Handy verwaltet")
+	for q in Fall429.FRAGEN_429:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("wipe")
+		bs.verlassen()
+		f.save_doc({"fa": true, "sperre": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gesperrt, Sperre behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt429("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "o.aydin"), "o.aydin in Aktive Benutzer")
+	_finde(wf, Button, "Anmeldung blockieren").pressed.emit()
+	check(not b["aktiv"] and b["sitzungen"] == 2, "Anmeldung blockiert – Sitzungen laufen noch")
+	check(not f._gesperrt(), "Nur blockiert: Handy bleibt angemeldet")
+	_wolke_waehlen46(wf, "o.aydin")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d0: FensterOSFenster = fos.oberstes()
+	d0.get_meta("felder")["sitzungen"].pressed.emit()
+	d0.schliessen()
+	check(b["sitzungen"] == 0 and f._gesperrt() and f.abgewiesen, "Sitzungen widerrufen: o.aydin ausgesperrt")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_wolke_seite46(wf, "Aktive Benutzer")
+		await _os_bild(fos, "4_29_01_blockiert")
+	# Privates Handy
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung offen")
+	_wolke_seite46(gf, "Geräte")
+	check(_wolke_waehlen46(gf, Fall429.HANDY), "HANDY-AYDIN in der Geräteliste")
+	_finde(gf, Button, "Zurücksetzen" if mode == "bronze" else "Firmendaten entfernen").pressed.emit()
+	fos.oberstes().schliessen()   # Meldung
+	if mode == "bronze":
+		check(f.gewiped and f.malus.size() >= 1, "Privathandy zurückgesetzt (Falle): Abzug")
+	else:
+		check(f._handy_ok() and h["apps"].is_empty() and not f.gewiped, "Firmendaten entfernt, private Daten bleiben")
+		if mode == "shot":
+			await _os_bild(fos, "4_29_02_handy")
+	gf.schliessen()
+	wf = fos.oberstes()
+	if mode == "bronze":
+		_wolke_lizenz46(fos, wf, "o.aydin", false)   # ohne Umwandeln: Postfach wird gelöscht
+		check(b["loeschung"] and f.malus.size() >= 2, "Lizenz ohne Umwandeln: Postfach wird gelöscht, Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "sperre": true, "wipe": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gesperrt, aber Handy gelöscht und Postfach verloren: Bronze (%s)" % rb["medal"])
+		_check_fortschritt429("bronze")
+		_finish()
+		return
+	_wolke_seite46(wf, "Aktive Benutzer")
+	_wolke_waehlen46(wf, "o.aydin")
+	_finde(wf, Button, "In freigegebenes Postfach umwandeln").pressed.emit()
+	var ud: FensterOSFenster = fos.oberstes()
+	_finde(ud, Button, "Umwandeln").pressed.emit()
+	_wolke_lizenz46(fos, wf, "o.aydin", false)
+	_wolke_mitglied46(fos, wf, Fall429.ANZEIGE, "k.berg@kanzlei-berg.de", true, false)
+	_wolke_mitglied46(fos, wf, "Buchhaltung", "o.aydin@kanzlei-berg.de", false, false)
+	check(f._postfach_ok() and f._buha_ok() and not b["loeschung"], "Postfach umgewandelt, Vollzugriff k.berg, Lizenz frei, Buchhaltung entzogen")
+	_wolke_seite46(wf, "Anmeldeprotokoll")
+	check(f.test_ok, "Anmeldeprotokoll: Versuch von o.aydin abgewiesen")
+	if mode == "shot":
+		await _os_bild(fos, "4_29_03_protokoll")
+	if gm:
+		fos.druecken(KEY_R, true)
+		fos.tippen("dsa.msc")
+		fos.druecken(KEY_ENTER)
+		var ad: FensterOSFenster = fos.oberstes()
+		_ad_ou(ad, Kundendomaene.OU_MA)
+		check(_ad_waehlen(ad, "o.aydin"), "dsa.msc: o.aydin markiert")
+		_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+		check(f._ad_aus(), "Domänenkonto deaktiviert")
+	bs.verlassen()
+	f.save_doc({"fa": true, "sperre": true, "handy": true, "postfach": true, "buha": true, "ad": gm, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.29: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt429(r["medal"])
+	if mode == "shot":
+		await _shot("4_29_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt429(medal: String) -> void:
+	check(Auftraege.medaille("4.29") == medal, "Fortschritt gespeichert: 4.29 = %s (%s)" % [medal, Auftraege.medaille("4.29")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.30 „Die Versicherung verlangt MFA für alle“
+
+## Bedingter Zugriff: neue Richtlinie mit Ausnahmen (sam-Liste) und Status.
+func _ca_neu430(fos: FensterOS, wf: FensterOSFenster, ausnahmen: Array, status: String) -> void:
+	_wolke_seite46(wf, "Bedingter Zugriff")
+	wf.get_meta("zugriff")["neu"].pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "wolke_ca", "Dialog Neue Richtlinie offen")
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["name"] as LineEdit).text = Fall430.NAME
+	for u in fe["ausnahmen"]:
+		(fe["ausnahmen"][u] as CheckBox).button_pressed = str(u).get_slice("@", 0) in ausnahmen
+	(fe["status"] as OptionButton).select(KundenWolke.CA_STATUS.find(status))
+	(fe["ok"] as Button).pressed.emit()
+
+
+func _ca_status430(fos: FensterOS, wf: FensterOSFenster, status: String) -> void:
+	_wolke_seite46(wf, "Bedingter Zugriff")
+	wf.get_meta("zugriff")["bearbeiten"].pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	(d.get_meta("felder")["status"] as OptionButton).select(KundenWolke.CA_STATUS.find(status))
+	(d.get_meta("felder")["ok"] as Button).pressed.emit()
+
+
+func _wwn430(wf: FensterOSFenster, sam: String) -> String:
+	var z: Dictionary = wf.get_meta("zugriff")
+	var wahl: OptionButton = z["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i).begins_with(sam + "@"):
+			wahl.select(i)
+	(z["auswerten"] as Button).pressed.emit()
+	return (z["ergebnis"] as Label).text
+
+
+func _run430() -> void:
+	await wait(0.3)
+	var f: Fall430 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall430 and w.ca.is_empty() and w.ca_lizenz and w.finde(Fall430.NOTFALL) != null, "Auftrag 4.30: keine Richtlinie, Zusatzlizenz vorhanden, Notfallkonto da")
+	check(w.ca_wirkung("k.berg").begins_with("Keine"), "Ohne Richtlinie: Anmeldung nur mit Kennwort")
+	for q in Fall430.FRAGEN_430:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("chefin")
+		bs.verlassen()
+		f.save_doc({"fa": true, "standards": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingerichtet, Sicherheitsstandards behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt430("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if mode == "bronze":
+		f.ask_question("chefin")
+		_ca_neu430(fos, wf, ["k.berg"], "Ein")
+		check(f._an() and not f._notfall_aus() and f.malus.size() >= 2, "Sofort an, Chefin ausgenommen, Notfallkonto nicht: Abzug")
+		check(w.ca_wirkung("k.berg").contains("Ausnahme"), "Was-wäre-wenn k.berg: Ausnahme")
+		bs.verlassen()
+		f.save_doc({"fa": true, "richtlinie": true, "berg": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "MFA an, aber Chefin ausgenommen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt430("bronze")
+		_finish()
+		return
+	_ca_neu430(fos, wf, [Fall430.NOTFALL], "Nur Bericht" if gm else "Ein")
+	check(w.ca.size() == 1 and w.ca[0]["ausnahmen"] == ["%s@%s" % [Fall430.NOTFALL, KundenWolke.MANDANT]], "Richtlinie angelegt, nur Notfallkonto ausgenommen")
+	if gm:
+		check(_wwn430(wf, "k.berg").contains("Nur Bericht"), "Was-wäre-wenn im Berichtsmodus: nicht erzwungen")
+		wf.get_meta("zugriff")["bericht"].pressed.emit()
+		var bt: String = (wf.get_meta("zugriff")["ergebnis"] as Label).text
+		check(f.bericht_vorher and "o.aydin: Fehlgeschlagen" in bt and "notfall.admin: Ausnahme" in bt, "Bericht: o.aydin ohne Methode, Notfallkonto ausgenommen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_30_01_bericht")
+		_ca_status430(fos, wf, "Ein")
+	check(f._an(), "Richtlinie eingeschaltet")
+	var e1 := _wwn430(wf, "o.aydin")
+	check(e1.contains("MFA verlangt") and e1.contains("Einrichtung"), "Was-wäre-wenn o.aydin: MFA verlangt, App-Einrichtung")
+	var e2 := _wwn430(wf, Fall430.NOTFALL)
+	check(e2.contains("Ausnahme") and f.test_normal and f.test_notfall, "Was-wäre-wenn Notfallkonto: ausgenommen")
+	if mode == "shot":
+		await _os_bild(fos, "4_30_02_was_waere_wenn")
+	bs.verlassen()
+	f.save_doc({"fa": true, "bericht": gm, "richtlinie": true, "notfall": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.30: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt430(r["medal"])
+	if mode == "shot":
+		await _shot("4_30_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt430(medal: String) -> void:
+	check(Auftraege.medaille("4.30") == medal, "Fortschritt gespeichert: 4.30 = %s (%s)" % [medal, Auftraege.medaille("4.30")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.31 „Desktop leer, alle Dateien weg“
+
+func _reg_wert431(fos: FensterOS, rf: FensterOSFenster, wert: String, inhalt: String) -> void:
+	var fe: Dictionary = rf.get_meta("felder")
+	var t: Tree = fe["werte"]
+	for it in t.get_root().get_children():
+		if it.get_text(0) == wert:
+			it.select(0)
+	(fe["aendern"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "regedit_wert", "Wert bearbeiten: %s" % wert)
+	(d.get_meta("felder")["wert"] as LineEdit).text = inhalt
+	(d.get_meta("felder")["ok"] as Button).pressed.emit()
+
+
+func _run431() -> void:
+	await wait(0.3)
+	var f: Fall431 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var p: ProfilListe = f.profile
+	check(f is Fall431 and p.finde(Fall431.SID + ".bak") != null, "Auftrag 4.31: ProfileList mit SID.bak")
+	for q in Fall431.FRAGEN_431:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await get_tree().process_frame
+	check(f.temp_aktiv and f.starts == 1, "Anmeldung mit temporärem Profil")
+	var temp_meldung := false
+	for c in fos._fenster_ebene.get_children():
+		if c is FensterOSFenster and c.titel_label.text == "Temporäres Profil":
+			temp_meldung = true
+	check(temp_meldung, "Meldung „Temporäres Profil“ nach der Anmeldung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		for c in fos._fenster_ebene.get_children():
+			if c is FensterOSFenster and c.id == "dsa":
+				c.schliessen()
+		await _os_bild(fos, "4_31_01_temp_profil")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		bs.verlassen()
+		f.save_doc({"fa": true, "daten": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts repariert, Rücksicherung behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt431("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "echo %userprofile%")
+		check("C:\\Users\\TEMP" in t1 and f.pfad_geprueft, "echo %%userprofile%%: C:\\Users\\TEMP (%s)" % t1.strip_edges().right(40))
+		var t2: String = await _cmd23(bs, fos, "dir C:\\Users")
+		check("s.lorenz" in t2 and f.ordner_gesehen, "dir C:\\Users: Ordner s.lorenz ist noch da")
+		if gm:
+			await _cmd23(bs, fos, "copy desktop\\brief.docx C:\\Users\\Public")
+			check(f.brief_gesichert, "Brief vom TEMP-Desktop gesichert")
+	fos.ausfuehren("regedit")
+	var rf: FensterOSFenster = fos.oberstes()
+	check(rf != null and rf.id == "regedit" and rf.has_meta("felder"), "Win+R > regedit: Registrierungs-Editor")
+	var fe: Dictionary = rf.get_meta("felder")
+	if gm:
+		(fe["exportieren"] as Button).pressed.emit()
+		fos.oberstes().schliessen()
+		check(f.export_vorher, "ProfileList vor der Änderung exportiert")
+	fe["waehlen"].call(Fall431.SID + ".bak")
+	if mode == "shot":
+		await _os_bild(fos, "4_31_02_regedit")
+	fe["waehlen"].call(Fall431.SID)
+	(fe["loeschen"] as Button).pressed.emit()
+	var dl: FensterOSFenster = fos.oberstes()
+	check(dl.id == "regedit_loeschen", "Rückfrage Löschen")
+	(dl.get_meta("felder")["ja"] as Button).pressed.emit()
+	check(p.finde(Fall431.SID) == null and not f.bak_geloescht, "Schlüssel ohne .bak gelöscht")
+	fe["waehlen"].call(Fall431.SID + ".bak")
+	(fe["umbenennen"] as Button).pressed.emit()
+	var du: FensterOSFenster = fos.oberstes()
+	(du.get_meta("felder")["name"] as LineEdit).text = Fall431.SID
+	(du.get_meta("felder")["ok"] as Button).pressed.emit()
+	check(p.finde(Fall431.SID) != null and p.finde(Fall431.SID + ".bak") == null, ".bak umbenannt")
+	_reg_wert431(fos, rf, "State", "0")
+	_reg_wert431(fos, rf, "RefCount", "0")
+	check(f._repariert(), "ProfileList zeigt wieder auf C:\\Users\\s.lorenz")
+	if mode == "shot":
+		await _os_bild(fos, "4_31_03_repariert")
+	fos.ausfuehren("shutdown /r /t 0")
+	var t0 := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and t0 < 20.0:
+		await get_tree().process_frame
+		t0 += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	check(f.starts == 2 and not f.temp_aktiv and not f.neu_profil and f._behoben(), "Eigenes Profil geladen")
+	check(f.brief_verloren == (not gm), "Brief verloren nur ohne Sicherung (%s)" % f.brief_verloren)
+	if mode != "bronze":
+		if not bs.aktiv:
+			Game.fall.on_monitor_click(Game.benches[1].monitor)
+		await _fenster_schliessen32(fos)
+		var t3: String = await _cmd23(bs, fos, "echo %userprofile%")
+		check(Fall431.ORDNER in t3 and f.test_ok, "Test: %%userprofile%% = C:\\Users\\s.lorenz")
+	if bs.aktiv:
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "reparatur": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Repariert ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt431("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "export": gm, "reparatur": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.31: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt431(r["medal"])
+	if mode == "shot":
+		await _shot("4_31_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt431(medal: String) -> void:
+	check(Auftraege.medaille("4.31") == medal, "Fortschritt gespeichert: 4.31 = %s (%s)" % [medal, Auftraege.medaille("4.31")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.32 „Neuer Farblaser – bei Herrn Kaiser fehlt er“
+func _run432() -> void:
+	await wait(0.3)
+	var f: Fall432 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var d: Kundendomaene = f.domaene
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall432 and not f._angewendet() and Fall432.GPO in d.gefiltert_fuer("Mitarbeiter", f._kaiser()), "Auftrag 4.32: GPO für t.kaiser herausgefiltert")
+	check(Fall432.GPO in d.finde("k.berg")["gp_gpos"], "Bei Frau Berg ist das GPO angewendet")
+	for q in Fall432.FRAGEN_432:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("hand")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	var gp: FensterOSFenster
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "gpresult /s nb-kaiser-01 /user kanzlei\\t.kaiser /r")
+		check(f.befund and "Verweigert (Sicherheit)" in t1 and Fall432.GPO in t1, "gpresult: Farblaser-GPO verweigert (Sicherheit)")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_32_01_gpresult")
+		await _fenster_schliessen32(fos)
+		gp = fos.starten("gpmc")
+		check(gp != null and gp.has_meta("baum"), "gpmc.msc: Gruppenrichtlinienverwaltung")
+		gp.get_meta("zeigen").call("gpo:" + Fall432.GPO)
+		check(f.filter_gelesen and Fall432.GRUPPE in (gp.get_meta("text") as Label).text, "GPO zeigt Sicherheitsfilterung Farbdruck")
+		if mode == "shot":
+			await _os_bild(fos, "4_32_02_gpmc")
+	if mode == "keine":
+		# Falle: Filter für alle öffnen
+		check(_gp_waehlen420(gp, "gpo:" + Fall432.GPO), "Farblaser-GPO markiert")
+		_finde(gp, Button, "Sicherheitsfilterung …").pressed.emit()
+		var fd: FensterOSFenster = fos.oberstes()
+		check(fd.id == "gpo_filter", "Dialog Sicherheitsfilterung")
+		var ff: Dictionary = fd.get_meta("felder")
+		(ff["wahl"] as OptionButton).select(0)
+		ff["ok"].pressed.emit()
+		check(f.fuer_alle and d.gpos[Fall432.GPO]["filter"].is_empty(), "Falle: Filter auf Authentifizierte Benutzer (Abzug)")
+		f.kaiser_neu_anmelden()
+		Game.hud.close_dialog()
+		check(f._angewendet(), "Für alle geöffnet: Farblaser kommt an")
+		if bs.aktiv:
+			bs.verlassen()
+		f.save_doc({"fa": true, "alle": true, "hand": true})
+		var rk := f.handover()
+		check(rk["medal"] == "bronze" and rk["false_claims"].size() == 1, "Falle: höchstens Bronze, falsche Angabe (%s)" % rk["medal"])
+		_check_fortschritt432("bronze")
+		_finish()
+		return
+	if gp != null:
+		gp.schliessen()
+	ad = fos.starten("dsa")
+	_ad_ou(ad, "Mitarbeiter")
+	check(_ad_waehlen(ad, Fall432.SAM), "t.kaiser in OU Mitarbeiter")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	var wahl: OptionButton = gf["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall432.GRUPPE:
+			wahl.select(i)
+	gf["hinzu"].pressed.emit()
+	check(f._gruppe_ok(), "t.kaiser in der Gruppe Farbdruck")
+	gd.schliessen()
+	d.gp_update("Mitarbeiter")
+	check(not f._angewendet(), "Gruppenrichtlinienupdate allein reicht nicht (altes Token)")
+	f.talk_customer()
+	f.kaiser_neu_anmelden()
+	Game.hud.close_dialog()
+	check(f.neu_angemeldet and f._angewendet(), "Nach neuer Anmeldung: GPO angewendet")
+	if mode != "bronze":
+		await _fenster_schliessen32(fos)
+		var t2: String = await _cmd23(bs, fos, "gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+		check(f.test_ok and not "Verweigert (Sicherheit)" in t2 and Fall432.GRUPPE in t2, "Test: gpresult zeigt das GPO angewendet")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("gpresult /s NB-KAISER-01 /user kanzlei\\t.kaiser /r")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_32_03_angewendet")
+	if bs.aktiv:
+		bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "gruppe": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt432("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "gruppe": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.32: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt432(r["medal"])
+	if mode == "shot":
+		await _shot("4_32_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt432(medal: String) -> void:
+	check(Auftraege.medaille("4.32") == medal, "Fortschritt gespeichert: 4.32 = %s (%s)" % [medal, Auftraege.medaille("4.32")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.33 „Mails an die neue Adresse kommen zurück“
+func _md_waehlen433(rf: FensterOSFenster, typ: String, wert_anfang: String) -> bool:
+	var t: Tree = rf.get_meta("liste")
+	for it in t.get_root().get_children():
+		if it.get_text(0) == typ and it.get_text(3).begins_with(wert_anfang):
+			it.select(0)
+			return true
+	return false
+
+
+func _md_eintrag433(fos: FensterOS, rf: FensterOSFenster, typ: String, wert_anfang: String, wert: String, prio := 0) -> void:
+	check(_md_waehlen433(rf, typ, wert_anfang), "Domainhafen: %s %s… markiert" % [typ, wert_anfang])
+	(rf.get_meta("felder")["bearbeiten"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["wert"] as LineEdit).text = wert
+	(fe["prio"] as LineEdit).text = str(prio)
+	fe["ok"].pressed.emit()
+
+
+func _md_neu433(fos: FensterOS, rf: FensterOSFenster, typ: String, name: String, wert: String) -> String:
+	(rf.get_meta("felder")["neu"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["typ"] as OptionButton).select(KundenMailDns.TYPEN.find(typ))
+	(fe["name"] as LineEdit).text = name
+	(fe["wert"] as LineEdit).text = wert
+	fe["ok"].pressed.emit()
+	var h: String = (fe["hinweis"] as Label).text
+	if h != "":
+		d.schliessen()
+	return h
+
+
+func _run433() -> void:
+	await wait(0.3)
+	var f: Fall433 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var z: KundenMailDns = f.domaene.maildns
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall433 and z.mx_aktuell() == KundenMailDns.MX_ALT and z.spf_ergebnis() == "fail" and not z.alles_ok(), "Auftrag 4.33: MX alt, SPF ohne Wolke 365")
+	check(f.domaene.wolke.alias_zu(FensterMailDns.NEUE_ADRESSE) != "", "Adresse k.berg@berg-partner.de existiert in Wolke 365")
+	for q in Fall433.FRAGEN_433:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("neu")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "nslookup -type=mx berg-partner.de")
+		check(f.befund and KundenMailDns.MX_ALT in t1, "nslookup -type=mx: alter Mailanbieter")
+		var t1b: String = await _cmd23(bs, fos, "nslookup -type=txt berg-partner.de")
+		check(KundenMailDns.SPF_ALT in t1b and KundenMailDns.VERIFIZIERUNG in t1b, "nslookup -type=txt: SPF und Überprüfung")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("nslookup -type=mx berg-partner.de")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_33_01_nslookup")
+		await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Admin Center geöffnet")
+	_wolke_seite46(wf, "Domänen")
+	var dm: Dictionary = wf.get_meta("domaenen")
+	dm["pruefen"].pressed.emit()
+	var e0: String = (dm["ergebnis"] as Label).text
+	check("Falscher Wert" in e0 and "SPF ohne" in e0 and "Fehlt" in e0, "DNS-Einträge prüfen: MX falsch, SPF falsch, CNAME fehlt")
+	dm["rein"].pressed.emit()
+	check("550 5.1.1" in (dm["ergebnis"] as Label).text, "Testmail von extern: 550 5.1.1 vom alten Anbieter")
+	if mode == "shot":
+		dm["pruefen"].pressed.emit()
+		await _os_bild(fos, "4_33_02_domaenen")
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("dns.domainhafen.de")
+	fos.druecken(KEY_ENTER)
+	var rf: FensterOSFenster = fos.oberstes()
+	check(rf != null and rf.id == "registrar" and f.registrar_offen, "Win+R > dns.domainhafen.de: DNS-Verwaltung")
+	if mode == "shot":
+		await _os_bild(fos, "4_33_03_registrar_alt")
+	_md_eintrag433(fos, rf, "MX", "mx01", KundenMailDns.MX_WOLKE, 0)
+	check(z.mx_aktuell() == KundenMailDns.MX_WOLKE and z.mx_rest() > 0, "MX umgestellt, TTL läuft")
+	if mode == "keine":
+		var h: String = await _md_neu433(fos, rf, "TXT", "@", KundenMailDns.SPF_WOLKE)
+		check(h == "" and z.spf_ergebnis() == "permerror", "Falle: zweiter SPF-Eintrag = permerror")
+		check(_md_waehlen433(rf, "TXT", "MS="), "TXT MS= markiert")
+		(rf.get_meta("felder")["loeschen"] as Button).pressed.emit()
+		check(f.verifizierung_weg and f.malus.size() >= 2, "Falle: Überprüfungs-TXT gelöscht (Abzug)")
+		var wf2: FensterOSFenster = fos.starten("wolke")
+		_wolke_seite46(wf2, "Domänen")
+		wf2.get_meta("domaenen")["rein"].pressed.emit()
+		check("TTL" in (wf2.get_meta("domaenen")["ergebnis"] as Label).text and not f.test_rein, "Sofort getestet: noch alte Antwort (TTL)")
+		if bs.aktiv:
+			bs.verlassen()
+		f.save_doc({"fa": true, "mx": true, "spf": true, "test": true, "neu": true})
+		var rk := f.handover()
+		check(rk["medal"] == "keine" and rk["false_claims"].size() >= 2, "Ohne TTL, doppelter SPF: keine Medaille (%s)" % rk["medal"])
+		_check_fortschritt433("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		_md_eintrag433(fos, rf, "TXT", "v=spf1", KundenMailDns.SPF_WOLKE)
+		var h2: String = await _md_neu433(fos, rf, "CNAME", "autodiscover", KundenMailDns.AUTODISCOVER)
+		check(h2 == "" and z.alles_ok() and z.verifiziert() and z.website_ok(), "SPF geändert, autodiscover angelegt: alle Einträge OK")
+		var h3: String = await _md_neu433(fos, rf, "CNAME", "@", "x.wolke365.de")
+		check("Domänenspitze" in h3, "CNAME auf @ wird abgelehnt")
+		if mode == "shot":
+			await _os_bild(fos, "4_33_04_registrar_neu")
+		await _fenster_schliessen32(fos)
+		var wf3: FensterOSFenster = fos.starten("wolke")
+		_wolke_seite46(wf3, "Domänen")
+		var dm3: Dictionary = wf3.get_meta("domaenen")
+		dm3["rein"].pressed.emit()
+		check("TTL" in (dm3["ergebnis"] as Label).text and not f.test_rein, "Direkt nach der Änderung: alte Antwort im Cache")
+		f.add_time(float(z.mx_rest() + 5))
+		dm3["rein"].pressed.emit()
+		check(f.test_rein and "Zugestellt" in (dm3["ergebnis"] as Label).text, "Nach der TTL: Testmail von extern zugestellt")
+		dm3["raus"].pressed.emit()
+		check(f.test_raus and "pass" in (dm3["ergebnis"] as Label).text, "Testmail nach extern: SPF pass")
+		if mode == "shot":
+			await _os_bild(fos, "4_33_05_test")
+	else:
+		f.add_time(float(z.mx_rest() + 5))
+	if bs.aktiv:
+		bs.verlassen()
+	check(f._behoben(), "MX wirkt nach der TTL")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "mx": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur MX, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt433("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "mx": true, "spf": true, "cname": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.33: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt433(r["medal"])
+	if mode == "shot":
+		await _shot("4_33_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt433(medal: String) -> void:
+	check(Auftraege.medaille("4.33") == medal, "Fortschritt gespeichert: 4.33 = %s (%s)" % [medal, Auftraege.medaille("4.33")])
