@@ -48,6 +48,7 @@ game/                  Godot-Projekt (project.godot)
 | `fall62.gd` | 6.2 „Zweiter Monitor bleibt schwarz“: zweiter Monitor auf Werkbank 2 (`Monitor.zweitbildschirm`, Eingangswahl `Monitor.eingang` über [R] am Standfuß-Monitor), `OfficePC.projektion` (Win+P „Projizieren“, `bild_modus()`), Anzeigeeinstellungen `desk.cpl` mit erkannten Bildschirmen. Fall-Hooks `monitor_eingang()`, `projektion_gesetzt()`, `anzeige_gelesen()` |
 | `fall63.gd` | 6.3 „Scannen in den Ordner geht nicht“: Scan an `\\fs01\scans` per SMB (`Drucker.scannen()`, `scan_kennwort` gegen `server_kennwort`, Scan-Protokoll mit Fehler 0x2F), Weboberfläche des Geräts am Werkstatt-PC (Scan-Ziel, Kennwort aus dem Kennwort-Safe nach Rückfrage). Fall-Hooks `drucker_scan()`, `scan_protokoll_gelesen()` |
 | `fall64.gd` | 6.4 „Tastatur schreibt z statt y“: Tastaturlayouts in Fenster OS (`FensterOS.layouts`/`layout`, `US_ZEICHEN` beim Tippen, Win+Leertaste und Alt+Umschalt, Anzeige DEU/ENG in der Taskleiste), Sprache und Region `intl.cpl` (Layout entfernen). Fall-Hooks `layout_gewechselt()`, `layouts_gelesen()`, `layout_entfernt()` |
+| `server_raid.gd`, `fall71.gd` | Kapitel 7 „Server“: acht Hot-Swap-Einschübe des RS-220 im RAID 6 (`ServerRaid` als Kind des Racks, Zustände ok/defekt/leer/rebuild, Status Optimal/Degraded/Kritisch/Offline, Rebuild in Spielzeit, `vorspulen()` für Tests, blaue Identifizieren-LED); Fernwartung (BMC) am Werkstatt-PC. 7.1 „Server meldet defektes Laufwerk“. Fall-Hooks `raid_gezogen()`, `raid_eingesetzt()`, `raid_fertig()` |
 | `netzteil.gd` | Netzteil des Gaming-PC: +12 V außerhalb der ATX-Toleranz (11,40 … 12,60 V), Abschaltung unter Dauerlast, ATX-24-Pin am Mainboard oder am Netzteiltester, Netzteiltausch |
 | `workbench.gd`, `drawer.gd`, `kabelkanal.gd` | Werkbank-Arbeitsplatz (Schränke, Lochwand, Monitorarm), Schubladen mit Inhalt (Werkzeug entnehmen merkt sich `Fall1.werkzeug`), Brüstungskanal (Stromquelle `is_on()`) |
 | `peripherie.gd`, `peripherie_modelle.gd`, `werkstatt_shop.gd` | Arbeitsplatz-Ausstattung: Tastatur-Maus-Sets (Standard, Komfort, Profi; `eingabe_zeit()` verkürzt Tippen/Klicken) und Boot-Sticks (`boot_zeit()`); Kauf aus der Werkstattkasse, aktive Teile in `user://werkstatt.cfg`; Modelle mit deutschem ISO-Layout und Office-Profil; Werkstatt-PC mit Shop am Stehpult |
@@ -73,12 +74,12 @@ game/                  Godot-Projekt (project.godot)
 godot --path game                                    # spielen
 godot --headless --import --path game                # nach neuen Skripten: Import/Parse-Prüfung
 for m in gold silber bronze keine menu tages frei; do godot --headless --path game -- --test=$m; done
-for a in 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.1 2.2 2.3 2.4 2.5 2.6 3.1 3.2 3.3 3.4 3.5 3.6 3.7 3.8 4.1 4.2 4.3 4.4 4.5 4.6 4.7 5.1 5.2 5.3 5.4 6.1 6.2 6.3 6.4; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
+for a in 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.1 2.2 2.3 2.4 2.5 2.6 3.1 3.2 3.3 3.4 3.5 3.6 3.7 3.8 4.1 4.2 4.3 4.4 4.5 4.6 4.7 5.1 5.2 5.3 5.4 6.1 6.2 6.3 6.4 7.1; do for m in gold silber bronze keine; do godot --headless --path game -- --test=$m --auftrag=$a; done; done
 SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot
-SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 6.4
+SHOT_DIR=/tmp/shots xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=shot --auftrag=1.2   # bzw. 1.3 … 7.1
 ```
 
-- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages, frei sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1` bis `2.6` sowie `3.1` bis `3.8` sowie `4.1` bis `4.7` sowie `5.1` bis `5.4` sowie `6.1` bis `6.4`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
+- **Jede Änderung muss alle Testmodi bestehen** (gold, silber, bronze, keine, menu, tages, frei sowie gold … keine mit `--auftrag=1.2` bis `1.9` und `2.1` bis `2.6` sowie `3.1` bis `3.8` sowie `4.1` bis `4.7` sowie `5.1` bis `5.4` sowie `6.1` bis `6.4` sowie `7.1`; jeweils `FERTIG: 0 Fehler`, Exit-Code 0). Neue Spiellogik bekommt eigene `check(...)`-Zeilen in `tests/test_runner.gd`.
 - Visuelle Änderungen mit dem `shot`-Modus prüfen und die Screenshots ansehen; bei Bedarf neue Kameraposition in `_screenshots()` ergänzen.
 - Die Oberfläche skaliert über `stretch/mode = canvas_items` (Basis 1600 × 900, `expand`). HUD-Maße auf diese Basis auslegen.
 - `--check-only -s datei.gd` meldet bei Skripten, die `Game` nutzen, fälschlich „Identifier not found: Game“ (Autoloads fehlen in diesem Modus). Stattdessen `--import` oder einen Testlauf verwenden.

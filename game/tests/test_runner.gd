@@ -106,6 +106,8 @@ func _ready() -> void:
 		_run63.call_deferred()
 	elif Game.auftrag == "6.4":
 		_run64.call_deferred()
+	elif Game.auftrag == "7.1":
+		_run71.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6767,3 +6769,89 @@ func _run64() -> void:
 
 func _check_fortschritt64(medal: String) -> void:
 	check(Auftraege.medaille("6.4") == medal, "Fortschritt gespeichert: 6.4 = %s (%s)" % [medal, Auftraege.medaille("6.4")])
+
+
+# ---------------------------------------------------------------- Auftrag 7.1 „Server meldet defektes Laufwerk“
+
+func _run71() -> void:
+	await wait(0.3)
+	var f: Fall71 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var raid: ServerRaid = f.raid
+	check(f is Fall71 and raid != null and raid.status() == "Degraded" and raid.zustand[4] == "defekt", "Auftrag 7.1: RAID 6 Degraded, Laufwerk 5 ausgefallen")
+	for q in Fall71.FRAGEN_71:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "keine":
+		f.ask_question("aus")
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Alles neu stecken statt Tausch: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt71("keine")
+		_finish()
+		return
+	if gm:
+		f.bmc()
+		check(f.log_gelesen, "Fernwartung: Laufwerk 5 ausgefallen gelesen")
+		if mode == "shot":
+			await _shot("7_1_01_bmc")
+		f.identifizieren(4)
+		check(f.identifiziert and raid.identifiziert == 4, "Laufwerk 5 identifiziert (blaue LED)")
+		if mode == "shot":
+			await _shot_raid71("7_1_02_einschuebe")
+	if mode == "silber":
+		raid.ziehen(3)
+		check(raid.status() == "Kritisch" and f.malus.size() >= 1, "Gesundes Laufwerk gezogen: RAID kritisch, Abzug")
+		raid.einsetzen(3)
+	raid.ziehen(4)
+	raid.einsetzen(4)
+	check(f._getauscht() and raid.status().begins_with("Rebuild"), "Laufwerk 5 getauscht, Rebuild läuft")
+	if mode == "shot":
+		await wait(0.5)
+		await _shot_raid71("7_1_03_rebuild")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Rebuild-Prüfung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt71("bronze")
+		_finish()
+		return
+	raid.vorspulen()
+	check(raid.status() == "Optimal", "Rebuild abgeschlossen: Optimal")
+	f.bmc()
+	check(f.optimal_geprueft, "Fernwartung: „Optimal“ geprüft")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt71(r["medal"])
+	if mode == "shot":
+		await _shot("7_1_04_ergebnis")
+	_finish()
+
+
+func _shot_raid71(name: String) -> void:
+	var rk: ServerRack = Game.net.rack
+	var ziel: Vector3 = rk.to_global(Vector3(-0.055, ServerRack.he_y(14) + ServerRack.HE, ServerRack.RAIL_Z))
+	var stand := Vector3(-3.75, 0, ziel.z)
+	Game.hud.close_dialog()
+	Game.hud.show_help(false)
+	Game.player.hockt = true
+	Game.player.camera.position.y = Player.AUGE_HOCKE
+	aim(stand, ziel)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(stand, ziel)
+	await _shot(name)
+	Game.player.hockt = false
+
+
+func _check_fortschritt71(medal: String) -> void:
+	check(Auftraege.medaille("7.1") == medal, "Fortschritt gespeichert: 7.1 = %s (%s)" % [medal, Auftraege.medaille("7.1")])

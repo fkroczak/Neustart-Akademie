@@ -350,6 +350,14 @@ const FEHLER := [
 		"pruefweg": "Taskleiste (Sprachanzeige), Sprache und Region (intl.cpl).",
 		"loesung": "Layout auf Deutsch, überflüssiges Layout entfernen.",
 		"richtzeit": 15, "auftrag": "6.4", "status": "spielbar", "geraet": "Werkstatt-PC (Werkbank 2)"},
+	{"id": "srv-raid-laufwerk", "bereich": "server", "stufe": 2,
+		"titel": "„Server meldet defektes Laufwerk“",
+		"ursache": "Ein Laufwerk im RAID 6 des Rackservers ist ausgefallen (Medienfehler).",
+		"symptom": "BMC-Alarm, rote LED an einem Einschub; Dateiablage läuft weiter.",
+		"signal": "Fernwartung: Physical Disk Failed, virtuelles Laufwerk Degraded",
+		"pruefweg": "Fernwartung (Ereignisse, Seriennummer), Identifizieren-LED.",
+		"loesung": "Genau dieses Laufwerk im laufenden Betrieb tauschen, Rebuild abwarten, Optimal prüfen.",
+		"richtzeit": 60, "auftrag": "7.1", "status": "spielbar", "geraet": "Rackserver RS-220"},
 ]
 
 
