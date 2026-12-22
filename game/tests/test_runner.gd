@@ -190,6 +190,8 @@ func _ready() -> void:
 		_run423.call_deferred()
 	elif Game.auftrag == "4.24":
 		_run424.call_deferred()
+	elif Game.auftrag == "4.25":
+		_run425.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -7693,6 +7695,83 @@ func _run424() -> void:
 
 func _check_fortschritt424(medal: String) -> void:
 	check(Auftraege.medaille("4.24") == medal, "Fortschritt gespeichert: 4.24 = %s (%s)" % [medal, Auftraege.medaille("4.24")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.25 „Werkstudentin kann sich nicht mehr anmelden“
+
+func _run425() -> void:
+	await wait(0.3)
+	var f: Fall425 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall425 and Kundendomaene.status(d.finde(Fall425.SAM)) == "Abgelaufen", "Auftrag 4.25: Konto l.weber abgelaufen")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(_ad_waehlen(ad, Fall425.SAM), "l.weber markiert")
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	var ei = fos.oberstes()
+	check(f.befund and ei != null and ei.has_meta("ablauf"), "Eigenschaften: Status Abgelaufen, Knopf „Kontoablauf …“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_25_01_eigenschaften")
+	if mode == "keine":
+		f.ask_question("nie")
+		ei.schliessen()
+		bs.verlassen()
+		f.save_doc({"fa": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kennwort statt Ablauf: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt425("keine")
+		_finish()
+		return
+	(ei.get_meta("ablauf") as Button).pressed.emit()
+	await get_tree().process_frame
+	var dl = fos.oberstes()
+	check(dl != null and dl.id == "ad_ablauf", "Dialog „Konto läuft ab“")
+	if mode == "shot":
+		await _os_bild(fos, "4_25_02_ablauf")
+	var wahl := "Nie" if mode == "bronze" else "Ende des " + KundenWeb.datum(Fall425.NEU_TAGE)
+	var k = _finde(dl, Button, wahl)
+	check(k != null, "Knopf „%s“" % wahl)
+	(k as Button).pressed.emit()
+	await get_tree().process_frame
+	check(Kundendomaene.status(d.finde(Fall425.SAM)) == "Aktiv", "l.weber wieder aktiv")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.size() >= 1, "„Läuft nie ab“: Bronze mit Abzug (%s)" % rb["medal"])
+		_check_fortschritt425("bronze")
+		_finish()
+		return
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	check(f.getestet, "Eigenschaften erneut: Aktiv")
+	if mode == "shot":
+		await _os_bild(fos, "4_25_03_aktiv")
+	fos.oberstes().schliessen()
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.25: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt425(r["medal"])
+	if mode == "shot":
+		await _shot("4_25_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt425(medal: String) -> void:
+	check(Auftraege.medaille("4.25") == medal, "Fortschritt gespeichert: 4.25 = %s (%s)" % [medal, Auftraege.medaille("4.25")])
 
 
 # ---------------------------------------------------------------- Auftrag 6.10 „Neuer Mini-PC, Monitor bleibt schwarz“

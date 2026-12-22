@@ -401,4 +401,16 @@ static func status(b: Dictionary) -> String:
 		return "Deaktiviert"
 	if b["gesperrt"]:
 		return "Gesperrt"
+	if b.get("ablauf_tage") != null and int(b["ablauf_tage"]) < 0:
+		return "Abgelaufen"
 	return "Aktiv"
+
+
+## Kontoablauf (Registerkarte „Konto“, „Konto läuft ab“, 4.25): Tage ab heute, null = nie.
+func ablauf_setzen(sam: String, tage: Variant) -> void:
+	var b = finde(sam)
+	if b == null:
+		return
+	b["ablauf_tage"] = tage
+	Game.add_time(15)
+	_log("Kontoablauf geändert", sam, "nie" if tage == null else "Ende des " + KundenWeb.datum(int(tage)))
