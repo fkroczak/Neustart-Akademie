@@ -412,7 +412,7 @@ func menues_schliessen() -> void:
 
 
 func ist_gebaut(app: String) -> bool:
-	if app in ["dsa", "srvfs", "dnsmgmt", "wolke"]:
+	if app in ["dsa", "srvfs", "dnsmgmt", "wolke", "geraete"]:
 		return FensterAD.verfuegbar()
 	if app == "hwmon":
 		return pc != null and pc.has_method("belastung_umschalten")

@@ -29,6 +29,7 @@ const KATALOG := {
 	"dsa.msc": ["dsa", "Verzeichnis – Benutzer und Computer", "verwaltung", 4],
 	"dnsmgmt.msc": ["dnsmgmt", "DNS-Manager", "verwaltung", 4],
 	"admin.wolke365.de": ["wolke", "Wolke 365 Admin Center", "netz", 4],
+	"geraete.wolke365.de": ["geraete", "Wolke 365 Geräteverwaltung", "netz", 4],
 }
 
 ## Kurzformen, die Windows ebenfalls annimmt
@@ -37,6 +38,7 @@ const ALIASE := {
 	"eventvwr": "eventvwr.msc", "mstsc.exe": "mstsc", "devmgmt": "devmgmt.msc", "diskmgmt": "diskmgmt.msc",
 	"compmgmt": "compmgmt.msc", "services": "services.msc", "dsa": "dsa.msc", "dnsmgmt": "dnsmgmt.msc",
 	"https://admin.wolke365.de": "admin.wolke365.de", "http://admin.wolke365.de": "admin.wolke365.de",
+	"https://geraete.wolke365.de": "geraete.wolke365.de",
 }
 
 

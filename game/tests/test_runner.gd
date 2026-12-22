@@ -88,6 +88,8 @@ func _ready() -> void:
 		_run45.call_deferred()
 	elif Game.auftrag == "4.6":
 		_run46.call_deferred()
+	elif Game.auftrag == "4.7":
+		_run47.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -537,7 +539,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -5830,3 +5832,109 @@ func _run46() -> void:
 
 func _check_fortschritt46(medal: String) -> void:
 	check(Auftraege.medaille("4.6") == medal, "Fortschritt gespeichert: 4.6 = %s (%s)" % [medal, Auftraege.medaille("4.6")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.7 „Neues Notebook ins Firmennetz“
+
+func _run47() -> void:
+	await wait(0.3)
+	var f: Fall47 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	check(f is Fall47 and not k.konform(f._geraet()) and k.konform(k.finde("NB-BERG-01")), "Auftrag 4.7: NB-WOLF-01 nicht konform, andere Notebooks konform")
+	for q in Fall47.FRAGEN_47:
+		if (gm and not q.get("falle", false)) or q["id"] in ["meldung", "wer"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete" and gf.has_meta("zeigen"), "Win+R > geraete.wolke365.de: Geräteverwaltung")
+	if mode == "keine":
+		f.ask_question("aus")
+		_wolke_seite46(gf, "Richtlinien")
+		_wolke_waehlen46(gf, "Konformität Fenster OS")
+		_finde(gf, Button, "Aktivieren/Deaktivieren").pressed.emit()
+		check(k.konform(f._geraet()) and f.abgeschaltet, "Richtlinie abgeschaltet: Gerät gilt als konform, Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 2, "Richtlinie abgeschaltet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt47("keine")
+		_finish()
+		return
+	if gm:
+		_wolke_waehlen46(gf, Fall47.GERAET)
+		_finde(gf, Button, "Details").pressed.emit()
+		check(f.befund, "Details: Gründe für Nicht-Konformität gelesen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_7_01_details")
+		fos.oberstes().schliessen()
+		_wolke_seite46(gf, "Richtlinien")
+		_wolke_waehlen46(gf, "Laufwerkverschlüsselung")
+		gf.get_meta("liste").item_selected.emit()
+		if mode == "shot":
+			await _os_bild(fos, "4_7_02_richtlinien")
+	# Synchronisieren allein hilft nicht: Ohne Gruppe keine Profile
+	_wolke_seite46(gf, "Geräte")
+	_wolke_waehlen46(gf, Fall47.GERAET)
+	_finde(gf, Button, "Synchronisieren").pressed.emit()
+	check(not f._behoben(), "Ohne Gruppe: Synchronisieren ändert nichts")
+	fos.oberstes().schliessen()
+	_wolke_seite46(gf, "Gruppen")
+	_wolke_waehlen46(gf, "Notebooks")
+	_finde(gf, Button, "Mitglieder verwalten").pressed.emit()
+	var md: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = md.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall47.GERAET:
+			wahl.select(i)
+	fe["hinzu"].pressed.emit()
+	if mode == "shot":
+		await _os_bild(fos, "4_7_03_gruppe")
+	_finde(md, Button, "Schließen").pressed.emit()
+	_wolke_seite46(gf, "Geräte")
+	_wolke_waehlen46(gf, Fall47.GERAET)
+	_finde(gf, Button, "Synchronisieren").pressed.emit()
+	check(f._behoben(), "Nach Gruppe und Synchronisierung: verschlüsselt, 11.4, konform")
+	fos.oberstes().schliessen()
+	if gm:
+		_wolke_waehlen46(gf, Fall47.GERAET)
+		_finde(gf, Button, "Wiederherstellungsschlüssel").pressed.emit()
+		check(f.schluessel, "Wiederherstellungsschlüssel gespeichert und geprüft")
+		if mode == "shot":
+			await _os_bild(fos, "4_7_04_schluessel")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true, "schl": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Schlüssel nicht geprüft, aber dokumentiert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt47("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "schl": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt47(r["medal"])
+	if mode == "shot":
+		await _shot("4_7_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt47(medal: String) -> void:
+	check(Auftraege.medaille("4.7") == medal, "Fortschritt gespeichert: 4.7 = %s (%s)" % [medal, Auftraege.medaille("4.7")])
