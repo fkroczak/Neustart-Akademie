@@ -31,6 +31,16 @@ const FREIGABEN := [
 ]
 const RANG := {"Kein Zugriff": 0, "Lesen": 1, "Ändern": 2, "Vollzugriff": 3}
 
+## Gruppenrichtlinienobjekte (gpmc.msc, gpresult): Name -> {ou (Verknüpfung, "" = Domäne), teil, einstellungen}
+const GPOS := {
+	"Default Domain Policy": {"ou": "", "teil": "Computer",
+		"einstellungen": "Computerkonfiguration › Richtlinien › Kontorichtlinien:\n  Kennwort mindestens 10 Zeichen, Komplexität\n  Kontosperrung nach 5 Fehlversuchen"},
+	"Kanzlei – Laufwerke": {"ou": OU_MA, "teil": "Benutzer",
+		"einstellungen": "Benutzerkonfiguration › Einstellungen › Laufwerkzuordnungen:\n  G: = \\\\SRV-DC01\\Ablage (Aktualisieren)\n  S: = \\\\SRV-DC01\\Sekretariat (nur Gruppe Sekretariat)"},
+	"Kanzlei – Drucker": {"ou": OU_MA, "teil": "Benutzer",
+		"einstellungen": "Benutzerkonfiguration › Einstellungen › Drucker:\n  \\\\SRV-DC01\\Kanzlei-Laser (Standarddrucker)"},
+}
+
 static var aktiv: Kundendomaene = null
 
 var benutzer: Array = []         ## Dictionaries, siehe _b()
