@@ -54,6 +54,7 @@ const KATALOG := [
 	{"id": "4.18", "kapitel": 4, "titel": "„Neuer Nachname nach der Hochzeit“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.19", "kapitel": 4, "titel": "„Kollegin wechselt in die Buchhaltung“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.20", "kapitel": 4, "titel": "„Bildschirme sollen sich automatisch sperren“", "richtzeit": 20, "spielbar": true},
+	{"id": "4.21", "kapitel": 4, "titel": "„Neues PDF-Programm auf alle Rechner“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},

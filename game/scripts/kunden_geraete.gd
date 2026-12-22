@@ -17,6 +17,9 @@ const GRUPPEN := {
 }
 ## Richtlinien: {name, typ, zuweisung, regeln, aktiv}
 var richtlinien: Array = []
+## Apps (4.21): {name, herausgeber, version, zuweisungen: {Gruppe: "Verfügbar"|"Erforderlich"|"Deinstallieren"}}
+var apps: Array = []
+const ABSICHTEN := ["Keine", "Verfügbar", "Erforderlich", "Deinstallieren"]
 
 
 static func neu() -> KundenGeraete:
@@ -42,7 +45,7 @@ static func neu() -> KundenGeraete:
 
 static func _g(name: String, benutzer: String, os: String, versch: bool, gruppen: Array) -> Dictionary:
 	return {"name": name, "benutzer": benutzer, "os": os, "verschluesselt": versch, "gruppen": gruppen.duplicate(),
-		"sync": "heute 07:12", "schluessel": schluessel_fuer(name) if versch else "", "schluessel_id": id_fuer(name) if versch else ""}
+		"sync": "heute 07:12", "apps": [], "schluessel": schluessel_fuer(name) if versch else "", "schluessel_id": id_fuer(name) if versch else ""}
 
 
 ## Schlüssel-ID (Kennung des Wiederherstellungsschlüssels): 8 Hex-Ziffern, die auch der Wiederherstellungsbildschirm zeigt.
@@ -137,6 +140,14 @@ func synchronisieren(name: String) -> void:
 		if "Update-Ring" in profile and g["os"] != AKTUELL:
 			g["os"] = AKTUELL
 			dauer += 900
+	for a in apps:
+		var absicht := app_absicht(a, g)
+		if absicht == "Erforderlich" and not a["name"] in g["apps"]:
+			g["apps"].append(a["name"])
+			dauer += 20   # Installation läuft auf dem Gerät im Hintergrund
+		elif absicht == "Deinstallieren" and a["name"] in g["apps"]:
+			g["apps"].erase(a["name"])
+			dauer += 10
 	g["sync"] = "gerade eben"
 	Game.add_time(dauer)
 	_melden("Synchronisiert", name, "konform" if konform(g) else "nicht konform")
@@ -156,3 +167,50 @@ func _melden(art: String, name: String, detail: String) -> void:
 		Game.fall.log_event("Geräteverwaltung: %s %s – %s" % [art, name, detail])
 		if Game.fall.has_method("geraete_geaendert"):
 			Game.fall.geraete_geaendert(art, name, detail)
+
+
+# ---------------------------------------------------------------- Apps (4.21)
+
+func app(name: String) -> Dictionary:
+	for a in apps:
+		if a["name"] == name:
+			return a
+	return {}
+
+
+## Wirksame Absicht für ein Gerät: Deinstallieren vor Erforderlich vor Verfügbar (wie bei MDM-Konflikten üblich).
+func app_absicht(a: Dictionary, g: Dictionary) -> String:
+	var beste := "Keine"
+	for gr in g["gruppen"]:
+		var z: String = a["zuweisungen"].get(gr, "Keine")
+		if ABSICHTEN.find(z) > ABSICHTEN.find(beste) or z == "Deinstallieren":
+			beste = z
+			if z == "Deinstallieren":
+				break
+	return beste
+
+
+func app_zuweisen(name: String, gruppe: String, absicht: String) -> void:
+	var a := app(name)
+	if a.is_empty():
+		return
+	if absicht == "Keine":
+		a["zuweisungen"].erase(gruppe)
+	else:
+		a["zuweisungen"][gruppe] = absicht
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_melden("App-Zuweisung", name, "%s: %s" % [gruppe, absicht])
+
+
+## Installationsstatus einer App je Gerät.
+func app_status(name: String, g: Dictionary) -> String:
+	var a := app(name)
+	var drauf: bool = name in g["apps"]
+	match app_absicht(a, g):
+		"Erforderlich":
+			return "Installiert" if drauf else "Ausstehend (Synchronisierung)"
+		"Deinstallieren":
+			return "Ausstehend (Deinstallation)" if drauf else "Nicht installiert"
+		"Verfügbar":
+			return "Installiert" if drauf else "Verfügbar im Unternehmensportal"
+	return "Installiert (nicht verwaltet)" if drauf else "Nicht zutreffend"

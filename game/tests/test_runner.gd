@@ -162,6 +162,8 @@ func _ready() -> void:
 		_run419.call_deferred()
 	elif Game.auftrag == "4.20":
 		_run420.call_deferred()
+	elif Game.auftrag == "4.21":
+		_run421.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
 	elif Game.auftrag == "5.10":
@@ -10475,3 +10477,108 @@ func _run510() -> void:
 
 func _check_fortschritt510(medal: String) -> void:
 	check(Auftraege.medaille("5.10") == medal, "Fortschritt gespeichert: 5.10 = %s (%s)" % [medal, Auftraege.medaille("5.10")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.21 „Neues PDF-Programm auf alle Rechner“
+
+func _run421() -> void:
+	await wait(0.3)
+	var f: Fall421 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	check(f is Fall421 and k.geraete.size() == 4 and Fall421.ALT in k.geraete[0]["apps"] and k.app(Fall421.NEU)["zuweisungen"].is_empty(), "Auftrag 4.21: Belegleser 4 überall, Signa Reader 5 nicht zugewiesen")
+	f.ask_question("was")
+	if gm:
+		f.ask_question("wer")
+		f.ask_question("alt")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung")
+	if mode == "keine":
+		f.ask_question("hand")
+		_zuweisen421(fos, gf, Fall421.NEU, "Verfügbar", "Verfügbar")
+		_sync421(fos, gf, k)
+		check(not f._neu_ok() and not Fall421.NEU in k.geraete[0]["apps"], "„Verfügbar“ installiert nichts automatisch")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Nur verfügbar: keine Medaille (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt421("keine")
+		_finish()
+		return
+	_zuweisen421(fos, gf, Fall421.NEU, "Erforderlich", "Erforderlich")
+	check(f._neu_ok(), "Signa Reader 5 für beide Gruppen erforderlich")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Altprogramm und Synchronisierung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt421("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		_zuweisen421(fos, gf, Fall421.ALT, "Keine", "Keine")
+		_sync421(fos, gf, k)
+		check(Fall421.ALT in k.geraete[0]["apps"] and Fall421.NEU in k.geraete[0]["apps"] and not f._installiert(), "Zuweisung entfernt: Belegleser 4 bleibt installiert")
+	_zuweisen421(fos, gf, Fall421.ALT, "Deinstallieren", "Deinstallieren")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_wolke_seite46(gf, "Apps")
+		await _os_bild(fos, "4_21_01_apps")
+	_sync421(fos, gf, k)
+	check(f._alt_ok() and f._installiert(), "Nach der Synchronisierung: neu installiert, alt entfernt")
+	_wolke_seite46(gf, "Apps")
+	check(_wolke_waehlen46(gf, Fall421.NEU), "Signa Reader 5 markiert")
+	_finde(gf, Button, "Installationsstatus").pressed.emit()
+	check(fos.oberstes().id == "app_status" and f.status_ok, "Installationsstatus: überall installiert")
+	if mode == "shot":
+		await _os_bild(fos, "4_21_02_status")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "neu": true, "alt": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.21: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt421(r["medal"])
+	if mode == "shot":
+		await _shot("4_21_03_ergebnis")
+	_finish()
+
+
+func _zuweisen421(fos: FensterOS, gf: FensterOSFenster, app_name: String, nb: String, pc: String) -> void:
+	_wolke_seite46(gf, "Apps")
+	check(_wolke_waehlen46(gf, app_name), "%s markiert" % app_name)
+	_finde(gf, Button, "Zuweisungen bearbeiten").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "app_zuweisung", "Dialog Zuweisungen %s" % app_name)
+	var wahl: Dictionary = dlg.get_meta("felder")["wahl"]
+	(wahl["Notebooks"] as OptionButton).select(KundenGeraete.ABSICHTEN.find(nb))
+	(wahl["Arbeitsplatz-PCs"] as OptionButton).select(KundenGeraete.ABSICHTEN.find(pc))
+	(dlg.get_meta("felder")["ok"] as Button).pressed.emit()
+
+
+func _sync421(fos: FensterOS, gf: FensterOSFenster, k: KundenGeraete) -> void:
+	_wolke_seite46(gf, "Geräte")
+	for g in k.geraete:
+		check(_wolke_waehlen46(gf, g["name"]), "%s markiert" % g["name"])
+		_finde(gf, Button, "Synchronisieren").pressed.emit()
+		fos.oberstes().schliessen()
+
+
+func _check_fortschritt421(medal: String) -> void:
+	check(Auftraege.medaille("4.21") == medal, "Fortschritt gespeichert: 4.21 = %s (%s)" % [medal, Auftraege.medaille("4.21")])
