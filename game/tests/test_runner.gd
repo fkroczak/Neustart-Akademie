@@ -213,6 +213,8 @@ func _ready() -> void:
 		_run428.call_deferred()
 	elif Game.auftrag == "4.29":
 		_run429.call_deferred()
+	elif Game.auftrag == "4.30":
+		_run430.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -13284,3 +13286,116 @@ func _run429() -> void:
 
 func _check_fortschritt429(medal: String) -> void:
 	check(Auftraege.medaille("4.29") == medal, "Fortschritt gespeichert: 4.29 = %s (%s)" % [medal, Auftraege.medaille("4.29")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.30 „Die Versicherung verlangt MFA für alle“
+
+## Bedingter Zugriff: neue Richtlinie mit Ausnahmen (sam-Liste) und Status.
+func _ca_neu430(fos: FensterOS, wf: FensterOSFenster, ausnahmen: Array, status: String) -> void:
+	_wolke_seite46(wf, "Bedingter Zugriff")
+	wf.get_meta("zugriff")["neu"].pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "wolke_ca", "Dialog Neue Richtlinie offen")
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["name"] as LineEdit).text = Fall430.NAME
+	for u in fe["ausnahmen"]:
+		(fe["ausnahmen"][u] as CheckBox).button_pressed = str(u).get_slice("@", 0) in ausnahmen
+	(fe["status"] as OptionButton).select(KundenWolke.CA_STATUS.find(status))
+	(fe["ok"] as Button).pressed.emit()
+
+
+func _ca_status430(fos: FensterOS, wf: FensterOSFenster, status: String) -> void:
+	_wolke_seite46(wf, "Bedingter Zugriff")
+	wf.get_meta("zugriff")["bearbeiten"].pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	(d.get_meta("felder")["status"] as OptionButton).select(KundenWolke.CA_STATUS.find(status))
+	(d.get_meta("felder")["ok"] as Button).pressed.emit()
+
+
+func _wwn430(wf: FensterOSFenster, sam: String) -> String:
+	var z: Dictionary = wf.get_meta("zugriff")
+	var wahl: OptionButton = z["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i).begins_with(sam + "@"):
+			wahl.select(i)
+	(z["auswerten"] as Button).pressed.emit()
+	return (z["ergebnis"] as Label).text
+
+
+func _run430() -> void:
+	await wait(0.3)
+	var f: Fall430 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall430 and w.ca.is_empty() and w.ca_lizenz and w.finde(Fall430.NOTFALL) != null, "Auftrag 4.30: keine Richtlinie, Zusatzlizenz vorhanden, Notfallkonto da")
+	check(w.ca_wirkung("k.berg").begins_with("Keine"), "Ohne Richtlinie: Anmeldung nur mit Kennwort")
+	for q in Fall430.FRAGEN_430:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("chefin")
+		bs.verlassen()
+		f.save_doc({"fa": true, "standards": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingerichtet, Sicherheitsstandards behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt430("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if mode == "bronze":
+		f.ask_question("chefin")
+		_ca_neu430(fos, wf, ["k.berg"], "Ein")
+		check(f._an() and not f._notfall_aus() and f.malus.size() >= 2, "Sofort an, Chefin ausgenommen, Notfallkonto nicht: Abzug")
+		check(w.ca_wirkung("k.berg").contains("Ausnahme"), "Was-wäre-wenn k.berg: Ausnahme")
+		bs.verlassen()
+		f.save_doc({"fa": true, "richtlinie": true, "berg": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "MFA an, aber Chefin ausgenommen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt430("bronze")
+		_finish()
+		return
+	_ca_neu430(fos, wf, [Fall430.NOTFALL], "Nur Bericht" if gm else "Ein")
+	check(w.ca.size() == 1 and w.ca[0]["ausnahmen"] == ["%s@%s" % [Fall430.NOTFALL, KundenWolke.MANDANT]], "Richtlinie angelegt, nur Notfallkonto ausgenommen")
+	if gm:
+		check(_wwn430(wf, "k.berg").contains("Nur Bericht"), "Was-wäre-wenn im Berichtsmodus: nicht erzwungen")
+		wf.get_meta("zugriff")["bericht"].pressed.emit()
+		var bt: String = (wf.get_meta("zugriff")["ergebnis"] as Label).text
+		check(f.bericht_vorher and "o.aydin: Fehlgeschlagen" in bt and "notfall.admin: Ausnahme" in bt, "Bericht: o.aydin ohne Methode, Notfallkonto ausgenommen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_30_01_bericht")
+		_ca_status430(fos, wf, "Ein")
+	check(f._an(), "Richtlinie eingeschaltet")
+	var e1 := _wwn430(wf, "o.aydin")
+	check(e1.contains("MFA verlangt") and e1.contains("Einrichtung"), "Was-wäre-wenn o.aydin: MFA verlangt, App-Einrichtung")
+	var e2 := _wwn430(wf, Fall430.NOTFALL)
+	check(e2.contains("Ausnahme") and f.test_normal and f.test_notfall, "Was-wäre-wenn Notfallkonto: ausgenommen")
+	if mode == "shot":
+		await _os_bild(fos, "4_30_02_was_waere_wenn")
+	bs.verlassen()
+	f.save_doc({"fa": true, "bericht": gm, "richtlinie": true, "notfall": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.30: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt430(r["medal"])
+	if mode == "shot":
+		await _shot("4_30_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt430(medal: String) -> void:
+	check(Auftraege.medaille("4.30") == medal, "Fortschritt gespeichert: 4.30 = %s (%s)" % [medal, Auftraege.medaille("4.30")])
