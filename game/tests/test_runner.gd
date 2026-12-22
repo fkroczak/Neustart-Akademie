@@ -158,6 +158,8 @@ func _ready() -> void:
 		_run417.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
+	elif Game.auftrag == "6.7":
+		_run67.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -9888,3 +9890,114 @@ func _run59() -> void:
 
 func _check_fortschritt59(medal: String) -> void:
 	check(Auftraege.medaille("5.9") == medal, "Fortschritt gespeichert: 5.9 = %s (%s)" % [medal, Auftraege.medaille("5.9")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.7 „Drucker druckt nur wirre Zeichen“
+
+func _run67() -> void:
+	await wait(0.3)
+	var f: Fall67 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var dr: Drucker = Game.net.drucker
+	check(f is Fall67 and dr.treiber == Fall67.FALSCH, "Auftrag 6.7: PostScript-Treiber am Werkstatt-PC")
+	for q in Fall67.FRAGEN_67:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if gm:
+		dr.bedienfeld()
+		dr.ausgabefach()
+		check(f.ausgabe_vorher and "%!PS-Adobe" in Game.hud.dialog_text.text, "Ausgabefach: PostScript-Code als Text")
+		if mode == "shot":
+			Game.hud.show_help(false)
+			await _shot("6_7_01_ausgabefach")
+		dr.konfigseite()
+		check(f.konfig and "kein PostScript" in Game.hud.dialog_text.text, "Konfigurationsseite: PCL 6, PCL 5e, kein PostScript")
+		Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var dv: FensterOSFenster = fos.starten("printmanagement")
+	await wait(0.2)
+	var baum: Tree = _finde(dv, Tree)
+	check(baum.get_root().get_first_child().get_text(4) == Fall67.FALSCH, "Druckverwaltung: Treiber Kronwerk Universal PS")
+	if mode == "keine":
+		f.ask_question("reset")
+		_finde(dv, Button, "Testseite drucken").pressed.emit()
+		check("Zeichensalat" in dr.ausgabe[0], "Testseite mit PS-Treiber: wieder Zeichensalat")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "reset": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Werkseinstellungen statt Treiber: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt67("keine")
+		_finish()
+		return
+	var ziel := Fall67.RICHTIG
+	if mode == "bronze" or mode == "silber":
+		ziel = "Kronwerk LaserPro 200 PCL5"
+	_treiber67(fos, dv, ziel)
+	check(dr.treiber == ziel and f._behoben(), "Treiber geändert: %s" % ziel)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		_finde(fos.oberstes(), Button, "Treiber ändern").pressed.emit()
+		await _os_bild(fos, "6_7_02_treiber")
+		fos.oberstes().schliessen()
+		Engine.time_scale = 4.0
+	_finde(fos.oberstes(), Button, "Testseite drucken").pressed.emit()
+	await wait(0.2)
+	if mode == "silber":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		dr.ausgabefach()
+		check("Duplexeinheit: nicht installiert" in Game.hud.dialog_text.text and not f.test_ok, "PCL5-Treiber: kein Duplex, kein Fach 2")
+		Game.hud.close_dialog()
+		f.on_monitor_click(wb.monitor)
+		await wait(0.4)
+		var dv2: FensterOSFenster = fos.starten("printmanagement")
+		await wait(0.2)
+		_treiber67(fos, dv2, Fall67.RICHTIG)
+		_finde(fos.oberstes(), Button, "Testseite drucken").pressed.emit()
+		await wait(0.2)
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Treiber fürs Vorgängermodell: Bronze (%s)" % rb["medal"])
+		_check_fortschritt67("bronze")
+		_finish()
+		return
+	dr.ausgabefach()
+	check(f.test_ok and "sauber" in Game.hud.dialog_text.text, "Ausgabefach: Testseite sauber")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt67(r["medal"])
+	if mode == "shot":
+		await _shot("6_7_03_ergebnis")
+	_finish()
+
+
+func _treiber67(fos: FensterOS, dv: FensterOSFenster, treiber: String) -> void:
+	_finde(dv, Button, "Treiber ändern").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "druckertreiber", "Dialog „Treiber ändern“")
+	_finde(d, Button, treiber).pressed.emit()
+
+
+func _check_fortschritt67(medal: String) -> void:
+	check(Auftraege.medaille("6.7") == medal, "Fortschritt gespeichert: 6.7 = %s (%s)" % [medal, Auftraege.medaille("6.7")])
