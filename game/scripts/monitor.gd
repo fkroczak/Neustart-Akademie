@@ -20,6 +20,8 @@ var _screen_label: Label3D
 var _pc = null           ## zuletzt angezeigter Kunden-PC (POST-Logo, Benutzername)
 var eingang := "auto"    ## Eingangswahl im Monitormenü: "auto" oder ein Eingangstyp ("hdmi", "dp" …)
 var zweitbildschirm := false   ## zweiter Bildschirm eines Arbeitsplatzes (Win+P wirkt auf ihn, 6.2)
+var artefakte := false  ## Quelle liefert Bildfehler (bunte Streifen, defekter Grafikspeicher, 2.7)
+var _streifen: Node3D
 
 
 func setup(name_: String, size_: Vector2, inputs_: Array, info_: String) -> Monitor:
@@ -204,6 +206,7 @@ func refresh(pc) -> void:
 	var src = current_source(pc)
 	var st := "nocable"
 	var inp := ""
+	var art := false
 	if has_cable():
 		st = "nosignal"
 		if eingang != "auto":
@@ -212,6 +215,7 @@ func refresh(pc) -> void:
 		inp = str(src[0].label_text).split("Eingang ")[1]
 		inp = inp.replace("|", "/")
 		if pc != null and pc.liefert_bild(src[1]):
+			art = pc.has_method("bild_artefakte") and pc.bild_artefakte(src[1])
 			var s: String = pc.screen_state()
 			if s != "":
 				st = s
@@ -224,6 +228,7 @@ func refresh(pc) -> void:
 						st = "erweitert"
 	if st == "desktop" and Game.net:
 		inp += "|" + Game.net.status_short(pc)
+	artefakte = art and st in ["post", "bios", "boot", "desktop"]
 	_set_screen(st, inp)
 
 
@@ -250,7 +255,7 @@ func zeigt_firmware() -> bool:
 
 
 func _set_screen(st: String, inp: String) -> void:
-	var key := st + "|" + inp
+	var key := st + "|" + inp + ("|A" if artefakte else "")
 	# Veränderliche Inhalte (UEFI-Auswahl, Uhr am Desktop) erneuern die Anzeige
 	if _pc and st == "bios" and _pc.has_method("bios_text"):
 		key += "|" + _pc.bios_text()
@@ -307,12 +312,45 @@ func _set_screen(st: String, inp: String) -> void:
 	if bild:
 		_screen_mat.albedo_color = Color.WHITE
 	_screen_label.visible = not bild
+	_streifen_zeigen(artefakte)
 	_screen_label.modulate = Color(0.75, 0.75, 0.78) if st in ["nocable", "nosignal"] else Color.WHITE
 	# Konsolen (Eingabeaufforderung der Wiederherstellung) linksbündig wie ein echtes Textterminal
 	var links: bool = st == "bios" and _pc != null and _pc.has_method("bios_linksbuendig") and _pc.bios_linksbuendig()
 	_screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if links else HORIZONTAL_ALIGNMENT_CENTER
 	# Label3D richtet links am Ursprung aus: Ursprung an den linken Rand des Textfelds (aus Sicht des Betrachters lokal +X)
 	_screen_label.position.x = _screen_label.width * _screen_label.pixel_size * 0.5 if links else 0.0
+
+
+## Bildfehler wie bei defektem Grafikspeicher: waagerechte Farbstreifen und Klötzchen über dem Bild (2.7).
+func _streifen_zeigen(an: bool) -> void:
+	if not an:
+		if _streifen:
+			_streifen.visible = false
+		return
+	if _streifen == null:
+		_streifen = Node3D.new()
+		_screen_label.get_parent().add_child(_streifen)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2707
+		var farben := [Color(1.0, 0.1, 0.9), Color(0.1, 1.0, 0.35), Color(0.2, 0.9, 1.0), Color(1.0, 0.95, 0.2)]
+		for i in 22:
+			var lang := i < 9
+			var w: float = screen_size.x * (rng.randf_range(0.5, 1.0) if lang else rng.randf_range(0.02, 0.05))
+			var h: float = screen_size.y * (rng.randf_range(0.004, 0.012) if lang else rng.randf_range(0.02, 0.05))
+			var x: float = rng.randf_range(-(screen_size.x - w) / 2, (screen_size.x - w) / 2)
+			var y: float = rng.randf_range(-screen_size.y / 2 + h, screen_size.y / 2 - h)
+			var mi := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(w, h)
+			mi.mesh = q
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = farben[rng.randi() % farben.size()]
+			mi.material_override = m
+			mi.position = Vector3(x, y, -0.0184)
+			mi.rotation_degrees.y = 180
+			_streifen.add_child(mi)
+	_streifen.visible = true
 
 
 func status_text() -> String:
