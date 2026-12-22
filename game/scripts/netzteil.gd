@@ -163,6 +163,9 @@ func tauschen() -> void:
 		if not Game.fall.werkzeug.has(w[0]):
 			Game.msg("Dafür brauchst du: %s – Schublade „%s“." % [w[0], w[1]])
 			return
+	if not pc.schrauben.alle_lose("netzteil"):
+		Game.msg("Das Netzteil ist noch an der Rückwand verschraubt: erst die vier Schrauben lösen.")
+		return
 	var noch: Array = pc.verkabelung.gesteckt()
 	if not noch.is_empty():
 		Game.msg("Erst alle Netzteilstecker abziehen. Steckt noch: %s." % ", ".join(noch))
@@ -171,9 +174,10 @@ func tauschen() -> void:
 	getauscht = true
 	atx_halb = false
 	pc.verkabelung.neues_netzteil()
+	pc.schrauben.eingesetzt("netzteil")
 	Game.add_time(720)
-	Game.fall.log_event("Netzteil getauscht: 4 Schrauben hinten gelöst, altes Netzteil samt Kabeln heraus, Ersatz-Netzteil eingeschraubt, eigene Kabel verlegt")
-	Game.msg("Altes Netzteil samt Kabeln ausgebaut, Ersatz-Netzteil eingeschraubt und seine Kabel verlegt. Modulare Kabel nie mischen: Die Belegung am Netzteil ist nicht genormt. Jetzt alle Stecker anschließen.")
+	Game.fall.log_event("Netzteil getauscht: altes Netzteil samt Kabeln heraus, Ersatz-Netzteil eingesetzt, eigene Kabel verlegt")
+	Game.msg("Altes Netzteil samt Kabeln ausgebaut, Ersatz-Netzteil eingesetzt und seine Kabel verlegt – jetzt hinten festschrauben. Modulare Kabel nie mischen: Die Belegung am Netzteil ist nicht genormt. Jetzt alle Stecker anschließen.")
 
 
 func _im_gehaeuse(teil: String) -> bool:

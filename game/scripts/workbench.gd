@@ -137,13 +137,15 @@ func _fill_drawers() -> void:
 	w.add_item("Pinzette", Vector3(0.01, 0.006, 0.13), Vector3(0.1, 0, 0.12), Color(0.7, 0.7, 0.72), "Für Jumper und kleine Schrauben.")
 	w.add_item("ESD-Armband (gesperrt)", Vector3(0.08, 0.01, 0.08), Vector3(0.18, 0, 0.12), Color(0.15, 0.3, 0.6),
 		"Erdungsarmband mit 1-MΩ-Schutzwiderstand. Pflicht beim Arbeiten im offenen Gehäuse – kommt später über den Shop.")
+	w.add_item("Magnetmatte", Vector3(0.12, 0.004, 0.09), Vector3(-0.16, 0, 0.32), Color(0.12, 0.14, 0.18),
+		"Magnetische Schraubenmatte mit beschriftbaren Feldern: Gelöste Schrauben landen sortiert nach Bauteil und rollen nicht weg.", _nehmen("Magnetmatte"))
 	var k: Drawer = by["Kleinteile"]
 	k.add_item("Wärmeleitpaste", Vector3(0.015, 0.015, 0.09), Vector3(-0.18, 0, 0.1), Color(0.75, 0.75, 0.78),
 		"Wärmeleitpaste (Spritze, 1 g). Dünn auftragen – alte Paste vorher mit Isopropanol entfernen.", _nehmen("Wärmeleitpaste"))
 	k.add_item("Isopropanol 99,9 %", Vector3(0.05, 0.12, 0.05), Vector3(-0.1, 0, 0.12), Color(0.85, 0.9, 0.95),
 		"Zum Reinigen von CPU und Kühler. Fusselfreie Tücher verwenden.", _nehmen("Isopropanol 99,9 %"))
 	k.add_item("Schraubensortiment", Vector3(0.16, 0.03, 0.1), Vector3(0.05, 0, 0.1), Color(0.25, 0.45, 0.65),
-		"M3 (Laufwerke, M.2), 6-32 UNC (Netzteil, Gehäuse), Abstandshalter. Nicht mischen – 6-32 passt nicht in M3!")
+		"M3 (Laufwerke, M.2), 6-32 UNC (Netzteil, Gehäuse), Abstandshalter. Nicht mischen – 6-32 passt nicht in M3!", _nehmen("Schraubensortiment"))
 	k.add_item("Kabelbinder", Vector3(0.08, 0.02, 0.12), Vector3(0.19, 0, 0.12), Color(0.9, 0.9, 0.88), "Kabelbinder und Klett-Kabelbinder für sauberes Kabelmanagement.", _nehmen("Kabelbinder"))
 	var pe: Drawer = by["Peripherie"]
 	pe.add_item("Ersatz-USB-Tastatur", Vector3(0.44, 0.022, 0.14), Vector3(0, 0, 0.1), Color(0.12, 0.12, 0.13), "Werkstatt-Tastatur (QWERTZ).")

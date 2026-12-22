@@ -102,6 +102,8 @@ var netzteil: Netzteil
 var speicher: Datentraeger
 ## Netzteil- und SATA-Kabel als echte Stränge (Stecker einzeln ab- und ansteckbar)
 var verkabelung: NetzteilKabel
+## Schrauben an Netzteil, Slotblende, Laufwerken (lösen/festziehen mit Drehmomentanzeige)
+var schrauben: PcSchrauben
 ## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
 var bios_offen := false
 ## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
@@ -203,6 +205,9 @@ func _build() -> void:
 	flashback = BiosFlashback.new()
 	add_child(flashback)
 	flashback.baue(self)
+	schrauben = PcSchrauben.new()
+	add_child(schrauben)
+	schrauben.baue(self)
 	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
@@ -546,6 +551,8 @@ func kuehler_bereitlegen() -> void:
 
 ## Grafikkarte samt Ausgängen in den Slotblenden ein-/ausblenden (Barebone-Montage).
 func gpu_eingebaut(da: bool) -> void:
+	if da and not gpu_da and schrauben:
+		schrauben.eingesetzt("gpu")    # frisch eingesetzte Karte: Slotschrauben noch nicht drin
 	gpu_da = da
 	_gpu_knoten.visible = da
 	for n in _gpu_rueck:
@@ -806,6 +813,8 @@ func debug_led(name: String, an: bool) -> void:
 ## Fehler einbauen: EPS-Stecker nur aufgesteckt (Fall-Vorbereitung, ohne Zeit/Meldung).
 func set_eps(sitzt: bool) -> void:
 	eps_sitzt = sitzt
+	if sitzt and verkabelung:
+		verkabelung.eps_ab = false
 	if _eps_mesh:
 		_eps_mesh.position.x = 0.0 if sitzt else 0.004
 		_eps_mesh.rotation_degrees.y = 0.0 if sitzt else 8.0

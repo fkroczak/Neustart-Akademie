@@ -133,11 +133,12 @@ func _ssd_einbauen() -> void:
 	ssd = true
 	ssd_daten = false
 	pc.verkabelung.ssd_strom = false
+	pc.schrauben.eingesetzt("ssd")
 	_ssd_mesh.visible = true
 	_sd_aktiv()
 	Game.add_time(120)
-	Game.fall.log_event("SSD 500 GB in den 2,5\"-Schacht eingesetzt und verschraubt")
-	Game.msg("SSD in den 2,5\"-Schacht gesetzt und verschraubt. Jetzt SATA-Strom (vom Netzteil) und SATA-Datenkabel (SATA2) anschließen.")
+	Game.fall.log_event("SSD 500 GB in den 2,5\"-Schacht eingesetzt")
+	Game.msg("SSD in die 2,5\"-Halterung gesetzt. Zwei M3-Schrauben festziehen, dann SATA-Strom (vom Netzteil) und SATA-Datenkabel (SATA2) anschließen.")
 
 
 func _ssd_ausbauen() -> void:
@@ -146,12 +147,15 @@ func _ssd_ausbauen() -> void:
 	if pc.verkabelung.ssd_strom or ssd_daten:
 		Game.msg("Erst SATA-Strom und SATA-Datenkabel an der SSD abziehen.")
 		return
+	if not pc.schrauben.alle_lose("ssd"):
+		Game.msg("Die SSD ist noch verschraubt: erst die zwei M3-Schrauben der Halterung lösen.")
+		return
 	ssd = false
 	_ssd_mesh.visible = false
 	_sd_aktiv()
 	Game.add_time(90)
 	Game.fall.log_event("SSD aus dem 2,5\"-Schacht ausgebaut")
-	Game.msg("Vier Schrauben gelöst, SSD aus dem Schacht genommen.")
+	Game.msg("SSD aus der Halterung genommen.")
 
 
 func _ssd_daten_prompt() -> String:
@@ -211,6 +215,9 @@ func _hdd_ausbauen() -> void:
 	if pc.verkabelung.hdd_strom or kabel != "ab":
 		Game.msg("Erst SATA-Strom und SATA-Datenkabel an der Festplatte abziehen.")
 		return
+	if not pc.schrauben.alle_lose("hdd"):
+		Game.msg("Die Festplatte ist noch im Laufwerkskäfig verschraubt: erst die Schrauben an der Seite lösen.")
+		return
 	hdd_da = false
 	for c in _hdd.get_children():
 		if c is MeshInstance3D or c is Label3D:
@@ -219,7 +226,7 @@ func _hdd_ausbauen() -> void:
 	Game.add_time(120)
 	Game.fall.werkzeug["Altplatte"] = true
 	Game.fall.log_event("Alte HDD abgeklemmt und ausgebaut (bleibt Eigentum des Kunden)")
-	Game.msg("Vier Schrauben gelöst, alte HDD ausgebaut. Sie gehört dem Kunden – mit zurückgeben.")
+	Game.msg("Alte HDD aus dem Laufwerkskäfig gezogen. Sie gehört dem Kunden – mit zurückgeben.")
 
 
 ## Barebone ohne Datenplatte (Auftrag 2.6): HDD und SATA-Kabel nicht eingebaut.
