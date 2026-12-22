@@ -84,6 +84,9 @@ var bios_offen := false
 var bios_seite := "speicher"
 var cmos: CmosBatterie
 var nic: Netzwerkkarte
+var flashback: BiosFlashback
+var _kein_post := false            ## Firmware defekt: Lüfter laufen, kein POST (Auftrag 2.4)
+signal kein_post
 var slotblenden: Dictionary = {}   ## Slotnummer (0 = oben) -> Blende hinten
 ## POST hält bei CMOS-Fehler („Press F1 to Run SETUP“)
 var cmos_halt := false
@@ -143,6 +146,10 @@ func _build() -> void:
 	_g_front()
 	_g_rear()
 	_g_side()
+	# UEFI-Firmware und USB-BIOS-Flashback (Auftrag 2.4)
+	flashback = BiosFlashback.new()
+	add_child(flashback)
+	flashback.baue(self)
 	set_kuehlung(false, "ok")
 	for m in _rgb:
 		m.material_override = _rgb_mat
@@ -806,6 +813,16 @@ func liefert_bild(p: Port) -> bool:
 
 
 func _start_post() -> void:
+	if flashback.bios_defekt:
+		# Abgebrochenes BIOS-Update: Netzteil und Lüfter laufen, die Firmware startet nicht
+		state = S.POST
+		t = 0.0
+		beeped = true
+		_kein_post = true
+		debug_led("CPU", true)
+		Game.msg("Lüfter und Beleuchtung laufen – aber kein Signalton, kein Bild. Die Debug-LED CPU leuchtet dauerhaft.")
+		kein_post.emit()
+		return
 	if eps_sitzt and (not ram_lose.is_empty() or ram_slots_belegt().is_empty()):
 		# Speicher nicht erkannt: POST bleibt hängen, der Mainboard-Lautsprecher meldet den Fehler
 		state = S.POST
@@ -844,7 +861,7 @@ func screen_state() -> String:
 		return "bios"   # Werkzeug vom Stick bzw. Bluescreen: Textoberfläche
 	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
 		return "bios"   # kein Startlaufwerk
-	return "" if _kurz or _ram_piep else super()
+	return "" if _kurz or _ram_piep or _kein_post else super()
 
 
 ## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
@@ -875,14 +892,14 @@ func bios_taste(code: int) -> void:
 	if bootmenue_offen:
 		_bootmenue_taste(code)
 		return
-	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep:
+	if code == KEY_F12 and state == S.POST and not bios_offen and not cmos_halt and not _kurz and not _ram_piep and not _kein_post:
 		bootmenue_offen = true
 		boot_auswahl = 0
 		Game.add_time(3)
 		if Game.fall:
 			Game.fall.log_event("Bootmenü geöffnet (F12)")
 		return
-	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep:
+	if (code == KEY_F2 or (code == KEY_F1 and cmos_halt)) and state == S.POST and not bios_offen and not _kurz and not _ram_piep and not _kein_post:
 		bios_offen = true
 		if bios_seite == "main":
 			cmos.setup_oeffnen()
@@ -997,6 +1014,9 @@ func _bootmenue_text() -> String:
 
 ## Freie USB-A-Buchse: Boot-Stick aus der Schublade einstecken.
 func port_frei_prompt(p: Port) -> String:
+	var fb := flashback.port_prompt(p)
+	if fb != "":
+		return fb
 	if p == boot_stick:
 		return "Boot-Stick in %s – [E] abziehen" % p.label_text
 	if p.port_type == "usb_a" and boot_stick == null and Game.fall and Game.fall.werkzeug.has("Boot-Stick"):
@@ -1005,6 +1025,8 @@ func port_frei_prompt(p: Port) -> String:
 
 
 func port_frei_aktion(p: Port) -> bool:
+	if flashback.port_aktion(p):
+		return true
 	if p == boot_stick:
 		stick_abziehen()
 		return true
@@ -1094,11 +1116,25 @@ func _ram_aus(meldung: String) -> void:
 		Game.msg(meldung)
 
 
+func _kein_post_aus(meldung: String) -> void:
+	_kein_post = false
+	state = S.OFF
+	t = 0.0
+	debug_led("CPU", false)
+	if meldung != "":
+		Game.msg(meldung)
+
+
 func press_power() -> void:
 	if state == S.OFF and has_power() and not netzteil.versorgt_board():
 		_press_anim()
 		Game.add_time(2)
 		Game.msg("Power-Taste gedrückt – keine Reaktion. Der ATX-24-Pin steckt nicht am Mainboard.")
+		return
+	if _kein_post:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Kurzer Druck – keine Reaktion. Ohne laufende Firmware schaltet nur 4 s Halten das Gerät aus.")
 		return
 	if _ram_piep:
 		_press_anim()
@@ -1109,6 +1145,10 @@ func press_power() -> void:
 
 
 func force_off() -> void:
+	if _kein_post:
+		_press_anim(true)
+		_kein_post_aus("Power-Taste 4 s gehalten – Gerät aus.")
+		return
 	if _ram_piep:
 		_press_anim(true)
 		_ram_aus("Power-Taste 4 s gehalten – Gerät aus. Es lief noch kein Betriebssystem, also geht nichts verloren.")
@@ -1126,6 +1166,11 @@ func _process(real_delta: float) -> void:
 			debug_led("CPU", false)
 			Game.msg("Lüfter laufen kurz an – nach knapp einer Sekunde ist das Gerät wieder aus. Kein Signalton, kein Bild.")
 			kurz_an.emit()
+	elif _kein_post:
+		if not has_power():
+			_kein_post_aus("Strom getrennt – Lüfter stehen.")
+		else:
+			t = 0.0   # ohne Firmware kommt der POST nie weiter
 	elif _ram_piep:
 		if not has_power():
 			_ram_aus("Strom getrennt – das Piepen hört auf.")

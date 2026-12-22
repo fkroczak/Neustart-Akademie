@@ -159,8 +159,10 @@ func bios_text() -> String:
 	s += "%s Systemdatum/-zeit:  %s\n" % ["  >" if auswahl == 0 else "   ", uhr]
 	s += "%s Speicherprofil:  %s\n" % ["  >" if auswahl == 1 else "   ", "XMP I (DDR5-6000)" if x else "Auto (DDR5-4800)"]
 	s += "%s Onboard-LAN-Controller:  %s\n" % ["  >" if auswahl == 2 else "   ", "Aktiviert" if _entwurf.get("lan", onboard_lan) else "Deaktiviert"]
+	if pc.get("flashback") != null:
+		s += "    BIOS-Version:  %s\n" % pc.flashback.version
 	s += "    CMOS-Batterie:  %s\n\n" % ("OK" if spannung() >= MIN_SPANNUNG else "Schwach")
-	s += "Pfeile wählen · Enter ändern · F10 Speichern · Esc Verwerfen"
+	s += "Enter ändern · F10 Speichern · Esc Verwerfen"
 	return s
 
 
