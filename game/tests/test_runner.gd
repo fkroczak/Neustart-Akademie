@@ -104,6 +104,8 @@ func _ready() -> void:
 		_run411.call_deferred()
 	elif Game.auftrag == "4.12":
 		_run412.call_deferred()
+	elif Game.auftrag == "4.13":
+		_run413.call_deferred()
 	elif Game.auftrag == "5.1":
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
@@ -8190,6 +8192,172 @@ func _run412() -> void:
 
 func _check_fortschritt412(medal: String) -> void:
 	check(Auftraege.medaille("4.12") == medal, "Fortschritt gespeichert: 4.12 = %s (%s)" % [medal, Auftraege.medaille("4.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.13 „Konto wird ständig gesperrt“
+
+func _entsperren413(fos: FensterOS, ad: FensterOSFenster) -> bool:
+	if not _ad_waehlen(ad, "t.kaiser"):
+		return false
+	_finde(ad, Button, "Eigenschaften").pressed.emit()
+	var m: FensterOSFenster = fos.oberstes()
+	if m == null or not m.has_meta("entsperren"):
+		if m:
+			m.schliessen()
+		return false
+	(m.get_meta("entsperren") as Button).pressed.emit()
+	return true
+
+
+func _run413() -> void:
+	await wait(0.3)
+	var f: Fall413 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var app: KundenAppServer = d.app
+	check(f is Fall413 and d.finde("t.kaiser")["gesperrt"] and app != null and app.konto == "t.kaiser", "Auftrag 4.13: t.kaiser gesperrt, Dienst auf SRV-APP01 läuft als t.kaiser")
+	for q in Fall413.FRAGEN_413:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("abschalten")
+		check(await _entsperren413(fos, ad) and not d.finde("t.kaiser")["gesperrt"], "Nur entsperrt")
+		app.zeit(KundenAppServer.VERSUCH_SEK + 1.0)
+		check(d.finde("t.kaiser")["gesperrt"] and app.sperren == 1, "30 Minuten später: wieder gesperrt (Dienst mit altem Kennwort)")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "richtlinie": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Nur entsperrt, Falle: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt413("keine")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	if gm:
+		check(fos.ausfuehren("eventvwr.msc /computer=SRV-DC01") == "" and fos.oberstes().id == "srvevt", "eventvwr.msc /computer=SRV-DC01: Sicherheitsprotokoll des DC")
+		var ev: FensterOSFenster = fos.oberstes()
+		var t: Tree = ev.get_meta("liste")
+		for it in t.get_root().get_children():
+			if it.get_text(3) == "4740":
+				it.select(0)
+				break
+		check(f.quelle and "SRV-APP01" in (ev.get_meta("detail") as Label).text, "Ereignis 4740: Aufrufercomputername SRV-APP01")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_13_01_ereignis_4740")
+		await _fenster_schliessen32(fos)
+	check(fos.ausfuehren("services.msc /computer=SRV-APP01") == "" and fos.oberstes().id == "srvdienste" and f.dienst_gesehen, "services.msc /computer=SRV-APP01: Dienste des Anwendungsservers")
+	var sv: FensterOSFenster = fos.oberstes()
+	check("1069" in (sv.get_meta("fehler") as Label).text, "Dienst: Fehler 1069 (Anmeldefehler)")
+	if mode == "shot":
+		await _os_bild(fos, "4_13_02_dienste")
+	await _fenster_schliessen32(fos)
+	if gm:
+		ad = fos.starten("dsa")
+		_finde(ad, Button, "Neuer Benutzer").pressed.emit()
+		var fe: Dictionary = fos.oberstes().get_meta("felder")
+		fe["vorname"].text = "Dienst"
+		fe["nachname"].text = "KanzleiAkte"
+		fe["sam"].text = "svc-akte"
+		fe["kw"].text = "Abgleich!2026sync"
+		fe["kw2"].text = "Abgleich!2026sync"
+		fe["aendern"].button_pressed = false
+		fe["ok"].pressed.emit()
+		check(d.finde("svc-akte") != null and not d.finde("svc-akte")["aendern"], "Dienstkonto svc-akte angelegt (ohne Änderungspflicht)")
+		check(_ad_waehlen(ad, "svc-akte"), "svc-akte markiert")
+		_finde(ad, Button, "Mitglied von").pressed.emit()
+		var gd: FensterOSFenster = fos.oberstes()
+		var gf: Dictionary = gd.get_meta("felder")
+		var wahl: OptionButton = gf["wahl"]
+		for i in wahl.item_count:
+			if wahl.get_item_text(i) == "Anwälte":
+				wahl.select(i)
+		gf["hinzu"].pressed.emit()
+		gd.schliessen()
+		check(d.zugriff("svc-akte", "Akten") == "Ändern", "svc-akte über „Anwälte“: Zugriff Ändern auf Akten")
+		await _fenster_schliessen32(fos)
+	else:
+		ad = fos.starten("dsa")
+		check(await _entsperren413(fos, ad) and f.entsperrt_vorher == 1, "Entsperrt, bevor die Ursache behoben ist")
+		app.zeit(KundenAppServer.VERSUCH_SEK + 1.0)
+		check(d.finde("t.kaiser")["gesperrt"], "30 Minuten später wieder gesperrt")
+		await _fenster_schliessen32(fos)
+	fos.ausfuehren("services.msc /computer=SRV-APP01")
+	sv = fos.oberstes()
+	(sv.get_meta("anmelden") as Button).pressed.emit()
+	var an: FensterOSFenster = fos.oberstes()
+	check(an.id == "srv_anmelden", "Eigenschaften: Anmelden")
+	var af: Dictionary = an.get_meta("felder")
+	if gm:
+		var konten: OptionButton = af["konten"]
+		for i in konten.item_count:
+			if konten.get_item_text(i).ends_with("\\svc-akte"):
+				konten.select(i)
+		af["kw"].text = "Abgleich!2026sync"
+		af["kw2"].text = "Abgleich!2026sync"
+		af["ok"].pressed.emit()
+		check(app.konto == "svc-akte" and app.kennwort_ok, "Dienst meldet sich als svc-akte an")
+	else:
+		af["selbst"].pressed.emit()
+		check(app.konto == "t.kaiser" and app.kennwort_ok and f.kaiser_selbst, "Herr Kaiser tippt sein neues Kennwort ein")
+	await get_tree().process_frame
+	if not gm:
+		(sv.get_meta("starten") as Button).pressed.emit()
+		check(app.status == "Beendet" and "1909" in app.letzter_fehler, "Starten mit gesperrtem Konto: Fehler 1909")
+	(sv.get_meta("starten") as Button).pressed.emit()
+	if gm:
+		check(app.funktioniert(), "Dienst läuft als svc-akte, Abgleich ohne Fehler")
+	await _fenster_schliessen32(fos)
+	ad = fos.starten("dsa")
+	check(await _entsperren413(fos, ad) and not d.finde("t.kaiser")["gesperrt"], "Herr Kaiser entsperrt")
+	await _fenster_schliessen32(fos)
+	if not gm:
+		fos.ausfuehren("services.msc /computer=SRV-APP01")
+		(fos.oberstes().get_meta("starten") as Button).pressed.emit()
+		check(app.funktioniert(), "Dienst läuft (als t.kaiser)")
+		await _fenster_schliessen32(fos)
+	app.zeit(KundenAppServer.VERSUCH_SEK * 3.0)
+	check(not d.finde("t.kaiser")["gesperrt"] and f._behoben(), "Anderthalb Stunden später: nicht mehr gesperrt")
+	if mode != "bronze":
+		ad = fos.starten("dsa")
+		check(_ad_waehlen(ad, "t.kaiser"), "t.kaiser markiert")
+		_finde(ad, Button, "Eigenschaften").pressed.emit()
+		check(f.test_ok, "Test: Eigenschaften von Thomas Kaiser – nicht gesperrt")
+		if mode == "shot":
+			fos.oberstes().schliessen()
+			fos.ausfuehren("services.msc /computer=SRV-APP01")
+			await _os_bild(fos, "4_13_03_dienst_laeuft")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "kaiser": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt413("bronze")
+		_finish()
+		return
+	if gm:
+		f.save_doc({"fa": true, "befund": true, "dienstkonto": true, "test1": true, "kunde": true})
+		f.inform()
+		Game.hud.close_dialog()
+	else:
+		f.save_doc({"fa": true, "kaiser": true, "test1": true})
+	var r := f.handover()
+	print("Ergebnis 4.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt413(r["medal"])
+	if mode == "shot":
+		await _shot("4_13_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt413(medal: String) -> void:
+	check(Auftraege.medaille("4.13") == medal, "Fortschritt gespeichert: 4.13 = %s (%s)" % [medal, Auftraege.medaille("4.13")])
 
 
 # ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“
