@@ -203,6 +203,8 @@ func _ready() -> void:
 		_run425.call_deferred()
 	elif Game.auftrag == "6.11":
 		_run611.call_deferred()
+	elif Game.auftrag == "6.12":
+		_run612.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -12877,3 +12879,99 @@ func _run428() -> void:
 
 func _check_fortschritt428(medal: String) -> void:
 	check(Auftraege.medaille("4.28") == medal, "Fortschritt gespeichert: 4.28 = %s (%s)" % [medal, Auftraege.medaille("4.28")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.12 „Bildschirm dunkel, aber der PC läuft“
+
+func _run612() -> void:
+	await wait(0.3)
+	var f: Fall612 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var m: Monitor = wb.monitor
+	var pc: OfficePC = Game.pc
+	check(f is Fall612 and m.licht_defekt and f.tausch != null, "Auftrag 6.12: Hintergrundbeleuchtung an Werkbank 2 defekt")
+	for q in Fall612.FRAGEN_612:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	m.refresh(pc)
+	check(m.shows_desktop() and m._screen_mat.albedo_color.r < 0.1 and m._led_blau(), "Monitor fast schwarz, LED blau (Signal erkannt)")
+	f.on_monitor_click(m)
+	check(not Game.hud.bildschirm.aktiv, "Dunkler Monitor: kein Bildschirmmodus")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_monitor612("6_12_01_dunkel")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Kabeltausch behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt612("keine")
+		_finish()
+		return
+	if gm:
+		check("Betriebs-LED leuchtet blau" in m._inspect() and f.led_gesehen, "Nahansicht: fast schwarz, LED blau")
+		f.tausch.lampe()
+		check(f.lampe_bild and m.beleuchtet and m._screen_mat.albedo_color.r > 0.15, "Taschenlampe: Bild schwach erkennbar")
+		if mode == "shot":
+			await _shot_monitor612("6_12_02_taschenlampe")
+		f.tausch.lampe()
+	check(not f.tausch.tauschen() and not f.getauscht, "Tausch mit gesteckten Kabeln verweigert")
+	wb.cables["dp"].plug_b.pull_out(null)
+	wb.cables["mpower"].plug_b.pull_out(null)
+	check(f.tausch.kabel_dran() == 0 and f.tausch.tauschen() and f.getauscht and not m.licht_defekt, "Kabel ab, Monitor gegen Ersatzgerät getauscht")
+	wb.cables["dp"].plug_b.insert_into(m.port_by_type("dp"))
+	wb.cables["mpower"].plug_b.insert_into(m.power_port)
+	await wait(1.5)
+	m.refresh(pc)
+	check(m.shows_desktop() and m._screen_mat.albedo_color.r > 0.9, "Ersatzmonitor zeigt den Desktop hell")
+	if mode == "shot":
+		await _shot_monitor612("6_12_03_ersatz")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Bildtest: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt612("bronze")
+		_finish()
+		return
+	f.on_monitor_click(m)
+	check(f.test_ok, "Bildtest am Ersatzmonitor")
+	Game.hud.bildschirm.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt612(r["medal"])
+	if mode == "shot":
+		await _shot("6_12_04_ergebnis")
+	_finish()
+
+
+func _shot_monitor612(name_: String) -> void:
+	var m: Monitor = Game.benches[1].monitor
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = m.global_transform * Vector3(0, 0.33, 0)
+	var pos: Vector3 = m.global_transform * Vector3(0.25, 0.45, -0.85)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 50
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt612(medal: String) -> void:
+	check(Auftraege.medaille("6.12") == medal, "Fortschritt gespeichert: 6.12 = %s (%s)" % [medal, Auftraege.medaille("6.12")])
