@@ -84,6 +84,8 @@ func _ready() -> void:
 		_run39.call_deferred()
 	elif Game.auftrag == "3.10":
 		_run310.call_deferred()
+	elif Game.auftrag == "4.22":
+		_run422.call_deferred()
 	elif Game.auftrag == "4.1":
 		_run41.call_deferred()
 	elif Game.auftrag == "4.2":
@@ -5585,6 +5587,105 @@ func _ad_waehlen(ad: FensterOSFenster, sam: String) -> bool:
 func _ad_ou(ad: FensterOSFenster, ou: String) -> void:
 	ad.get_meta("ou")["ou"] = ou
 	ad.get_meta("neu_laden").call()
+
+
+# ---------------------------------------------------------------- Auftrag 4.22 „Wer hat bei uns Admin-Rechte?“
+
+## dsa.msc: Container „Users“, Gruppe markieren, „Mitglieder“; entfernt die genannten Konten.
+func _mitglieder422(fos: FensterOS, ad: FensterOSFenster, weg: Array, offen_lassen := false) -> Array:
+	_ad_ou(ad, "Users")
+	check(_ad_waehlen(ad, "gruppe:" + Fall422.GRUPPE), "Users: Gruppe Domänen-Admins markiert")
+	_finde(ad, Button, "Mitglieder").pressed.emit()
+	await get_tree().process_frame
+	var md: FensterOSFenster = fos.oberstes()
+	if md == null or md.id != "ad_mitglieder":
+		return []
+	var mf: Dictionary = md.get_meta("felder")
+	var liste: Tree = mf["liste"]
+	for sam in weg:
+		for it in liste.get_root().get_children():
+			if it.get_text(1) == sam:
+				it.select(0)
+				(mf["weg"] as Button).pressed.emit()
+				break
+	var m: Array = []
+	for it in liste.get_root().get_children():
+		m.append(it.get_text(1))
+	if not offen_lassen:
+		md.schliessen()
+		await get_tree().process_frame
+	return m
+
+
+func _run422() -> void:
+	await wait(0.3)
+	var f: Fall422 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	check(f is Fall422 and d.mitglieder(Fall422.GRUPPE).size() == 4, "Auftrag 4.22: vier Konten in Domänen-Admins")
+	f.ask_question("was")
+	if gm:
+		for q in ["kaiser", "neumann", "backup"]:
+			f.ask_question(q)
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("leeren")
+		var m0 := await _mitglieder422(fos, ad, ["adm.systemhaus", "svc.backup", "t.kaiser", "p.neumann"])
+		check(m0.is_empty() and f.ausgesperrt and f.backup_weg, "Gruppe geleert: Systemhaus und Datensicherung ausgesperrt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "leer": true, "backup": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 3, "Ausgesperrt: keine Medaille, Falle und Abzüge (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt422("keine")
+		_finish()
+		return
+	var m1 := await _mitglieder422(fos, ad, [], mode == "shot")
+	check(f.befund and m1.size() == 4 and "p.neumann" in m1 and "svc.backup" in m1, "Bestand gelesen: %s" % [m1])
+	if mode == "shot":
+		await _os_bild(fos, "4_22_01_mitglieder")
+		fos.oberstes().schliessen()
+		await get_tree().process_frame
+	var m2 := await _mitglieder422(fos, ad, ["t.kaiser", "p.neumann"])
+	check(f._behoben() and m2.size() == 2, "t.kaiser und p.neumann entfernt (%s)" % [m2])
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "kaiser": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f._neumann_ok(), "Praktikantenkonto noch aktiv: Bronze (%s)" % rb["medal"])
+		_check_fortschritt422("bronze")
+		_finish()
+		return
+	_ad_ou(ad, "Users")
+	check(_ad_waehlen(ad, "p.neumann"), "p.neumann markiert")
+	_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+	check(f._neumann_ok() and not f.gegenprobe, "p.neumann deaktiviert")
+	if mode == "shot":
+		await _os_bild(fos, "4_22_02_users")
+	var m3 := await _mitglieder422(fos, ad, [], mode == "shot")
+	check(f.gegenprobe and f._ist_soll(), "Gegenprobe: %s" % [m3])
+	if mode == "shot":
+		await _os_bild(fos, "4_22_03_gegenprobe")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "kaiser": true, "neumann": true, "backup": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt422(r["medal"])
+	if mode == "shot":
+		await _shot("4_22_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt422(medal: String) -> void:
+	check(Auftraege.medaille("4.22") == medal, "Fortschritt gespeichert: 4.22 = %s (%s)" % [medal, Auftraege.medaille("4.22")])
 
 
 # ---------------------------------------------------------------- Auftrag 4.1 „Neue Mitarbeiterin“
