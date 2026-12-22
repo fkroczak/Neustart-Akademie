@@ -802,9 +802,11 @@ static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
 	var status := "Netzwerkkabel wurde entfernt"
 	match d["art"]:
 		"dhcp":
-			status = str(d["suffix"])
+			status = str(d["suffix"]) if str(d["suffix"]) != "" else "Netzwerk"
 		"apipa":
 			status = "Nicht identifiziertes Netzwerk"
+	if d.has("duplikat"):
+		status += " · IP-Adresskonflikt erkannt"
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	f.inhalt.add_child(h)
@@ -819,8 +821,57 @@ static func _netzwerkverbindungen(os, f: FensterOSFenster) -> void:
 	h.add_child(l)
 	var det := FensterOSFenster.knopf("Details …")
 	det.pressed.connect(func(): os.meldung("Netzwerkverbindungsdetails", FensterCmd.ipconfig(os.pc, true).strip_edges(), "info"))
-	f.inhalt.add_child(_knopfleiste([det]))
+	var eig := FensterOSFenster.knopf("Eigenschaften (IPv4) …")
+	eig.pressed.connect(func(): ipv4_dialog(os, func():
+		f.schliessen()
+		os.starten("ncpa")))
+	f.inhalt.add_child(_knopfleiste([det, eig]))
 	f.set_meta("status", status)
+
+
+## Eigenschaften von Internetprotokoll, Version 4 (TCP/IPv4): automatisch (DHCP) oder feste Adresse (5.5).
+static func ipv4_dialog(os, fertig: Callable) -> FensterOSFenster:
+	var pc = os.pc
+	var f := FensterAD._dialog(os, "Eigenschaften von Internetprotokoll, Version 4 (TCP/IPv4)", 460.0)
+	f.id = "ipv4"
+	var v := f.inhalt
+	var fest: String = str(pc.get("ip_fest")) if pc != null and pc.get("ip_fest") != null else ""
+	var gruppe := ButtonGroup.new()
+	var auto := FensterAD._haken(v, "IP-Adresse automatisch beziehen", fest == "")
+	auto.button_group = gruppe
+	var manuell := FensterAD._haken(v, "Folgende IP-Adresse verwenden:", fest != "")
+	manuell.button_group = gruppe
+	var feld := LineEdit.new()
+	feld.text = fest
+	feld.placeholder_text = "IP-Adresse, z. B. 10.20.0.30"
+	feld.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color.WHITE, 4, Color(0.7, 0.72, 0.75)))
+	feld.add_theme_color_override("font_color", TEXT)
+	v.add_child(feld)
+	v.add_child(_label("Subnetzmaske: 255.255.255.0 · Standardgateway: 10.20.0.1 · DNS-Server: 10.20.0.1", 12))
+	var hinweis := _label("", 12, Color(0.7, 0.2, 0.1))
+	v.add_child(hinweis)
+	var ok := FensterOSFenster.knopf("OK")
+	ok.pressed.connect(func():
+		var neu := ""
+		if manuell.button_pressed:
+			neu = feld.text.strip_edges()
+			if not neu.is_valid_ip_address() or not neu.begins_with("10.20.0."):
+				hinweis.text = "Ungültige Adresse für dieses Netz (10.20.0.x)."
+				return
+		pc.ip_fest = neu
+		Game.add_time(Peripherie.eingabe_zeit(30))
+		if Game.fall:
+			Game.fall.log_event("TCP/IPv4: %s" % ("automatisch (DHCP)" if neu == "" else "feste Adresse " + neu))
+			if Game.fall.has_method("ip_geaendert"):
+				Game.fall.ip_geaendert(neu)
+		f.schliessen()
+		fertig.call())
+	var ab := FensterOSFenster.knopf("Abbrechen")
+	ab.pressed.connect(f.schliessen)
+	v.add_child(_knopfleiste([ok, ab]))
+	f.set_meta("felder", {"auto": auto, "manuell": manuell, "ip": feld, "ok": ok})
+	FensterAD._zeigen(os, f)
+	return f
 
 
 static func _systemeigenschaften(os, f: FensterOSFenster) -> void:

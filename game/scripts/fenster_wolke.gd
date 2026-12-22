@@ -6,7 +6,7 @@ extends RefCounted
 ## Office-Cloud-Dienste. Daten: Kundendomaene.aktiv.wolke. Keine Koordinaten; Fenster im SubViewport.
 
 const AKZENT := Color(0.0, 0.37, 0.72)
-const SEITEN := ["Aktive Benutzer", "Lizenzen", "Freigegebene Postfächer"]
+const SEITEN := ["Aktive Benutzer", "Lizenzen", "Freigegebene Postfächer", "Anmeldeprotokoll"]
 
 
 static func oeffnen(os) -> FensterOSFenster:
@@ -41,6 +41,8 @@ static func oeffnen(os) -> FensterOSFenster:
 				_lizenzen(f, seite, w)
 			"Freigegebene Postfächer":
 				_postfaecher(os, f, seite, w, neu_zeigen)
+			"Anmeldeprotokoll":
+				_anmeldungen(f, seite, w)
 	zustand["zeigen"] = zeigen
 	for s in SEITEN:
 		var k := FensterOSFenster.knopf(s)
@@ -95,7 +97,12 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			umwandeln_dialog(os, u, zeigen))
-	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u]))
+	var k_m := FensterOSFenster.knopf("Authentifizierungsmethoden")
+	k_m.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			mfa_dialog(os, u, zeigen))
+	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_u, k_m]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -133,7 +140,67 @@ static func _postfaecher(os, f: FensterOSFenster, seite: VBoxContainer, w: Kunde
 	seite.add_child(FensterKonsolen._knopfleiste([k]))
 
 
+static func _anmeldungen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
+	seite.add_child(FensterKonsolen._label("Anmeldeprotokoll (letzte 7 Tage)", 16))
+	var z: Array = []
+	for a in w.anmeldungen:
+		z.append([a[0], str(a[1]).get_slice("@", 0), a[2], a[3]])
+	if z.is_empty():
+		z.append(["–", "–", "keine Einträge", ""])
+	var t := _tabelle(["Datum", "Benutzer", "Gerät / App", "Ergebnis"], z, [120, 100, 250, 240])
+	for it in t.get_root().get_children():
+		if it.get_text(3).begins_with("Fehl"):
+			it.set_custom_color(3, Color(0.75, 0.15, 0.1))
+	seite.add_child(t)
+	f.set_meta("liste", t)
+	if Game.fall and Game.fall.has_method("anmeldungen_angesehen"):
+		Game.fall.anmeldungen_angesehen()
+
+
 # ---------------------------------------------------------------- Dialoge
+
+static func mfa_dialog(os, upn: String, fertig: Callable) -> FensterOSFenster:
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var b: Dictionary = w.finde(upn)
+	var f := FensterAD._dialog(os, "Authentifizierungsmethoden – %s" % b["anzeige"], 500.0)
+	f.id = "wolke_mfa"
+	var v := f.inhalt
+	var info := FensterKonsolen._label("", 12, FensterAD.TEXT, 460)
+	var laden := func():
+		var m := "Authenticator-App (%s)" % b["mfa_geraet"]
+		if b["mfa"] == "neu":
+			m = "keine – Registrierung bei der nächsten Anmeldung erforderlich"
+		elif b["mfa"] == "aus":
+			m = "ausgenommen – Anmeldung nur mit Kennwort (unsicher)"
+		info.text = "Mehrstufige Anmeldung: %s
+Aktive Sitzungen: %d Gerät(e)" % [m, b["sitzungen"]]
+	laden.call()
+	v.add_child(info)
+	v.add_child(FensterKonsolen._label("„Erneute Registrierung verlangen“ löscht die registrierten Methoden: Bei der nächsten Anmeldung richtet der Benutzer die App neu ein. „Sitzungen widerrufen“ meldet alle Geräte ab (z. B. nach Verlust oder Diebstahl).", 12, FensterAD.TEXT, 460))
+	var k_neu := FensterOSFenster.knopf("Erneute MFA-Registrierung verlangen")
+	k_neu.pressed.connect(func():
+		w.mfa_neu_registrieren(upn)
+		laden.call())
+	var k_sitz := FensterOSFenster.knopf("Alle Sitzungen widerrufen")
+	k_sitz.pressed.connect(func():
+		w.sitzungen_widerrufen(upn)
+		laden.call())
+	var k_aus := FensterOSFenster.knopf("Von MFA ausnehmen")
+	k_aus.pressed.connect(func():
+		w.mfa_ausnehmen(upn)
+		laden.call())
+	var ok := FensterOSFenster.knopf("Schließen")
+	ok.pressed.connect(func():
+		f.schliessen()
+		fertig.call())
+	v.add_child(FensterKonsolen._knopfleiste([k_neu, k_sitz]))
+	v.add_child(FensterKonsolen._knopfleiste([k_aus, ok]))
+	f.set_meta("felder", {"neu": k_neu, "sitzungen": k_sitz, "aus": k_aus, "info": info})
+	FensterAD._zeigen(os, f)
+	if Game.fall and Game.fall.has_method("mfa_angesehen"):
+		Game.fall.mfa_angesehen(b["upn"])
+	return f
+
 
 static func lizenz_dialog(os, upn: String, fertig: Callable) -> FensterOSFenster:
 	var w: KundenWolke = Kundendomaene.aktiv.wolke

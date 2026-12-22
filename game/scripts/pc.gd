@@ -220,6 +220,7 @@ func port(id: String) -> Port:
 
 ## Mehrere Bildschirme (Win+P): "pc" Nur PC-Bildschirm, "duplizieren", "erweitern", "zweiter" Nur zweiter Bildschirm.
 var projektion := "erweitern"
+var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".

@@ -3,17 +3,20 @@ extends Node3D
 ## Speicher des Rackservers RS-220 (Kapitel 7): acht 2,5"-Hot-Swap-Einschübe im RAID 6 mit Status-LEDs und
 ## Identifizieren-LED (blau). Wird als Kind des Serverschranks angelegt; lokale Koordinaten = Rack-Koordinaten
 ## (Front −Z, Einschübe bei HE 14–15). Rebuild läuft in Spielzeit (Zeitraffer). Fall-Hooks: raid_gezogen(),
-## raid_eingesetzt(), raid_fertig().
+## raid_eingesetzt(), raid_fertig(). Gebrauchte Ersatzplatten (7.2) tragen eine Fremdkonfiguration („fremd“): Der
+## Controller übernimmt sie erst nach „Fremdkonfiguration löschen“ und Zuweisung als Hot-Spare.
 
 const SLOTS := 8
 const REBUILD_SEK := 1800.0    ## Rebuild einer 2,4-TB-SAS-Platte (stark verkürzt; real mehrere Stunden)
 const SERIEN := ["S4K1A9J2", "S4K1A9J7", "S4K1AA03", "S4K1A9ZX", "S4K1A7Q4", "S4K1AA11", "S4K1A9K0", "S4K1A9M5"]
 
-var zustand: Array = []        ## je Slot: "ok", "defekt", "leer", "rebuild"
+var zustand: Array = []        ## je Slot: "ok", "defekt", "leer", "rebuild", "fremd", "alt_vd", "bereit"
 var seriennr: Array = []
 var fortschritt := 0.0         ## Rebuild 0..1
 var identifiziert := -1        ## Slot mit blinkender blauer LED
 var gezogen_gesund := 0
+var ersatz_fremd := false      ## eingesetzte Ersatzplatte trägt eine Fremdkonfiguration (gebraucht)
+const SN_FREMD := "S2B7X41C"
 var _leds: Array = []
 var _blau: Array = []
 var _t := 0.0
@@ -58,6 +61,8 @@ func _led_name(i: int) -> String:
 			return "leer"
 		"rebuild":
 			return "LED gelb blinkend"
+		"fremd", "alt_vd", "bereit":
+			return "LED aus"
 	return "LED grün"
 
 
@@ -74,9 +79,12 @@ func ziehen(i: int) -> void:
 	Game.add_time(20)
 	if war in ["ok", "rebuild"]:
 		gezogen_gesund += 1
+	if war in ["fremd", "alt_vd", "bereit"]:
+		ersatz_fremd = war != "bereit"
 	if identifiziert == i:
 		identifiziert = -1
-	Game.msg("Laufwerk %d gezogen (%s). RAID: %s" % [i + 1, "war ausgefallen" if war == "defekt" else "war in Ordnung!", status()])
+	var wie := "war in Ordnung!" if war in ["ok", "rebuild"] else ("war ausgefallen" if war == "defekt" else "nicht im Verbund")
+	Game.msg("Laufwerk %d gezogen (%s). RAID: %s" % [i + 1, wie, status()])
 	if Game.fall:
 		Game.fall.log_event("Laufwerk %d gezogen (%s)" % [i + 1, war])
 		if Game.fall.has_method("raid_gezogen"):
@@ -85,10 +93,18 @@ func ziehen(i: int) -> void:
 
 
 func einsetzen(i: int) -> void:
+	Game.add_time(30)
+	if ersatz_fremd:
+		zustand[i] = "fremd"
+		seriennr[i] = SN_FREMD
+		Game.msg("Laufwerk in Einschub %d eingesetzt. Die LED bleibt aus – kein Rebuild." % (i + 1))
+		if Game.fall:
+			Game.fall.log_event("Laufwerk in Einschub %d neu gesteckt: bleibt Fremdkonfiguration" % (i + 1))
+		_leds_setzen()
+		return
 	zustand[i] = "rebuild"
 	seriennr[i] = "S4K1B0%02d" % (40 + i)
 	fortschritt = 0.0
-	Game.add_time(30)
 	Game.msg("Ersatzlaufwerk in Einschub %d eingesetzt – der Controller startet den Rebuild." % (i + 1))
 	if Game.fall:
 		Game.fall.log_event("Ersatzlaufwerk in Einschub %d, Rebuild gestartet" % (i + 1))
@@ -97,12 +113,42 @@ func einsetzen(i: int) -> void:
 	_leds_setzen()
 
 
+## Fremdkonfiguration löschen: die Platte wird „Bereit (unkonfiguriert)“, ihre alten Daten sind weg.
+func fremd_loeschen(i: int) -> void:
+	if zustand[i] == "fremd":
+		zustand[i] = "bereit"
+		ersatz_fremd = false
+
+
+## Fremdkonfiguration importieren: legt das alte virtuelle Laufwerk der Platte an (offline, nutzlos).
+func fremd_importieren(i: int) -> void:
+	if zustand[i] == "fremd":
+		zustand[i] = "alt_vd"
+
+
+## Altes, importiertes virtuelles Laufwerk löschen: die Platte wird frei.
+func alt_vd_loeschen(i: int) -> void:
+	if zustand[i] == "alt_vd":
+		zustand[i] = "bereit"
+		ersatz_fremd = false
+
+
+## Bereite Platte als globalen Hot-Spare zuweisen: der Controller baut das Degraded-RAID sofort darauf neu auf.
+func hotspare(i: int) -> void:
+	if zustand[i] == "bereit":
+		zustand[i] = "rebuild"
+		fortschritt = 0.0
+		if Game.fall:
+			Game.fall.log_event("Laufwerk %d als Hot-Spare zugewiesen, Rebuild gestartet" % (i + 1))
+		_leds_setzen()
+
+
 ## RAID-6-Zustand: Optimal, Rebuild, Degraded (1 fehlt), Kritisch (2 fehlen), Offline (mehr).
 func status() -> String:
 	var fehlt := 0
 	var rebuild := false
 	for z in zustand:
-		if z in ["defekt", "leer"]:
+		if z in ["defekt", "leer", "fremd", "alt_vd", "bereit"]:
 			fehlt += 1
 		elif z == "rebuild":
 			rebuild = true
