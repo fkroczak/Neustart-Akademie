@@ -94,6 +94,8 @@ func _ready() -> void:
 		_run51.call_deferred()
 	elif Game.auftrag == "5.2":
 		_run52.call_deferred()
+	elif Game.auftrag == "5.3":
+		_run53.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6162,3 +6164,96 @@ func _run52() -> void:
 
 func _check_fortschritt52(medal: String) -> void:
 	check(Auftraege.medaille("5.2") == medal, "Fortschritt gespeichert: 5.2 = %s (%s)" % [medal, Auftraege.medaille("5.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.3 „Keine IP-Adresse (169.254…)“
+
+func _run53() -> void:
+	await wait(0.3)
+	var f: Fall53 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[2]
+	var pc: OfficePC = Game.pc
+	var dh: WerkstattDHCP = Game.net.dhcp
+	check(f is Fall53 and dh != null and dh.frei() == 0, "Auftrag 5.3: DHCP-Bereich Werkstatt voll")
+	for q in Fall53.FRAGEN_53:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "andere"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 1 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	check(Game.net.pc_status(pc)["link"] and Game.net.pc_status(pc)["vlan"] == 20, "Link im VLAN 20")
+	if mode == "keine":
+		f.ask_question("statisch")
+		bs.verlassen()
+		f.save_doc({"fa": true, "fest": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() >= 1, "Feste IP auf Verdacht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt53("keine")
+		_finish()
+		return
+	if gm:
+		var t0 := _cmd23(bs, fos, "ipconfig")
+		check(f.befund_ip and "169.254.81.23" in t0 and "Autokonfiguration" in t0, "ipconfig: APIPA 169.254.81.23")
+		var t1 := _cmd23(bs, fos, "ipconfig /renew")
+		check("Semaphore" in t1, "ipconfig /renew: Zeitlimit, kein DHCP-Server antwortet")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "ipconfig")
+			bs.tippen("ipconfig /renew")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_3_01_apipa")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.firewall_dhcp()
+	check(f.dhcp_gelesen == true, "Firewall: DHCP-Seite bei vollem Bereich gelesen")
+	if mode == "shot":
+		await _shot("5_3_02_firewall")
+	if mode == "silber":
+		f.bereich(2, 254)
+		check(f.konflikt and dh.ende == 60, "Bereich über feste Adressen abgelehnt, Abzug")
+	f.bereich(50, 150)
+	Game.hud.close_dialog()
+	check(dh.frei() > 0 and dh.ende == 150, "Bereich 10.20.0.50–150")
+	f.on_monitor_click(wb.monitor)
+	var t2 := _cmd23(bs, fos, "ipconfig /renew")
+	check(f._behoben() and "10.20.0.61" in t2, "ipconfig /renew: 10.20.0.61")
+	if mode != "bronze":
+		var t3 := _cmd23(bs, fos, "ping fs01")
+		check(f.nachher and "Antwort von 10.20.0.10" in t3, "ping fs01: Antwort")
+		if mode == "shot":
+			_cmd23(bs, fos, "ipconfig /renew")
+			bs.tippen("ping fs01")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_3_03_renew")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt53("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt53(r["medal"])
+	if mode == "shot":
+		await _shot("5_3_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt53(medal: String) -> void:
+	check(Auftraege.medaille("5.3") == medal, "Fortschritt gespeichert: 5.3 = %s (%s)" % [medal, Auftraege.medaille("5.3")])
