@@ -59,6 +59,14 @@ var _ram_piep := false
 var _vga_piep := false
 ## Zusatzstrom der Grafikkarte (12V-2x6, Auftrag 2.5)
 var gpu_strom: GpuStrom
+## Barebone-Montage (Auftrag 2.6), sonst null
+var montage: Montage = null
+## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
+var cpu_da := true
+var gpu_da := true
+var _cpu_mesh: MeshInstance3D
+var _gpu_knoten: Node3D
+var _gpu_rueck: Array = []
 ## Kühlung (Auftrag 1.5)
 const STAUB := Color(0.42, 0.39, 0.34)
 const WLP_ALT := Color(0.5, 0.5, 0.46)
@@ -106,6 +114,8 @@ var klon: Clonezilla = null
 var stick_menue := false
 var stick_auswahl := 0
 var memtest: MemTest = null
+## Fenster-OS-Setup vom Boot-Stick (Auftrag 2.6)
+var os_setup: OsSetup = null
 signal memtest_beendet(ergebnis: Dictionary)
 ## Bluescreen durch defekten Arbeitsspeicher (Auftrag 2.2)
 var bsod := false
@@ -269,7 +279,10 @@ func _g_rear() -> void:
 		var p := _anschluss(e[0], e[1], e[2], Vector3(e[3], gy, z), e[4], BLACK, true, false, ("DisplayPort 1.4a." if e[1] == "dp" else "HDMI 2.1.") + gpu, "")
 		p.rotation.z = PI / 2
 		p.set_meta("gpu", true)
-		Build.label(self, e[5], Vector3(e[3] + 0.0075, gy, rz + 0.0025), 20, Color(0.95, 0.95, 0.95), 0.00028).rotation.z = PI / 2
+		var gl := Build.label(self, e[5], Vector3(e[3] + 0.0075, gy, rz + 0.0025), 20, Color(0.95, 0.95, 0.95), 0.00028)
+		gl.rotation.z = PI / 2
+		_gpu_rueck.append(p)
+		_gpu_rueck.append(gl)
 
 
 func _g_side() -> void:
@@ -327,6 +340,7 @@ func _g_side() -> void:
 	# Grafikkarte: Platine liegt waagerecht, Kühler mit drei Lüftern zeigt nach unten
 	var gy := 0.262 - 1.5 * SLOT
 	var gpu := Node3D.new()
+	_gpu_knoten = gpu
 	gpu.position = Vector3(-0.035, gy, 0.065)
 	interior.add_child(gpu)
 	Build.box(gpu, Vector3(0.1, 0.04, 0.31), Vector3.ZERO, Color(0.13, 0.13, 0.15))
@@ -411,13 +425,13 @@ func _g_kuehlung(ix: float) -> void:
 	cpu.display_name = "CPU (Heatspreader)"
 	cpu.position = Vector3(ix + 0.004, 0.35, 0.09)
 	interior.add_child(cpu)
-	Build.box(cpu, Vector3(0.003, 0.045, 0.0375), Vector3.ZERO, Color(0.72, 0.72, 0.7))
+	_cpu_mesh = Build.box(cpu, Vector3(0.003, 0.045, 0.0375), Vector3.ZERO, Color(0.72, 0.72, 0.7))
 	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.034, 0.028), Vector3(0.002, 0, 0), WLP_ALT)
 	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
 	_cpu_form.disabled = true
 	cpu.prompt_cb = func(_p): return _cpu_prompt()
 	cpu.on_interact = func(_p): wlp_bearbeiten()
-	cpu.inspect_cb = func(): return "CPU, Sockel LGA 1700. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
+	cpu.inspect_cb = func(): return ("CPU-Sockel AM5 (LGA 1718), leer. Die Pins sitzen im Sockel: nicht berühren. Goldenes Dreieck an der CPU auf das Dreieck am Rahmen.\n" if not cpu_da else "") + "CPU, Sockel AM5. Der Heatspreader gibt die Wärme über die Wärmeleitpaste an den Kühler ab.\nPaste: %s" % {
 		"alt": "eingetrocknet, rissig, grau-krümelig – leitet kaum noch Wärme",
 		"entfernt": "entfernt, Heatspreader blank (so nicht betreiben!)",
 		"neu": "frisch, dünn und gleichmäßig verteilt",
@@ -457,6 +471,8 @@ func _kuehler_prompt() -> String:
 
 
 func _cpu_prompt() -> String:
+	if not cpu_da:
+		return "CPU-Sockel AM5 (leer) – [E] CPU einsetzen (Dreieck an Dreieck)"
 	match wlp:
 		"alt":
 			return "CPU – [E] alte Wärmeleitpaste mit Isopropanol entfernen"
@@ -466,6 +482,29 @@ func _cpu_prompt() -> String:
 
 
 ## Kühlung (Fall-Vorbereitung, ohne Zeit/Meldung): Staub in Lüftern/Lamellen, Zustand der Paste.
+## CPU im Sockel ein-/ausblenden (Barebone-Montage, ohne Zeit/Meldung).
+func cpu_eingesetzt(da: bool) -> void:
+	cpu_da = da
+	_cpu_mesh.visible = da
+
+
+## Kühler liegt abgenommen neben dem PC (Barebone-Montage, ohne Zeit/Meldung).
+func kuehler_bereitlegen() -> void:
+	kuehler_montiert = false
+	_kuehler.position = KUEHLER_AB
+	_cpu_form.disabled = false
+
+
+## Grafikkarte samt Ausgängen in den Slotblenden ein-/ausblenden (Barebone-Montage).
+func gpu_eingebaut(da: bool) -> void:
+	gpu_da = da
+	_gpu_knoten.visible = da
+	for n in _gpu_rueck:
+		n.visible = da
+		for c in n.find_children("*", "CollisionShape3D", true, false):
+			c.disabled = not da
+
+
 func set_kuehlung(staubig: bool, paste: String) -> void:
 	staub = staubig
 	wlp = paste
@@ -525,6 +564,9 @@ func kuehler_abnehmen() -> void:
 func kuehler_montieren() -> void:
 	if not _im_gehaeuse("kuehler") or kuehler_montiert:
 		return
+	if not cpu_da:
+		Game.msg("Erst die CPU einsetzen.")
+		return
 	kuehler_montiert = true
 	_kuehler.position = KUEHLER_AN
 	_cpu_form.disabled = true
@@ -537,6 +579,10 @@ func kuehler_montieren() -> void:
 
 
 func wlp_bearbeiten() -> void:
+	if not cpu_da:
+		if montage:
+			montage.cpu_einsetzen()
+		return
 	if not _im_gehaeuse("cpu") or kuehler_montiert:
 		return
 	match wlp:
@@ -694,6 +740,8 @@ func _ram_prompt(slot: String) -> String:
 
 
 func _ram_e(slot: String) -> void:
+	if montage and montage.ram_e(slot):
+		return
 	if ram_lose.has(slot) or ram_zustand[slot] != "ab":
 		ram_einrasten(slot)
 		return
@@ -816,10 +864,20 @@ func nic_aktiv() -> Port:
 
 
 func liefert_bild(p: Port) -> bool:
-	return p.video and p.device == self and p.get_meta("gpu", false)
+	# Mit Grafikkarte schaltet das UEFI die iGPU ab; ohne Karte liefern die Mainboard-Ausgänge
+	return p.video and p.device == self and p.get_meta("gpu", false) == gpu_da
 
 
 func _start_post() -> void:
+	if not cpu_da:
+		# Ohne CPU läuft keine Firmware: Lüfter an, Debug-LED CPU
+		state = S.POST
+		t = 0.0
+		beeped = true
+		_kein_post = true
+		debug_led("CPU", true)
+		Game.msg("Lüfter laufen, kein Signalton, kein Bild. Die Debug-LED CPU leuchtet – steckt eine CPU im Sockel?")
+		return
 	if flashback.bios_defekt:
 		# Abgebrochenes BIOS-Update: Netzteil und Lüfter laufen, die Firmware startet nicht
 		state = S.POST
@@ -840,7 +898,7 @@ func _start_post() -> void:
 		_ram_signal()
 		ram_fehler.emit()
 		return
-	if eps_sitzt and not gpu_strom.sitzt:
+	if eps_sitzt and gpu_da and not gpu_strom.sitzt:
 		# Karte ohne Zusatzstrom antwortet nicht: keine Grafikausgabe, POST bleibt hängen
 		state = S.POST
 		t = 0.0
@@ -887,6 +945,8 @@ func bios_taste(code: int) -> void:
 	if state == S.RUNNING and von_stick:
 		if klon:
 			klon.taste(code)
+		elif os_setup:
+			os_setup.taste(code)
 		elif memtest:
 			if code == KEY_ESCAPE:
 				var erg := memtest.ergebnis()
@@ -896,12 +956,16 @@ func bios_taste(code: int) -> void:
 				stick_beenden(true)
 		else:
 			match code:
-				KEY_UP, KEY_DOWN:
-					stick_auswahl = 1 - stick_auswahl
+				KEY_UP:
+					stick_auswahl = (stick_auswahl + 2) % 3
+				KEY_DOWN:
+					stick_auswahl = (stick_auswahl + 1) % 3
 				KEY_ENTER, KEY_KP_ENTER:
 					Game.add_time(Peripherie.boot_zeit(40))
 					if stick_auswahl == 0:
 						memtest = MemTest.new(self)
+					elif stick_auswahl == 2:
+						os_setup = OsSetup.new(self)
 					else:
 						klon = Clonezilla.new(self)
 						klon.starten()
@@ -972,8 +1036,10 @@ func bios_text() -> String:
 			return klon.text()
 		if memtest:
 			return memtest.text()
+		if os_setup:
+			return os_setup.text()
 		var s := "Boot-Stick – Werkzeug wählen:\n\n"
-		var w := ["MemTest86+  (Arbeitsspeicher testen)", "Clonezilla live  (Datenträger klonen)"]
+		var w := ["MemTest86+  (Arbeitsspeicher testen)", "Clonezilla live  (Datenträger klonen)", "Fenster OS Setup  (Betriebssystem installieren)"]
 		for i in w.size():
 			s += "%s %s\n" % [" >" if i == stick_auswahl else "  ", w[i]]
 		return s
@@ -1088,6 +1154,7 @@ func stick_beenden(neustart: bool) -> void:
 	von_stick = false
 	klon = null
 	memtest = null
+	os_setup = null
 	stick_menue = false
 	_off(true)
 	Game.msg("Werkzeug beendet – %s." % ("Neustart" if neustart else "PC aus"))
@@ -1158,6 +1225,11 @@ func _kein_post_aus(meldung: String) -> void:
 
 
 func press_power() -> void:
+	if montage and not montage.frontpanel and state == S.OFF:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Das Gehäusekabel steckt nicht am Frontpanel-Header (F_PANEL).")
+		return
 	if state == S.OFF and has_power() and not netzteil.versorgt_board():
 		_press_anim()
 		Game.add_time(2)
@@ -1270,6 +1342,7 @@ func _boot_pruefen(delta: float) -> void:
 		von_stick = false
 		klon = null
 		memtest = null
+		os_setup = null
 		stick_menue = false
 		bsod = false
 		_absturz_t = 0.0
@@ -1291,6 +1364,8 @@ func _boot_pruefen(delta: float) -> void:
 			klon.zeit(delta)
 		elif memtest:
 			memtest.zeit(delta)
+		elif os_setup:
+			os_setup.zeit(delta)
 	elif state == S.RUNNING and bsod:
 		_bsod_t += delta
 		if _bsod_t > 12.0:
