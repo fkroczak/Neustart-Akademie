@@ -99,7 +99,7 @@ func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
 	var sp: Datentraeger = g.speicher
 	sp.system_hdd = true
 	sp.nvme_da = false
-	sp.ssd = true
+	sp.ssd_fertig()
 	sp.ssd_geklont = true
 	sp.hdd_ausblenden()
 	sp.os_sata_modus = "AHCI"

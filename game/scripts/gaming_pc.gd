@@ -98,6 +98,8 @@ var _wlp_mesh: MeshInstance3D
 var cpu_luefter: CpuLuefter
 var netzteil: Netzteil
 var speicher: Datentraeger
+## Netzteil- und SATA-Kabel als echte Stränge (Stecker einzeln ab- und ansteckbar)
+var verkabelung: NetzteilKabel
 ## UEFI-Setup geöffnet ([F2] beim POST); der POST wartet, bis es verlassen wird
 var bios_offen := false
 ## Seite, die das UEFI-Setup zeigt: "speicher" (Speicherkonfiguration) oder "main" (Uhr, Speicherprofil)
@@ -391,6 +393,11 @@ func _g_side() -> void:
 	gpu_sitz = GpuSitz.new()
 	gpu.add_child(gpu_sitz)
 	gpu_sitz.baue(self)
+	# Netzteil- und SATA-Kabel (ersetzen die einfachen Steckerkästen, übernehmen EPS und 12V-2x6)
+	verkabelung = NetzteilKabel.new()
+	interior.add_child(verkabelung)
+	verkabelung.baue(self, ix)
+	verkabelung.uebernehmen(_eps_mesh.get_parent(), gpu_strom.stecker_clickable())
 	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
 	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
@@ -418,9 +425,6 @@ func _g_stecker(ix: float) -> void:
 	eps.prompt_cb = func(_p): return "EPS-12-V-Stecker (CPU) – %s" % ("sitzt fest" if eps_sitzt else "[E] bis zum Einrasten eindrücken")
 	eps.on_interact = func(_p): eps_einrasten()
 	eps.inspect_cb = func(): return "EPS-12-V-Stecker, 8-polig (4+4), versorgt die CPU über die Spannungswandler.\nCodiert: passt nicht in eine PCIe-6+2-Buchse und umgekehrt.\nZustand: %s" % ("eingerastet" if eps_sitzt else "NICHT eingerastet – Rastnase steht hoch, Stecker sitzt schief")
-	for i in 3:
-		Build.box(interior, Vector3(0.004, 0.004, 0.27), Vector3(ix + 0.02 + i * 0.003, 0.415, 0.03), schwarz)
-	Build.box(interior, Vector3(0.012, 0.33, 0.012), Vector3(ix + 0.022, 0.27, -0.11), schwarz)
 	# ATX-24-Pin vorn rechts am Mainboard (steckt fest)
 	var atx := Clickable.new()
 	atx.display_name = "ATX-24-Pin-Stecker"

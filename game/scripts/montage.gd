@@ -108,6 +108,7 @@ func barebone() -> void:
 	pc.gpu_eingebaut(false)
 	pc.gpu_strom.set_sitzt(false)
 	pc.set_eps(false)
+	pc.verkabelung.eps_ab = true    # Barebone: EPS-Kabel liegt noch lose im Gehäuse
 	pc.speicher.nvme_da = false
 	pc.speicher.nvme_os = false
 	pc.speicher.hdd_ausblenden()
