@@ -222,6 +222,8 @@ func _ready() -> void:
 		_run431.call_deferred()
 	elif Game.auftrag == "4.32":
 		_run432.call_deferred()
+	elif Game.auftrag == "4.33":
+		_run433.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -671,7 +673,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	for b in FensterBefehle.KATALOG:
 		var id: String = FensterBefehle.KATALOG[b][0]
 		if not fos.ist_gebaut(id):
-			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
+			if not id in ["hwmon", "smart", "dsa", "dnsmgmt", "wolke", "geraete", "gpmc", "intranet", "inetmgr", "registrar"]:   # nur an PCs mit Hardware-Monitor, System-HDD bzw. in Admin-Aufträgen (Kapitel 4)
 				fehlt.append(b)
 			continue
 		fos.ausfuehren(b)
@@ -13891,3 +13893,161 @@ func _run432() -> void:
 
 func _check_fortschritt432(medal: String) -> void:
 	check(Auftraege.medaille("4.32") == medal, "Fortschritt gespeichert: 4.32 = %s (%s)" % [medal, Auftraege.medaille("4.32")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.33 „Mails an die neue Adresse kommen zurück“
+func _md_waehlen433(rf: FensterOSFenster, typ: String, wert_anfang: String) -> bool:
+	var t: Tree = rf.get_meta("liste")
+	for it in t.get_root().get_children():
+		if it.get_text(0) == typ and it.get_text(3).begins_with(wert_anfang):
+			it.select(0)
+			return true
+	return false
+
+
+func _md_eintrag433(fos: FensterOS, rf: FensterOSFenster, typ: String, wert_anfang: String, wert: String, prio := 0) -> void:
+	check(_md_waehlen433(rf, typ, wert_anfang), "Domainhafen: %s %s… markiert" % [typ, wert_anfang])
+	(rf.get_meta("felder")["bearbeiten"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["wert"] as LineEdit).text = wert
+	(fe["prio"] as LineEdit).text = str(prio)
+	fe["ok"].pressed.emit()
+
+
+func _md_neu433(fos: FensterOS, rf: FensterOSFenster, typ: String, name: String, wert: String) -> String:
+	(rf.get_meta("felder")["neu"] as Button).pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = d.get_meta("felder")
+	(fe["typ"] as OptionButton).select(KundenMailDns.TYPEN.find(typ))
+	(fe["name"] as LineEdit).text = name
+	(fe["wert"] as LineEdit).text = wert
+	fe["ok"].pressed.emit()
+	var h: String = (fe["hinweis"] as Label).text
+	if h != "":
+		d.schliessen()
+	return h
+
+
+func _run433() -> void:
+	await wait(0.3)
+	var f: Fall433 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var z: KundenMailDns = f.domaene.maildns
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall433 and z.mx_aktuell() == KundenMailDns.MX_ALT and z.spf_ergebnis() == "fail" and not z.alles_ok(), "Auftrag 4.33: MX alt, SPF ohne Wolke 365")
+	check(f.domaene.wolke.alias_zu(FensterMailDns.NEUE_ADRESSE) != "", "Adresse k.berg@berg-partner.de existiert in Wolke 365")
+	for q in Fall433.FRAGEN_433:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	if mode == "keine":
+		f.ask_question("neu")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode != "bronze":
+		var t1: String = await _cmd23(bs, fos, "nslookup -type=mx berg-partner.de")
+		check(f.befund and KundenMailDns.MX_ALT in t1, "nslookup -type=mx: alter Mailanbieter")
+		var t1b: String = await _cmd23(bs, fos, "nslookup -type=txt berg-partner.de")
+		check(KundenMailDns.SPF_ALT in t1b and KundenMailDns.VERIFIZIERUNG in t1b, "nslookup -type=txt: SPF und Überprüfung")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("nslookup -type=mx berg-partner.de")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "4_33_01_nslookup")
+		await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Admin Center geöffnet")
+	_wolke_seite46(wf, "Domänen")
+	var dm: Dictionary = wf.get_meta("domaenen")
+	dm["pruefen"].pressed.emit()
+	var e0: String = (dm["ergebnis"] as Label).text
+	check("Falscher Wert" in e0 and "SPF ohne" in e0 and "Fehlt" in e0, "DNS-Einträge prüfen: MX falsch, SPF falsch, CNAME fehlt")
+	dm["rein"].pressed.emit()
+	check("550 5.1.1" in (dm["ergebnis"] as Label).text, "Testmail von extern: 550 5.1.1 vom alten Anbieter")
+	if mode == "shot":
+		dm["pruefen"].pressed.emit()
+		await _os_bild(fos, "4_33_02_domaenen")
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("dns.domainhafen.de")
+	fos.druecken(KEY_ENTER)
+	var rf: FensterOSFenster = fos.oberstes()
+	check(rf != null and rf.id == "registrar" and f.registrar_offen, "Win+R > dns.domainhafen.de: DNS-Verwaltung")
+	if mode == "shot":
+		await _os_bild(fos, "4_33_03_registrar_alt")
+	_md_eintrag433(fos, rf, "MX", "mx01", KundenMailDns.MX_WOLKE, 0)
+	check(z.mx_aktuell() == KundenMailDns.MX_WOLKE and z.mx_rest() > 0, "MX umgestellt, TTL läuft")
+	if mode == "keine":
+		var h: String = await _md_neu433(fos, rf, "TXT", "@", KundenMailDns.SPF_WOLKE)
+		check(h == "" and z.spf_ergebnis() == "permerror", "Falle: zweiter SPF-Eintrag = permerror")
+		check(_md_waehlen433(rf, "TXT", "MS="), "TXT MS= markiert")
+		(rf.get_meta("felder")["loeschen"] as Button).pressed.emit()
+		check(f.verifizierung_weg and f.malus.size() >= 2, "Falle: Überprüfungs-TXT gelöscht (Abzug)")
+		var wf2: FensterOSFenster = fos.starten("wolke")
+		_wolke_seite46(wf2, "Domänen")
+		wf2.get_meta("domaenen")["rein"].pressed.emit()
+		check("TTL" in (wf2.get_meta("domaenen")["ergebnis"] as Label).text and not f.test_rein, "Sofort getestet: noch alte Antwort (TTL)")
+		if bs.aktiv:
+			bs.verlassen()
+		f.save_doc({"fa": true, "mx": true, "spf": true, "test": true, "neu": true})
+		var rk := f.handover()
+		check(rk["medal"] == "keine" and rk["false_claims"].size() >= 2, "Ohne TTL, doppelter SPF: keine Medaille (%s)" % rk["medal"])
+		_check_fortschritt433("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		_md_eintrag433(fos, rf, "TXT", "v=spf1", KundenMailDns.SPF_WOLKE)
+		var h2: String = await _md_neu433(fos, rf, "CNAME", "autodiscover", KundenMailDns.AUTODISCOVER)
+		check(h2 == "" and z.alles_ok() and z.verifiziert() and z.website_ok(), "SPF geändert, autodiscover angelegt: alle Einträge OK")
+		var h3: String = await _md_neu433(fos, rf, "CNAME", "@", "x.wolke365.de")
+		check("Domänenspitze" in h3, "CNAME auf @ wird abgelehnt")
+		if mode == "shot":
+			await _os_bild(fos, "4_33_04_registrar_neu")
+		await _fenster_schliessen32(fos)
+		var wf3: FensterOSFenster = fos.starten("wolke")
+		_wolke_seite46(wf3, "Domänen")
+		var dm3: Dictionary = wf3.get_meta("domaenen")
+		dm3["rein"].pressed.emit()
+		check("TTL" in (dm3["ergebnis"] as Label).text and not f.test_rein, "Direkt nach der Änderung: alte Antwort im Cache")
+		f.add_time(float(z.mx_rest() + 5))
+		dm3["rein"].pressed.emit()
+		check(f.test_rein and "Zugestellt" in (dm3["ergebnis"] as Label).text, "Nach der TTL: Testmail von extern zugestellt")
+		dm3["raus"].pressed.emit()
+		check(f.test_raus and "pass" in (dm3["ergebnis"] as Label).text, "Testmail nach extern: SPF pass")
+		if mode == "shot":
+			await _os_bild(fos, "4_33_05_test")
+	else:
+		f.add_time(float(z.mx_rest() + 5))
+	if bs.aktiv:
+		bs.verlassen()
+	check(f._behoben(), "MX wirkt nach der TTL")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "mx": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur MX, ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt433("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": true, "mx": true, "spf": true, "cname": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.33: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt433(r["medal"])
+	if mode == "shot":
+		await _shot("4_33_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt433(medal: String) -> void:
+	check(Auftraege.medaille("4.33") == medal, "Fortschritt gespeichert: 4.33 = %s (%s)" % [medal, Auftraege.medaille("4.33")])
