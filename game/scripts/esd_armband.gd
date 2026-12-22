@@ -37,6 +37,7 @@ func _ready() -> void:
 static func zuruecksetzen() -> void:
 	angelegt = false
 	_traeger = null
+	EsdLadung.zuruecksetzen()
 
 
 func umschalten() -> void:

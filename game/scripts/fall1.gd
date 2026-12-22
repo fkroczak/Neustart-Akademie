@@ -67,6 +67,7 @@ var cur = null
 var unplugged_since := {}
 var doc := {}
 var malus: Array = []
+var schaden_gemeldet := false   ## selbst verursachten Schaden (Schadenskasse) dem Kunden offen gesagt
 var events: Array = []
 var result: Dictionary = {}
 var _pc_tip_shown := false
@@ -243,6 +244,8 @@ func talk_customer() -> void:
 	else:
 		if _ursache_bekannt() and not informed:
 			opts.append(["Kunden über die Fehlerursache informieren", inform])
+		if not Schadenskasse.eintraege().is_empty() and not schaden_gemeldet:
+			opts.append(["Kunden offen sagen, was in der Werkstatt beschädigt wurde", _schaden_melden])
 		var lbl := "> Gerät übergeben und abrechnen"
 		if Game.pc.state != OfficePC.S.OFF:
 			lbl += "   (Achtung: Der PC läuft noch!)"
@@ -281,6 +284,17 @@ func inform() -> void:
 	talk_customer()
 
 
+func _schaden_melden() -> void:
+	schaden_gemeldet = true
+	add_time(90)
+	var l: Array = []
+	for e in Schadenskasse.eintraege():
+		l.append("%s (%s)" % [e["teil"], e["ursache"]])
+	log_event("Kunden über selbst verursachten Schaden informiert")
+	last_line = "„Gut, dass Sie es mir direkt sagen. Ersetzen Sie das bitte auf Ihre Kosten.“\n\nNotiz: Offen angesprochen: %s. Die Werkstatt trägt %d €." % ["; ".join(l), Schadenskasse.summe()]
+	talk_customer()
+
+
 func handover_dialog() -> void:
 	Game.hud.show_dialog("Übergabe", "Gerät jetzt übergeben und abrechnen? Danach wird der Fall bewertet.",
 		[["Ja, übergeben", handover], ["Abbrechen", talk_customer]], kunde()["kuerzel"], "Abrechnung")
@@ -292,6 +306,8 @@ func handover() -> Dictionary:
 	add_time(60)
 	log_event("Übergabe und Abrechnung")
 	finished = true
+	Schadenskasse.abrechnen(self, schaden_gemeldet)
+	Schadenskasse.zuruecksetzen()
 	result = evaluate()
 	if FreiesSpiel.aktiv():
 		# Freies Spiel: Lohn in die Werkstattkasse, danach kommt der nächste Kunde

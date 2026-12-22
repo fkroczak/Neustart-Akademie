@@ -138,7 +138,11 @@ func _objective() -> String:
 			return "Netzteil messen: ATX-24-Pin an den Netzteiltester, Netzkabel rein, Werte ablesen."
 		if not pc.verkabelung.gesteckt().is_empty():
 			return "+12 V außerhalb der Toleranz: Netzteil tauschen. Erst alle Netzteilstecker abziehen: %s." % ", ".join(pc.verkabelung.gesteckt())
+		if not pc.schrauben.alle_lose("netzteil"):
+			return "Netzteil tauschen: die vier Schrauben hinten am Netzteil lösen."
 		return "Alle Stecker ab: Netzteil tauschen (Ersatz-Netzteil in der Schublade „Ersatzteile“)."
+	if not pc.schrauben.alle_fest("netzteil"):
+		return "Neues Netzteil hinten mit vier Schrauben festziehen."
 	if not pc.verkabelung.offen().is_empty():
 		return "Neues Netzteil anschließen und alles einrasten: %s." % ", ".join(pc.verkabelung.offen())
 	if pc.side_open:
@@ -176,7 +180,11 @@ func _tipp_text() -> String:
 			return "Gemessen. Vor dem Tausch wieder Netzstecker ziehen."
 		if not pc.verkabelung.gesteckt().is_empty():
 			return "Vor dem Tausch alle Netzteilstecker abziehen [R]: %s." % ", ".join(pc.verkabelung.gesteckt())
+		if not pc.schrauben.alle_lose("netzteil"):
+			return "PC drehen [R], damit du an die Rückseite kommst, und die vier Netzteilschrauben mit dem Schraubendreher lösen [E]. Die Magnetmatte aus „Werkzeug“ verhindert, dass Schrauben wegrollen."
 		return "Schraubendreher und Ersatz-Netzteil holen, dann das Netzteil tauschen [E]."
+	if not pc.schrauben.alle_fest("netzteil"):
+		return "Netzteilschrauben festziehen: [E] halten, die Anzeige steigt – im grünen Bereich loslassen. Zu früh = locker, zu spät = überdreht."
 	if not pc.verkabelung.offen().is_empty():
 		return "Jeden Stecker aufsetzen [E] und mit [E] bis zum Klick eindrücken: %s." % ", ".join(pc.verkabelung.offen())
 	if pc.side_open:

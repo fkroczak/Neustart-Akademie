@@ -106,6 +106,8 @@ func set_verschmort(v: bool) -> void:
 
 func set_sitzt(s: bool) -> void:
 	sitzt = s
+	if s and pc and pc.verkabelung:
+		pc.verkabelung.gpu_ab = false
 	if _stecker:
 		_stecker.position = Vector3(0, 0.0 if s else 0.002, 0)
 		_stecker.rotation_degrees.x = 0.0 if s else 4.0
