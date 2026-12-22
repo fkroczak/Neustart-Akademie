@@ -164,6 +164,8 @@ func _ready() -> void:
 		_run420.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
+	elif Game.auftrag == "5.10":
+		_run510.call_deferred()
 	elif Game.auftrag == "6.7":
 		_run67.call_deferred()
 	else:
@@ -10374,3 +10376,102 @@ func _gp_waehlen420(gp: FensterOSFenster, meta: String) -> bool:
 
 func _check_fortschritt420(medal: String) -> void:
 	check(Auftraege.medaille("4.20") == medal, "Fortschritt gespeichert: 4.20 = %s (%s)" % [medal, Auftraege.medaille("4.20")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.10 „Neuer Platz im Netz quälend langsam“
+
+func _run510() -> void:
+	await wait(0.3)
+	var f: Fall510 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var net: Netzwerk = Game.net
+	check(f is Fall510 and f.port == 5 and net.port_modus.get(5, "") == "100-voll", "Auftrag 5.10: Switch-Port 5 fest 100/voll")
+	for q in Fall510.FRAGEN_510:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.0)
+	var st: Dictionary = net.pc_status(pc)
+	check(st["link"] and st["mbit"] == 100 and st["duplex"] == "Halb", "PC: Link mit 100 Mbit/s Halbduplex")
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	check("Antwort von 10.20.0.10" in _cmd23(bs, fos, "ping fs01"), "ping fs01 geht")
+	if gm:
+		var t0 := _cmd23(bs, fos, "robocopy \\\\fs01\\images C:\\images win11.wim")
+		check(f.vorher and "1,7 MB/Sek." in t0 and "Wiederholung" in t0, "robocopy: 1,7 MB/s mit Wiederholungen (%s)" % t0.right(60))
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			_cmd23(bs, fos, "cls")
+			bs.tippen("robocopy \\\\fs01\\images C:\\images win11.wim")
+			bs.taste(KEY_ENTER, true)
+			await _os_bild(fos, "5_10_01_robocopy")
+			Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.switch_konsole()
+	check(f.konsole_gelesen and "fest 100/voll" in Game.hud.dialog_text.text and "FCS-Fehler" in Game.hud.dialog_text.text, "Switch-Konsole: Port 5 fest, FCS-Fehler")
+	if mode == "shot":
+		await _shot("5_10_02_konsole")
+	if mode == "keine":
+		f.ask_question("nic")
+		f._setzen("1000-voll")
+		await wait(0.4)
+		check(not net.pc_status(pc)["link"] and f.fest_1000 and not f._behoben(), "Fest 1000: kein Link")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "nic": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2 and f.malus.size() == 2, "Fest 1000, Karte behauptet: keine Medaille (%s, %s, %s)" % [r0["medal"], r0["false_claims"], f.malus])
+		_check_fortschritt510("keine")
+		_finish()
+		return
+	f._setzen("auto")
+	await wait(0.4)
+	st = net.pc_status(pc)
+	check(f._behoben() and st["mbit"] == 1000 and st["duplex"] == "Voll", "Autonegotiation: 1 GBit/s Vollduplex")
+	if mode == "silber":
+		f.switch_neustart()
+		check(net.port_modus[5] == "100-voll" and not f._behoben() and f.malus.size() == 1, "Neustart ohne Speichern: wieder fest 100/voll")
+		f.switch_konsole()
+		f._setzen("auto")
+	if gm:
+		f.speichern()
+		check(f.gespeichert_modus == "auto", "Konfiguration gespeichert")
+		if mode == "shot":
+			await _shot("5_10_03_konsole_ok")
+	Game.hud.close_dialog()
+	await wait(0.4)
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt510("bronze")
+		_finish()
+		return
+	f.on_monitor_click(wb.monitor)
+	var t1 := _cmd23(bs, fos, "robocopy \\\\fs01\\images C:\\images win11.wim")
+	check(f.nachher and "112,4 MB/Sek." in t1, "robocopy nachher: 112,4 MB/s")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "speichern": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt510(r["medal"])
+	if mode == "shot":
+		await _shot("5_10_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt510(medal: String) -> void:
+	check(Auftraege.medaille("5.10") == medal, "Fortschritt gespeichert: 5.10 = %s (%s)" % [medal, Auftraege.medaille("5.10")])
