@@ -127,7 +127,12 @@ static func _benutzer(os, f: FensterOSFenster, seite: VBoxContainer, w: KundenWo
 		var u: String = gewaehlt.call()
 		if u != "":
 			kennwort_dialog(os, u))
-	seite.add_child(FensterKonsolen._knopfleiste([k_n, k_k]))
+	var k_c := FensterOSFenster.knopf("Kalender")
+	k_c.pressed.connect(func():
+		var u: String = gewaehlt.call()
+		if u != "":
+			FensterKalender.oeffnen(os, u))
+	seite.add_child(FensterKonsolen._knopfleiste([k_n, k_k, k_c]))
 
 
 static func _lizenzen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:

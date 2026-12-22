@@ -207,6 +207,8 @@ func _ready() -> void:
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
 		_run427.call_deferred()
+	elif Game.auftrag == "4.28":
+		_run428.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -12782,3 +12784,96 @@ func _run427() -> void:
 
 func _check_fortschritt427(medal: String) -> void:
 	check(Auftraege.medaille("4.27") == medal, "Fortschritt gespeichert: 4.27 = %s (%s)" % [medal, Auftraege.medaille("4.27")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.28 „Assistentin soll meinen Kalender pflegen“
+
+func _run428() -> void:
+	await wait(0.3)
+	var f: Fall428 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	check(f is Fall428 and w.kalender_stufe("k.berg", "s.lorenz") == KundenWolke.KALENDER_STANDARD, "Auftrag 4.28: s.lorenz sieht bei k.berg nur frei/gebucht")
+	for q in Fall428.FRAGEN_428:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("voll")
+		bs.verlassen()
+		f.save_doc({"fa": true, "stell": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Stellvertretung behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt428("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, "k.berg"), "k.berg in Aktive Benutzer")
+	if mode == "bronze":
+		_finde(wf, Button, "E-Mail-Einstellungen").pressed.emit()
+		var dm: FensterOSFenster = fos.oberstes()
+		var fm: Dictionary = dm.get_meta("felder")
+		var wer0: OptionButton = fm["wer"]
+		for i in wer0.item_count:
+			if wer0.get_item_text(i).begins_with("s.lorenz@"):
+				wer0.select(i)
+		fm["recht_speichern"].pressed.emit()
+		dm.schliessen()
+		check(f._voll() and f.malus.size() >= 1, "Vollzugriff aufs Postfach (Falle): Abzug")
+	else:
+		_finde(wf, Button, "Kalender").pressed.emit()
+		var d: FensterOSFenster = fos.oberstes()
+		check(d != null and d.id == "wolke_kalender" and f.kalender_gesehen, "Dialog Kalenderberechtigungen offen")
+		var fe: Dictionary = d.get_meta("felder")
+		var wer: OptionButton = fe["wer"]
+		for i in wer.item_count:
+			if wer.get_item_text(i).begins_with("s.lorenz@"):
+				wer.select(i)
+				wer.item_selected.emit(i)
+		fe["stufe"].select(4 if gm else 3)
+		fe["privat"].button_pressed = false
+		fe["speichern"].pressed.emit()
+		check(w.kalender_stufe("k.berg", "s.lorenz") == (4 if gm else 3) and "s.lorenz@kanzlei-berg.de: " in fe["liste"].text, "Kalenderberechtigung gespeichert")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_28_01_kalender")
+		d.schliessen()
+	bs.verlassen()
+	f.termin_testen()
+	Game.hud.close_dialog()
+	check(f.getestet, "Testtermin angelegt")
+	if mode == "bronze":
+		check(f.privat_gesehen, "Vollzugriff: Assistentin sieht private Termine")
+		f.save_doc({"fa": true, "voll": true, "test": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Vollzugriff statt Kalenderrecht: nur Bronze (%s)" % rb["medal"])
+		_check_fortschritt428("bronze")
+		_finish()
+		return
+	check(not f.privat_gesehen, "Private Termine bleiben verborgen")
+	f.save_doc({"fa": true, "stell": gm, "bearb": not gm, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.28: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt428(r["medal"])
+	if mode == "shot":
+		await _shot("4_28_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt428(medal: String) -> void:
+	check(Auftraege.medaille("4.28") == medal, "Fortschritt gespeichert: 4.28 = %s (%s)" % [medal, Auftraege.medaille("4.28")])
