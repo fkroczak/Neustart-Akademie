@@ -134,6 +134,7 @@ var gpu_treiber: Grafiktreiber = null
 ## Treiber des Onboard-Netzwerkcontrollers mit fehlerhaftem Update (Auftrag 3.4); null = stabil
 var netz_treiber: NetzTreiber = null
 ## Wiederherstellungsumgebung (Automatische Reparatur, Starteinstellungen) oder null
+var chipsatz = null   ## Chipsatz (Auftrag 3.7), sonst null
 var winre: Wiederherstellung = null
 ## Abgesicherter Modus: "" normal, "minimal", "netzwerk" (mit Netzwerktreibern), "cmd"
 var abgesichert := ""

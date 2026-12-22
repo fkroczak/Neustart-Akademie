@@ -72,6 +72,8 @@ func _ready() -> void:
 		_run35.call_deferred()
 	elif Game.auftrag == "3.6":
 		_run36.call_deferred()
+	elif Game.auftrag == "3.7":
+		_run37.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -3046,6 +3048,7 @@ func _devmgmt23(fos: FensterOS, text: String) -> Array:
 			stapel.append(c)
 	if gefunden:
 		gefunden.select(0)
+		baum.scroll_to_item(gefunden)
 	return [dm, baum, gefunden]
 
 
@@ -4829,3 +4832,143 @@ func _run36() -> void:
 
 func _check_fortschritt36(medal: String) -> void:
 	check(Auftraege.medaille("3.6") == medal, "Fortschritt gespeichert: 3.6 = %s (%s)" % [medal, Auftraege.medaille("3.6")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.7 „Gerät unbekannt“
+
+func _run37() -> void:
+	await wait(0.3)
+	var f: Fall37 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var c: Chipsatz = pc.chipsatz
+	check(f is Fall37 and c != null and not c.installiert, "Auftrag 3.7: Chipsatztreiber fehlt")
+	for q in Fall37.FRAGEN_37:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.has_keyboard(), "Tastatur an USB")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and "petersen" in m2.status_text(), "Desktop (petersen)")
+	if mode == "keine":
+		f.ask_question("booster")
+		f.booster_laden()
+		Game.hud.close_dialog()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "booster": true, "defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ohne Treiber: keine Medaille (%s)" % r0["medal"])
+		check(r0["false_claims"].size() == 2 and f.malus.size() >= 2, "„Booster“ und „Mainboard defekt“ falsch, Fangfrage und Booster kosten Punkte (%s)" % [f.malus])
+		_check_fortschritt37("keine")
+		_finish()
+		return
+	f.on_monitor_click(m2)
+	var dm: Array = _devmgmt23(fos, "SM-Bus-Controller")
+	check(dm[2] != null and "(!)" in dm[2].get_text(0) and dm[2].get_parent().get_text(0) == "Andere Geräte", "Geräte-Manager: (!) SM-Bus-Controller unter „Andere Geräte“")
+	check(_devmgmt23(fos, "PCI-Gerät")[2] != null, "Geräte-Manager: (!) PCI-Gerät")
+	await _fenster_schliessen32(fos)
+	await get_tree().process_frame
+	dm = _devmgmt23(fos, "SM-Bus-Controller")
+	if gm:
+		_knopf32(dm[0], "Eigenschaften")
+		check(c.hwid_gelesen and fos.oberstes() != null, "Eigenschaften > Details: Hardware-IDs gelesen")
+		if mode == "shot":
+			await _os_bild(fos, "3_7_01_hardware_ids")
+	else:
+		_knopf32(dm[0], "Treiber aktualisieren")
+		check(not c.installiert and fos.oberstes() != null, "Treiber aktualisieren ohne Stick: kein Treiber")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.werkzeug_nehmen("Boot-Stick")
+	if gm:
+		f.pci_ids()
+		check(f.nachgeschlagen and "Arkon" in Game.hud.dialog_text.text, "PCI ID Repository: VEN_1F2A = Arkon, Chipsatz")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			Game.hud.show_help(false)
+			await wait(0.3)
+			await _shot("3_7_02_pci_ids")
+			Engine.time_scale = 4.0
+		Game.hud.close_dialog()
+		f.paket_laden(Chipsatz.PAKET)
+	else:
+		f.paket_laden(Chipsatz.PAKET_ALT)
+	Game.hud.close_dialog()
+	check(pc.port_frei_aktion(pc.port("usb3_1")) and pc.boot_stick != null, "Werkstatt-Stick eingesteckt")
+	f.on_monitor_click(m2)
+	dm = _devmgmt23(fos, "SM-Bus-Controller")
+	_knopf32(dm[0], "Treiber aktualisieren")
+	if not gm:
+		check(not c.installiert and c.falsches_paket, "Altes Paket (B450) kennt die Hardware-ID nicht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.paket_laden(Chipsatz.PAKET)
+		f.on_monitor_click(m2)
+		dm = _devmgmt23(fos, "SM-Bus-Controller")
+		_knopf32(dm[0], "Treiber aktualisieren")
+	check(c.installiert and c.neustart_noetig, "Chipsatztreiber 7.04 installiert, Neustart erforderlich")
+	await _fenster_schliessen32(fos)
+	dm = _devmgmt23(fos, "Arkon SMBus")
+	check(dm[2] != null and "(!)" in dm[2].get_text(0) and dm[2].get_parent().get_text(0) == "Systemgeräte", "Vor dem Neustart: Code 14 unter „Systemgeräte“")
+	if mode == "shot":
+		await _os_bild(fos, "3_7_03_code14")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.stick_abziehen()
+	pc.request_restart()
+	check(await _warte34(func(): return pc.state != OfficePC.S.RUNNING, 30.0), "Neustart läuft")
+	check(await wait_state(OfficePC.S.RUNNING, 90.0) and not c.neustart_noetig and c.fertig(), "Nach dem Neustart: Chipsatzgeräte betriebsbereit")
+	await wait(1.0)
+	f.on_monitor_click(m2)
+	dm = _devmgmt23(fos, "Arkon SMBus")
+	check(dm[2] != null and not "(!)" in dm[2].get_text(0) and c.nachkontrolle and _devmgmt23(fos, "Andere Geräte")[2] == null, "Geräte-Manager ohne Warnsymbole")
+	if mode == "shot":
+		await _os_bild(fos, "3_7_04_geraete_ok")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (1)")
+	if mode != "bronze":
+		pc.press_power()
+		check(await wait_state(OfficePC.S.RUNNING, 90.0), "Zweiter Start bis zum Desktop")
+		await wait(1.0)
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren (2)")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Medaille Bronze (%s)" % rb["medal"])
+		_check_fortschritt37("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "hwid": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.7: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt37(r["medal"])
+	if mode == "shot":
+		await _shot("3_7_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt37(medal: String) -> void:
+	check(Auftraege.medaille("3.7") == medal, "Fortschritt gespeichert: 3.7 = %s (%s)" % [medal, Auftraege.medaille("3.7")])
