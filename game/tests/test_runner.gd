@@ -2207,14 +2207,46 @@ func _paste_minispiel15(pc: GamingPC) -> void:
 				s.wischen(x, y, 1.0, true)
 	a._boden()
 	check(s.rueckstand() < 0.02 and s.boden_sauber, "Mit Isopropanol sauber (%.1f %%), Kühlerboden abgewischt" % (s.rueckstand() * 100))
+	a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+	check(a.modus_auftrag == "frei", "Auftragen beginnt im freien Modus ohne Vorlagen")
+	a.auftrag_modus("test")
+	a.menge = 0.2
+	a.vergleich_starten()
+	check(a.vergleich_laeuft(), "Mustervergleich läuft im Hintergrund")
+	var bis := Time.get_ticks_msec() + 90000
+	while a.vergleich_laeuft() and Time.get_ticks_msec() < bis:
+		await get_tree().process_frame
+	var q := {}
+	for r in a.vergleich:
+		q[r.art] = r.qualitaet
+	check(q.size() == Waermeleitpaste.MUSTER.size(), "Alle %d Muster getestet" % q.size())
+	check(q.get("ring", 100.0) < 86.0 and q.get("x", 0.0) >= 94.0 and q.get("punkt", 0.0) >= 86.0, "Vergleich: X %d %%, Punkt %d %%, Ring %d %%" % [roundi(q.get("x", 0.0)), roundi(q.get("punkt", 0.0)), roundi(q.get("ring", 0.0))])
+	check(s.volumen() < 0.01, "Mustertest lässt die eigene CPU unverändert")
 	if mode == "shot":
-		a.muster("x")
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		a.muster_zeigen("ring")
 		await wait(0.3)
-		await _shot("1_5_05_paste_x")
-		a._abwischen()
-	else:
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		await _shot("1_5_05_muster_test")
+	a.auftrag_modus("frei")
+	a._werkzeug("spatel")
+	a._schicht(0.05)
+	s.deponieren(0, -14, 85.0, 1.5)
+	var ladung := 0.0
+	for y in range(-17, 18, 4):
+		ladung = s.spachteln(Vector2(-19, y - 3), Vector2(-19, y + 1), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+		ladung = s.spachteln(Vector2(-19, y), Vector2(19, y), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+	s.spatel_absetzen(Vector2(0, 18), ladung)
+	var bedeckt := 0
+	for i in s.h.size():
+		if Waermeleitpaste.IHS[i] and s.h[i] > 0.03:
+			bedeckt += 1
+	check(float(bedeckt) / Waermeleitpaste.IHS_N > 0.8 and absf(s.volumen() - 85.0) < 1.0, "Spatel verteilt frei: %d %% des Deckels, Menge bleibt %d mm³" % [roundi(100.0 * bedeckt / Waermeleitpaste.IHS_N), roundi(s.volumen())])
+	if mode == "shot":
+		a._maus = Vector2(6, 2)
+		a._werte()
+		a._schmutz = true
+		await wait(0.3)
+		await _shot("1_5_05_frei_spatel")
+	a._abwischen()
 	a.menge = 0.2
 	a.muster("x")
 	check(absf(s.gramm() - 0.2) < 0.005, "X mit 0,2 g aufgetragen (%.3f g)" % s.gramm())
