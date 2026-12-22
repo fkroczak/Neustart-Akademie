@@ -24,6 +24,7 @@ const KATALOG := {
 	"fsmgmt.msc": ["fsmgmt", "Freigegebene Ordner", "ordner", 5],
 	"mstsc": ["mstsc", "Remotedesktopverbindung", "monitor", 6],
 	"desk.cpl": ["desk", "Anzeigeeinstellungen", "monitor", 6],
+	"intl.cpl": ["intl", "Sprache und Region", "zahnrad", 6],
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
 	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],
 	"fenstersicherheit": ["sicherheit", "Fenster-Sicherheit", "info", 3],

@@ -26,6 +26,7 @@ static func registrieren(os) -> void:
 	os.app_fabriken["srvfs"] = func(o): return FensterAD.freigaben(o)
 	os.app_fabriken["explorer"] = func(o): return oeffnen(o, "explorer")
 	os.app_fabriken["desk"] = func(o): return _anzeige(o)
+	os.app_fabriken["intl"] = func(o): return _sprache(o)
 	os.app_fabriken["projizieren"] = func(o): return _projizieren(o)
 
 
@@ -533,6 +534,41 @@ static func _anzeige(os) -> FensterOSFenster:
 		knoepfe.append(b)
 	f.inhalt.add_child(_knopfleiste(knoepfe.slice(0, 2)))
 	f.inhalt.add_child(_knopfleiste(knoepfe.slice(2, 4)))
+	return f
+
+
+const LAYOUT_NAMEN := {"DEU": "Deutsch (Deutschland) – Tastatur Deutsch", "ENG": "Englisch (USA) – Tastatur US"}
+
+
+## Sprache und Region (intl.cpl): installierte Tastaturlayouts, Entfernen.
+static func _sprache(os) -> FensterOSFenster:
+	var f := FensterOSFenster.new("Sprache und Region", "zahnrad")
+	f.custom_minimum_size = Vector2(560, 0)
+	f.text("Zeit und Sprache > Sprache und Region", 15, AKZENT)
+	f.text("Bevorzugte Sprachen und Tastaturen (Reihenfolge = Standard):")
+	if Game.fall and Game.fall.has_method("layouts_gelesen"):
+		Game.fall.layouts_gelesen(os.layouts.duplicate())
+	for l in os.layouts:
+		var kennung: String = l
+		var zeile := HBoxContainer.new()
+		zeile.add_theme_constant_override("separation", 10)
+		zeile.add_child(_label("   %s%s" % [LAYOUT_NAMEN.get(kennung, kennung), "   (aktiv)" if kennung == os.layout else ""], 13, TEXT, 380))
+		if os.layouts.size() > 1:
+			var weg := FensterOSFenster.knopf("Entfernen")
+			weg.pressed.connect(func():
+				os.layouts.erase(kennung)
+				if os.layout == kennung:
+					os.layout = os.layouts[0]
+				Game.add_time(10)
+				if Game.fall:
+					Game.fall.log_event("Tastaturlayout entfernt: " + LAYOUT_NAMEN.get(kennung, kennung))
+					if Game.fall.has_method("layout_entfernt"):
+						Game.fall.layout_entfernt(kennung)
+				os._aktualisieren()
+				f.schliessen())
+			zeile.add_child(weg)
+		f.inhalt.add_child(zeile)
+	f.text("Wechseln: Win+Leertaste oder Alt+Umschalt. Ist nur ein Layout installiert, wechselt nichts versehentlich.", 12, Color(0.4, 0.4, 0.45))
 	return f
 
 

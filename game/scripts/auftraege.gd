@@ -43,8 +43,9 @@ const KATALOG := [
 	{"id": "5.4", "kapitel": 5, "titel": "„Das ganze Netz steht“", "richtzeit": 30, "spielbar": true},
 	{"id": "6.1", "kapitel": 6, "titel": "„Drucker druckt nicht mehr“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.2", "kapitel": 6, "titel": "„Zweiter Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": true},
-	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 25, "spielbar": false},
-	{"id": "6.4", "kapitel": 6, "titel": "„Dockingstation lädt das Notebook nicht“", "richtzeit": 20, "spielbar": false},
+	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 20, "spielbar": true},
+	{"id": "6.4", "kapitel": 6, "titel": "„Tastatur schreibt z statt y“", "richtzeit": 15, "spielbar": true},
+	{"id": "6.5", "kapitel": 6, "titel": "„Dockingstation lädt das Notebook nicht“", "richtzeit": 20, "spielbar": false},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",

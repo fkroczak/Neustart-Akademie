@@ -102,6 +102,10 @@ func _ready() -> void:
 		_run61.call_deferred()
 	elif Game.auftrag == "6.2":
 		_run62.call_deferred()
+	elif Game.auftrag == "6.3":
+		_run63.call_deferred()
+	elif Game.auftrag == "6.4":
+		_run64.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -6598,3 +6602,168 @@ func _shot_monitore62(name: String) -> void:
 
 func _check_fortschritt62(medal: String) -> void:
 	check(Auftraege.medaille("6.2") == medal, "Fortschritt gespeichert: 6.2 = %s (%s)" % [medal, Auftraege.medaille("6.2")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.3 „Scannen in den Ordner geht nicht“
+
+func _run63() -> void:
+	await wait(0.3)
+	var f: Fall63 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var dr: Drucker = Game.net.drucker
+	check(f is Fall63 and dr != null and dr.scan_kennwort != dr.server_kennwort, "Auftrag 6.3: Kennwort des Scan-Kontos am Server neu, am Gerät alt")
+	for q in Fall63.FRAGEN_63:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "safe"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	check(not dr.scannen(), "Testscan vorher: Fehler 0x2F")
+	if mode == "keine":
+		f.ask_question("jeder")
+		f.save_doc({"fa": true, "jeder": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "„Jeder“ statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt63("keine")
+		_finish()
+		return
+	if gm:
+		dr.protokoll_zeigen()
+		check(f.protokoll_gelesen, "Scan-Protokoll: STATUS_LOGON_FAILURE gelesen")
+		if mode == "shot":
+			var ziel: Vector3 = dr.global_position + Vector3(0, 0.95, 0)
+			var stand := Vector3(ziel.x + 1.0, 0, ziel.z - 0.3)
+			Game.hud.close_dialog()
+			Game.hud.show_help(false)
+			aim(stand, ziel)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			aim(stand, ziel)
+			await _shot("6_3_00_mfp")
+			dr.protokoll_zeigen()
+			await _shot("6_3_01_protokoll")
+		Game.hud.close_dialog()
+	f.weboberflaeche()
+	if mode == "shot":
+		await _shot("6_3_02_weboberflaeche")
+	f.verbindung_testen()
+	check(not f.test_ok, "Verbindungstest vorher: Anmeldung fehlgeschlagen")
+	f.kennwort_eintragen()
+	check(f._behoben(), "Kennwort im Scan-Ziel aktualisiert")
+	Game.hud.close_dialog()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt63("bronze")
+		_finish()
+		return
+	f.verbindung_testen()
+	check(dr.scannen() and f.test_ok and dr.scans == 1, "Verbindungstest und Testscan erfolgreich")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt63(r["medal"])
+	if mode == "shot":
+		await _shot("6_3_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt63(medal: String) -> void:
+	check(Auftraege.medaille("6.3") == medal, "Fortschritt gespeichert: 6.3 = %s (%s)" % [medal, Auftraege.medaille("6.3")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.4 „Tastatur schreibt z statt y“
+
+func _run64() -> void:
+	await wait(0.3)
+	var f: Fall64 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	for q in Fall64.FRAGEN_64:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	check(fos.layouts == ["DEU", "ENG"] and fos.layout == "ENG", "Auftrag 6.4: Layout Englisch (USA) aktiv")
+	var t0 := _cmd23(bs, fos, "ipconfig /all")
+	check(f.nachgestellt and "&all" in t0, "Getippt „ipconfig /all“, angekommen „ipconfig &all“")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		bs.tippen("yz öäü")
+		await _os_bild(fos, "6_4_01_eng")
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("neu")
+		bs.verlassen()
+		f.save_doc({"fa": true, "tausch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Tastaturtausch statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt64("keine")
+		_finish()
+		return
+	# Win+Leertaste
+	bs.taste(KEY_META, true)
+	bs.taste(KEY_SPACE, true)
+	bs.taste(KEY_META, false)
+	await wait(0.2)
+	check(fos.layout == "DEU" and f._behoben(), "Win+Leertaste: Layout Deutsch")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur umgeschaltet, Layout bleibt installiert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt64("bronze")
+		_finish()
+		return
+	var sp: FensterOSFenster = fos.starten("intl")
+	await wait(0.2)
+	check(sp != null and f.befund_eng, "intl.cpl: Deutsch und Englisch (USA) installiert")
+	if mode == "shot":
+		await _os_bild(fos, "6_4_02_sprache")
+	var knoepfe: Array = sp.find_children("*", "Button", true, false).filter(func(k): return k.text == "Entfernen")
+	(knoepfe[1] as Button).pressed.emit()   # zweite Zeile: Englisch (USA)
+	await wait(0.2)
+	check(fos.layouts == ["DEU"] and f.entfernt and f._sauber(), "Englisch (USA) entfernt, nur noch Deutsch")
+	# Alt+Umschalt wechselt jetzt nicht mehr
+	var e := InputEventKey.new()
+	e.pressed = true
+	e.keycode = KEY_SHIFT
+	e.physical_keycode = KEY_SHIFT
+	e.alt_pressed = true
+	fos.taste_event(e)
+	check(fos.layout == "DEU", "Alt+Umschalt: kein Wechsel mehr")
+	var t1 := _cmd23(bs, fos, "ipconfig /all")
+	check(f.getestet and "Physische Adresse" in t1, "Test: „ipconfig /all“ richtig angekommen")
+	if mode == "shot":
+		await _os_bild(fos, "6_4_03_deu")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt64(r["medal"])
+	if mode == "shot":
+		await _shot("6_4_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt64(medal: String) -> void:
+	check(Auftraege.medaille("6.4") == medal, "Fortschritt gespeichert: 6.4 = %s (%s)" % [medal, Auftraege.medaille("6.4")])
