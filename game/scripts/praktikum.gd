@@ -60,7 +60,7 @@ const STATIONEN := [
 	{"nr": 17, "gruppe": "Sicherheit", "titel": "Verschlüsselung (Caesar)", "ort": "spiel", "pflicht": true, "uebung": "", "app": "caesar",
 		"kurz": "Einen Satz mit der Caesar-Verschlüsselung ver- und entschlüsseln.",
 		"lern": "Caesar verschiebt jeden Buchstaben um eine feste Zahl im Alphabet (zyklisch), andere Zeichen bleiben. Sie ist leicht zu knacken, zeigt aber das Grundprinzip. Echte Verschlüsselung nutzt starke, schlüsselbasierte Verfahren."},
-	{"nr": 18, "gruppe": "Abschluss", "titel": "Feedbackbogen", "ort": "spiel", "pflicht": true, "uebung": "",
+	{"nr": 18, "gruppe": "Abschluss", "titel": "Feedbackbogen", "ort": "spiel", "pflicht": true, "uebung": "", "app": "feedback",
 		"kurz": "Rückmeldung zum Praktikum geben.",
 		"lern": "Zum Abschluss gibst du Rückmeldung zu Kenntnissen, Interesse und zum Verlauf des Praktikums. Das hilft, das Praktikum für die nächsten Praktikanten zu verbessern."},
 ]

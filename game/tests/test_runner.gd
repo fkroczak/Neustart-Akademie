@@ -20,6 +20,7 @@ func _ready() -> void:
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	Praktikum.pfad = "user://test_praktikum.cfg"
+	Feedbackbogen.pfad = "user://test_feedback.cfg"
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
 		return
@@ -925,6 +926,25 @@ func _praktikum_test() -> void:
 	lk.schliessen()
 	await get_tree().process_frame
 	Praktikum.wiederholen(6)
+	# Feedbackbogen (Station 18): Skalen ausfüllen, absenden, Antworten gespeichert
+	check(Praktikum.station(18).get("app", "") == "feedback", "Station 18 hat den Feedbackbogen")
+	pm.app_oeffnen(18, "feedback")
+	await get_tree().process_frame
+	var fb: Feedbackbogen = pm.app_screen
+	check(fb != null and fb.zeilen.size() == Feedbackbogen.FRAGEN.size(), "Feedbackbogen mit allen Skalen")
+	fb._absenden()
+	check(not Praktikum.erledigt(18), "Unvollständiges Feedback wird nicht angenommen")
+	for f in Feedbackbogen.FRAGEN:
+		fb._waehlen(f["key"], 4)
+	fb.text_feld.text = "Hat Spaß gemacht."
+	await _shot("30f_feedback")
+	fb._absenden()
+	check(Praktikum.erledigt(18), "Feedback-Station nach vollständigem Absenden erledigt")
+	var fcfg := ConfigFile.new()
+	check(fcfg.load(Feedbackbogen.pfad) == OK and int(fcfg.get_value("skala", "kenntnisse", 0)) == 4, "Feedback-Antworten gespeichert")
+	fb.schliessen()
+	await get_tree().process_frame
+	Praktikum.wiederholen(18)
 	pm._fill()
 	await get_tree().process_frame
 	# Erledigt/Wiederholen mit gespeichertem Fortschritt

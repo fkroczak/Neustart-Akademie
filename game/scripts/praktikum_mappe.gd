@@ -229,6 +229,10 @@ func app_oeffnen(nr: int, app: String) -> void:
 			lk.setze_set(Praktikum.station(nr).get("set", ""), Praktikum.station(nr)["titel"])
 			lk.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
 			screen = lk
+		"feedback":
+			var fb := Feedbackbogen.new()
+			fb.beim_fertig = func(): Praktikum.abschliessen(nr); _fill()
+			screen = fb
 	if screen == null:
 		return
 	screen.set("beim_schliessen", func(): app_screen = null)
