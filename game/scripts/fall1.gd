@@ -240,6 +240,9 @@ func talk_customer() -> void:
 		for q in fragen():
 			if not asked.has(q["id"]):
 				opts.append([q["frage"], ask_question.bind(q["id"])])
+		Annahmeprotokoll.vorschaden()
+		if not Annahmeprotokoll.fotografiert:
+			opts.append(["Gerät mit dem Kunden ansehen, Vorschäden fotografieren (Annahmeprotokoll)", _vorschaeden_fotografieren])
 		opts.append(["> Gerät annehmen und Ticket anlegen", accept_device])
 	else:
 		if _ursache_bekannt() and not informed:
@@ -284,6 +287,11 @@ func inform() -> void:
 	talk_customer()
 
 
+func _vorschaeden_fotografieren() -> void:
+	last_line = Annahmeprotokoll.fotografieren(self)
+	talk_customer()
+
+
 func _schaden_melden() -> void:
 	schaden_gemeldet = true
 	add_time(90)
@@ -308,6 +316,7 @@ func handover() -> Dictionary:
 	finished = true
 	Schadenskasse.abrechnen(self, schaden_gemeldet)
 	Schadenskasse.zuruecksetzen()
+	Annahmeprotokoll.abrechnen(self)
 	result = evaluate()
 	if FreiesSpiel.aktiv():
 		# Freies Spiel: Lohn in die Werkstattkasse, danach kommt der nächste Kunde

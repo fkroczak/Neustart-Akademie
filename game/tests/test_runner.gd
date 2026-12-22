@@ -20,6 +20,7 @@ func _ready() -> void:
 	Tagesauftraege.pfad = "user://test_tagesauftraege.cfg"
 	FreiesSpiel.pfad = "user://test_freies_spiel.cfg"
 	Praktikum.pfad = "user://test_praktikum.cfg"
+	Annahmeprotokoll.zufall = false   # Vorschäden nur gezielt im Tages-Test
 	Feedbackbogen.pfad = "user://test_feedback.cfg"
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
@@ -1136,9 +1137,27 @@ func _tages_test() -> void:
 	check(Tagesauftraege.medaille(Game.tagesauftrag) == "silber", "Tagesauftrag als erledigt gespeichert")
 	check(Tagesauftraege.lohn_fuer(Game.tagesauftrag) == 7, "Wiederholen zahlt den halben Lohn")
 	check(Auftraege.medaille("1.1") == buch_vorher, "Auftragsbuch bleibt unberührt")
+	_annahmeprotokoll_test()
 	await _bauformen_test()
 	Tagesauftraege.zuruecksetzen()
 	_finish()
+
+
+## Vorschaden ohne Foto im Annahmeprotokoll: Kunde reklamiert, Kulanz aus der Kasse; mit Foto abgesichert.
+func _annahmeprotokoll_test() -> void:
+	var kasse := Tagesauftraege.kasse()
+	Annahmeprotokoll.erzwingen = Annahmeprotokoll.VORSCHAEDEN[0]
+	Annahmeprotokoll._fall_id = -1
+	check(Annahmeprotokoll.vorschaden()["teil"] == "Gehäusedeckel" and Game.pc.get_node_or_null("Vorschaden") != null, "Vorschaden am Gerät sichtbar")
+	var d := Fall1.new()
+	check(Annahmeprotokoll.abrechnen(d) and d.malus.size() == 1 and d.malus[0][0] == -10 and Tagesauftraege.kasse() == kasse - 25, "Nicht fotografiert: Kunde reklamiert, 25 € Kulanz")
+	d.malus.clear()
+	Annahmeprotokoll.fotografieren(d)
+	check(not Annahmeprotokoll.abrechnen(d) and d.malus.is_empty(), "Fotografiert: Vorschaden steht im Protokoll, keine Reklamation")
+	d.free()
+	Annahmeprotokoll.erzwingen = {}
+	Annahmeprotokoll._fall_id = -1
+	Tagesauftraege.einzahlen(25)
 
 
 ## Kunden-PCs mit VGA/DVI (Werkbank 1) und nur USB-C (Werkbank 3); Laufkunden bekommen sie gelegentlich.
