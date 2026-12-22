@@ -50,9 +50,10 @@ var dienste: Array = [
 ]
 ## Ereignisprotokoll System (Ebene, Datum und Uhrzeit, Quelle, Ereignis-ID, Beschreibung)
 var ereignisse: Array = []
+var _abgesichert_ebene: ColorRect = null
 ## Hexadezimale Stoppcodes zu den Namen (Microsoft Bug Check Code Reference)
 const STOPPCODES := {"MEMORY_MANAGEMENT": "0x0000001A", "INACCESSIBLE_BOOT_DEVICE": "0x0000007B", "VIDEO_TDR_FAILURE": "0x00000116",
-	"IRQL_NOT_LESS_OR_EQUAL": "0x0000000A", "PAGE_FAULT_IN_NONPAGED_AREA": "0x00000050"}
+	"IRQL_NOT_LESS_OR_EQUAL": "0x0000000A", "DRIVER_IRQL_NOT_LESS_OR_EQUAL": "0x000000D1", "PAGE_FAULT_IN_NONPAGED_AREA": "0x00000050"}
 var neuer_computername := ""
 var energieplan := "Ausbalanciert (empfohlen)"
 var schnellstart := true
@@ -130,6 +131,29 @@ func _hintergrund() -> void:
 	bild.mouse_filter = Control.MOUSE_FILTER_STOP
 	bild.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: menues_schliessen())
 	ui.add_child(bild)
+	# Abgesicherter Modus: schwarzer Hintergrund, Hinweis in allen vier Ecken (wie unter Windows)
+	_abgesichert_ebene = ColorRect.new()
+	_abgesichert_ebene.color = Color.BLACK
+	_abgesichert_ebene.size = Vector2(BREITE, HOEHE)
+	_abgesichert_ebene.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_abgesichert_ebene.visible = false
+	ui.add_child(_abgesichert_ebene)
+	for ecke in [Vector2(12, 8), Vector2(BREITE - 252, 8), Vector2(12, HOEHE - LEISTE - 34), Vector2(BREITE - 252, HOEHE - LEISTE - 34)]:
+		var l := Label.new()
+		l.text = "Abgesicherter Modus"
+		l.size = Vector2(240, 28)
+		l.position = ecke
+		if ecke.x > BREITE / 2.0:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_color_override("font_color", Color.WHITE)
+		_abgesichert_ebene.add_child(l)
+	var kopf := Label.new()
+	kopf.text = "Fenster OS Pro 11.4.2610"
+	kopf.position = Vector2(BREITE / 2.0 - 110, 8)
+	kopf.add_theme_font_size_override("font_size", 16)
+	kopf.add_theme_color_override("font_color", Color.WHITE)
+	_abgesichert_ebene.add_child(kopf)
 
 
 func _taskleiste() -> void:
@@ -879,8 +903,10 @@ func _process(delta: float) -> void:
 	if _uhr == null:
 		return
 	_uhr.text = uhr_text()
+	var modus = pc.get("abgesichert") if pc != null else null
+	_abgesichert_ebene.visible = modus != null and str(modus) != ""
 	if pc and Game.net:
-		_netz_symbol.art = "netz" if "VLAN" in str(Game.net.status_short(pc)) else "netz_aus"
+		_netz_symbol.art = "netz" if "VLAN" in str(Game.net.status_short(pc)) and FensterCmd.adapter_name(pc) != "" else "netz_aus"
 		_netz_symbol.queue_redraw()
 	for f in _fenster_ebene.get_children():
 		if f.has_meta("aktualisieren"):

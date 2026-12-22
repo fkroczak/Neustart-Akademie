@@ -25,7 +25,7 @@ const KATALOG := [
 	{"id": "3.1", "kapitel": 3, "titel": "„Bluescreen nach SSD-Tausch“", "richtzeit": 30, "spielbar": true},
 	{"id": "3.2", "kapitel": 3, "titel": "„Bluescreen beim Spielen“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.3", "kapitel": 3, "titel": "„Zufällige Bluescreens“", "richtzeit": 60, "spielbar": true},
-	{"id": "3.4", "kapitel": 3, "titel": "„Bluescreen nach Treiber-Update“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.4", "kapitel": 3, "titel": "„Bluescreen nach Treiber-Update“", "richtzeit": 45, "spielbar": true},
 	{"id": "3.5", "kapitel": 3, "titel": "„Bluescreen unter Last“", "richtzeit": 45, "spielbar": false},
 	{"id": "3.6", "kapitel": 3, "titel": "„Startet nur noch in die Reparatur“", "richtzeit": 45, "spielbar": false},
 	{"id": "3.7", "kapitel": 3, "titel": "„Gerät unbekannt“", "richtzeit": 30, "spielbar": false},

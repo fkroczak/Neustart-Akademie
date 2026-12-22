@@ -125,10 +125,24 @@ var _bsod_t := 0.0
 var _absturz_t := 0.0
 var _oc_abstuerze := 0
 ## Wechselnde Stoppcodes bei instabilem Arbeitsspeicher (Auftrag 3.3)
+## Treiberdatei, die der Bluescreen als Fehlerursache nennt
+const BSOD_DATEIEN := {"VIDEO_TDR_FAILURE": Grafiktreiber.DATEI, "DRIVER_IRQL_NOT_LESS_OR_EQUAL": NetzTreiber.DATEI}
 const OC_STOPPCODES := ["MEMORY_MANAGEMENT", "IRQL_NOT_LESS_OR_EQUAL", "PAGE_FAULT_IN_NONPAGED_AREA"]
 signal absturz
 ## Grafiktreiber mit Version und Treiberspeicher (Auftrag 3.2); null = stabiler Standardtreiber
 var gpu_treiber: Grafiktreiber = null
+## Treiber des Onboard-Netzwerkcontrollers mit fehlerhaftem Update (Auftrag 3.4); null = stabil
+var netz_treiber: NetzTreiber = null
+## Wiederherstellungsumgebung (Automatische Reparatur, Starteinstellungen) oder null
+var winre: Wiederherstellung = null
+## Abgesicherter Modus: "" normal, "minimal", "netzwerk" (mit Netzwerktreibern), "cmd"
+var abgesichert := ""
+## Fehlgeschlagene Starts in Folge; ab zwei startet die Automatische Reparatur
+var fehlstarts := 0
+var _startauswahl := false
+var _uefi_beim_start := false
+var _os_laufzeit := 0.0
+signal abgesichert_gestartet(modus: String)
 ## Eintrag für das Systemprotokoll von Fenster OS (Ebene, Quelle, Ereignis-ID, Text)
 signal systemereignis(ebene: String, quelle: String, id: int, text: String)
 var smart_offen := false
@@ -865,6 +879,8 @@ func nic_fehler(p: Port) -> String:
 
 
 func nic_name() -> String:
+	if abgesichert in ["minimal", "cmd"]:
+		return ""   # abgesicherter Modus ohne Netzwerktreiber
 	return nic.adapter_name()
 
 
@@ -878,6 +894,8 @@ func liefert_bild(p: Port) -> bool:
 
 
 func _start_post() -> void:
+	abgesichert = ""
+	_os_laufzeit = 0.0
 	if not cpu_da:
 		# Ohne CPU läuft keine Firmware: Lüfter an, Debug-LED CPU
 		state = S.POST
@@ -941,7 +959,7 @@ func _start_post() -> void:
 func screen_state() -> String:
 	if (bios_offen or bootmenue_offen) and state == S.POST:
 		return "bios"
-	if state == S.RUNNING and (von_stick or bsod):
+	if state == S.RUNNING and (von_stick or bsod or winre != null):
 		return "bios"   # Werkzeug vom Stick bzw. Bluescreen: Textoberfläche
 	if state == S.BOOT and not von_stick and speicher.boot_quelle() == "":
 		return "bios"   # kein Startlaufwerk
@@ -951,6 +969,9 @@ func screen_state() -> String:
 ## Taste im Bildschirmmodus während des POST: [F2] (bei CMOS-Fehler auch [F1]) öffnet das UEFI-Setup,
 ## [Esc] verlässt es ohne Speichern; auf der Seite „Main“ wählen Pfeile/Enter, [F10] speichert.
 func bios_taste(code: int) -> void:
+	if state == S.RUNNING and winre != null:
+		winre.taste(code)
+		return
 	if state == S.RUNNING and von_stick:
 		if klon:
 			klon.taste(code)
@@ -1040,7 +1061,9 @@ func _bios_verlassen() -> void:
 func bios_text() -> String:
 	if state == S.RUNNING and bsod:
 		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: %s" % bsod_code \
-			+ ("\nFehlerursache: %s" % Grafiktreiber.DATEI if bsod_code == "VIDEO_TDR_FAILURE" else "")
+			+ ("\nFehlerursache: %s" % BSOD_DATEIEN[bsod_code] if BSOD_DATEIEN.has(bsod_code) else "")
+	if state == S.RUNNING and winre != null:
+		return winre.text()
 	if state == S.RUNNING and von_stick:
 		if klon:
 			return klon.text()
@@ -1062,13 +1085,15 @@ func bios_text() -> String:
 
 ## Tastatureingaben gehen gerade an Firmware oder Clonezilla (Bildschirmmodus leitet Pfeile/Enter/F10 weiter).
 func tasten_fangen() -> bool:
-	return (bios_offen or bootmenue_offen) and state == S.POST or (state == S.RUNNING and von_stick)
+	return (bios_offen or bootmenue_offen) and state == S.POST or (state == S.RUNNING and (von_stick or winre != null))
 
 
 ## Tastenzeilen für den Bildschirmmodus, solange die Firmware angezeigt wird.
 func firmware_hinweis() -> String:
 	if state == S.RUNNING and bsod:
 		return ""
+	if state == S.RUNNING and winre != null:
+		return winre.hinweis()
 	if state == S.RUNNING and von_stick and memtest:
 		return "\n[Esc] MemTest86+ beenden (Neustart)"
 	if state == S.RUNNING and von_stick:
@@ -1346,6 +1371,61 @@ func _process(real_delta: float) -> void:
 	_rgb_mat.emission_energy_multiplier = 2.0
 
 
+## Fehlerhaftes Netzwerktreiber-Update (Auftrag 3.4): Bluescreen 0xD1 kurz nach dem Laden des Treibers.
+func _netz_absturz() -> void:
+	bsod = true
+	bsod_code = "DRIVER_IRQL_NOT_LESS_OR_EQUAL"
+	_bsod_t = 0.0
+	last = false
+	smart_offen = false
+	fehlstarts += 1
+	Game.msg("Bluescreen! Stoppcode: DRIVER_IRQL_NOT_LESS_OR_EQUAL, Fehlerursache %s. Das Gerät startet gleich neu." % NetzTreiber.DATEI)
+	if Game.fall:
+		Game.fall.log_event("Bluescreen: Stoppcode DRIVER_IRQL_NOT_LESS_OR_EQUAL (0x000000D1), %s" % NetzTreiber.DATEI)
+	absturz.emit()
+
+
+# ---------------------------------------------------------------- Wiederherstellungsumgebung
+
+## Starteinstellungen: modus "" = normal weiterstarten, sonst abgesicherter Modus.
+func winre_starten(modus: String) -> void:
+	winre = null
+	abgesichert = modus
+	state = S.BOOT
+	t = 0.0
+	Game.add_time(5)
+	if modus != "":
+		Game.msg("Fenster OS startet im abgesicherten Modus%s." % {"minimal": "", "netzwerk": " mit Netzwerktreibern", "cmd": " mit Eingabeaufforderung"}[modus])
+		if Game.fall:
+			Game.fall.log_event("Abgesicherter Modus gestartet (%s)" % {"minimal": "ohne Netzwerktreiber", "netzwerk": "mit Netzwerktreibern", "cmd": "mit Eingabeaufforderung"}[modus])
+		abgesichert_gestartet.emit(modus)
+
+
+func winre_neustart() -> void:
+	winre = null
+	Game.add_time(10)
+	_start_post()
+
+
+func winre_aus() -> void:
+	winre = null
+	_off(true)
+
+
+func winre_startauswahl() -> void:
+	winre = null
+	_startauswahl = true
+	Game.add_time(10)
+	_start_post()
+
+
+func winre_uefi() -> void:
+	winre = null
+	_uefi_beim_start = true
+	Game.add_time(10)
+	_start_post()
+
+
 ## Volllast mit instabilem Grafiktreiber (Auftrag 3.2): erst Treiber-Reset (TDR), dann Bluescreen 0x116.
 func _grafik_last(delta: float) -> void:
 	match gpu_treiber.last(delta):
@@ -1378,9 +1458,20 @@ func _boot_pruefen(delta: float) -> void:
 		bootmenue_offen = false
 		smart_offen = false
 		_klack = false
+		winre = null
+		abgesichert = ""
+		_startauswahl = false
+		_uefi_beim_start = false
 		return
 	if state != S.RUNNING:
 		smart_offen = false
+	if _uefi_beim_start and state == S.POST and t > 1.5 and not bios_offen:
+		_uefi_beim_start = false
+		bios_taste(KEY_F2)
+	if state == S.RUNNING and not bsod and winre == null and not von_stick:
+		_os_laufzeit += delta
+		if _os_laufzeit > 90.0:
+			fehlstarts = 0
 	if (bios_offen or bootmenue_offen) and state == S.POST:
 		t = minf(t, 2.0)
 	if state == S.BOOT and von_stick:
@@ -1395,6 +1486,8 @@ func _boot_pruefen(delta: float) -> void:
 			memtest.zeit(delta)
 		elif os_setup:
 			os_setup.zeit(delta)
+	elif state == S.RUNNING and winre != null:
+		pass
 	elif state == S.RUNNING and bsod:
 		_bsod_t += delta
 		if _bsod_t > 12.0:
@@ -1402,6 +1495,8 @@ func _boot_pruefen(delta: float) -> void:
 			bsod = false
 			_absturz_t = 0.0
 			_start_post()
+	elif state == S.RUNNING and netz_treiber != null and abgesichert in ["", "netzwerk"] and netz_treiber.laufzeit(delta):
+		_netz_absturz()
 	elif state == S.RUNNING and last and gpu_treiber != null and gpu_treiber.instabil():
 		_grafik_last(delta)
 	elif state == S.RUNNING and (ram_defekt_eingebaut() or cmos.ram_oc):
@@ -1419,6 +1514,14 @@ func _boot_pruefen(delta: float) -> void:
 			if Game.fall:
 				Game.fall.log_event("Bluescreen: Stoppcode %s (%s)" % [bsod_code, FensterOS.STOPPCODES.get(bsod_code, "")])
 			absturz.emit()
+	elif state == S.BOOT and (_startauswahl or fehlstarts >= 2) and t > BOOT_TIME * 0.3 and speicher.boot_quelle() != "":
+		state = S.RUNNING
+		t = 0.0
+		winre = Wiederherstellung.neu(self, "auswahl" if _startauswahl else "auto")
+		if not _startauswahl:
+			Game.msg("„Automatische Reparatur wird vorbereitet“ – nach zwei Fehlstarts startet die Wiederherstellungsumgebung.")
+			fehlstarts = 0
+		_startauswahl = false
 	elif state == S.BOOT:
 		var q := speicher.boot_quelle()
 		if q != "" and cmos.sata_modus != speicher.os_sata_modus and t > BOOT_TIME * 0.4:
