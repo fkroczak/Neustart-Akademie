@@ -2084,6 +2084,8 @@ func _run15() -> void:
 		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
 		if not EsdArmband.angelegt:
 			esd.umschalten()
+	if mode == "silber" or mode == "shot":
+		await _sockel15(f, pc)
 	check(pc.paste_minispiel() == null and not Game.hud.is_modal(), "Ohne Isopropanol öffnet das Minispiel nicht")
 	f.werkzeug_nehmen("Isopropanol 99,9 %")
 	f.werkzeug_nehmen("Wärmeleitpaste")
@@ -2596,6 +2598,49 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	cam.queue_free()
 	Game.hud.root.visible = true
 	Engine.time_scale = 4.0
+
+
+## CPU aus- und einbauen, verbogene Sockel-Pins prüfen und richten (1.5 silber). Zeit zählt nicht zur Richtzeit.
+func _sockel15(f: Fall15, pc: GamingPC) -> void:
+	var zeit: float = f.game_time
+	Schadenskasse.zuruecksetzen()
+	var so: CpuSockel = pc.sockel
+	check(so.prompt().contains("[R] CPU ausbauen"), "Kühler ab: CPU lässt sich ausbauen")
+	so.ausbauen()
+	check(not pc.cpu_da and f.werkzeug.has("CPU (ausgebaut)") and so.visible, "CPU ausgebaut, Sockel mit Pins sichtbar")
+	so.einsetzen("schraeg")
+	check(pc.cpu_da and so.pins_verbogen and Schadenskasse.summe() == 189, "CPU schräg eingesetzt: Sockel-Pins verbogen, Schaden gemeldet")
+	so.ausbauen()
+	if mode == "shot":
+		var cam := Camera3D.new()
+		cam.near = 0.002
+		cam.fov = 35
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		Game.hud.root.visible = false
+		var t: Transform3D = pc.interior.global_transform
+		var z: Vector3 = so.global_position
+		await get_tree().process_frame
+		await _nah(cam, "1_5_09_sockel_pins", z + t.basis * Vector3(0.16, 0.05, -0.04), z)
+		cam.current = false
+		cam.queue_free()
+		Game.hud.root.visible = true
+	f.werkzeug.erase("Lupe")
+	so.pruefen()
+	check(not so.gesehen, "Ohne Lupe sieht man die Pins nicht")
+	f.werkzeug["Lupe"] = true
+	so.pruefen()
+	check(so.gesehen and so.befund() != "", "Mit der Lupe: verbogene Pins entdeckt")
+	f.werkzeug.erase("Pinzette")
+	so.richten()
+	check(so.pins_verbogen, "Ohne Pinzette lässt sich nichts richten")
+	f.werkzeug["Pinzette"] = true
+	so.e()
+	check(not so.pins_verbogen and Schadenskasse.summe() == 0 and Schadenskasse.eintraege().size() == 1, "Pins gerichtet: Vorfall bleibt, kostet nichts mehr")
+	so.einsetzen("richtig")
+	check(pc.cpu_da and not so.pins_verbogen and not f.werkzeug.has("CPU (ausgebaut)"), "CPU richtig eingesetzt")
+	Schadenskasse.zuruecksetzen()
+	f.game_time = zeit
 
 
 ## Pannen am offenen Gaming-PC (1.7, silber/shot): ESD, falsche und zu lange Schrauben, abgerissene Schraube,
