@@ -119,6 +119,8 @@ var os_setup: OsSetup = null
 signal memtest_beendet(ergebnis: Dictionary)
 ## Bluescreen durch defekten Arbeitsspeicher (Auftrag 2.2)
 var bsod := false
+## Stoppcode des Bluescreens
+var bsod_code := "MEMORY_MANAGEMENT"
 var _bsod_t := 0.0
 var _absturz_t := 0.0
 signal absturz
@@ -1030,7 +1032,7 @@ func _bios_verlassen() -> void:
 
 func bios_text() -> String:
 	if state == S.RUNNING and bsod:
-		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: MEMORY_MANAGEMENT"
+		return ":(\nIhr Gerät ist auf ein Problem gestoßen und muss neu gestartet werden.\nWir sammeln nur einige Fehlerinformationen, dann starten wir neu.\n\nStoppcode: %s" % bsod_code
 	if state == S.RUNNING and von_stick:
 		if klon:
 			return klon.text()
@@ -1377,6 +1379,7 @@ func _boot_pruefen(delta: float) -> void:
 		_absturz_t += delta * (4.0 if last else 1.0)
 		if _absturz_t > 150.0:
 			bsod = true
+			bsod_code = "MEMORY_MANAGEMENT"
 			_bsod_t = 0.0
 			last = false
 			smart_offen = false
@@ -1386,7 +1389,18 @@ func _boot_pruefen(delta: float) -> void:
 			absturz.emit()
 	elif state == S.BOOT:
 		var q := speicher.boot_quelle()
-		if q == "":
+		if q != "" and cmos.sata_modus != speicher.os_sata_modus and t > BOOT_TIME * 0.4:
+			# Controller-Modus passt nicht zum installierten Speichertreiber: Startlaufwerk nicht erreichbar
+			state = S.RUNNING
+			t = 0.0
+			bsod = true
+			bsod_code = "INACCESSIBLE_BOOT_DEVICE"
+			_bsod_t = 0.0
+			Game.msg("Bluescreen beim Start! Stoppcode: INACCESSIBLE_BOOT_DEVICE. Das Gerät startet gleich neu.")
+			if Game.fall:
+				Game.fall.log_event("Bluescreen beim Start: Stoppcode INACCESSIBLE_BOOT_DEVICE (0x0000007B)")
+			absturz.emit()
+		elif q == "":
 			t = 0.0   # „Reboot and Select proper Boot device“
 		elif q == "hdd" and speicher.smart_defekt:
 			t -= delta * 0.6   # Start dauert mehr als doppelt so lange

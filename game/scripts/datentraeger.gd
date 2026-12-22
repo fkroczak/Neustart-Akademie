@@ -16,6 +16,7 @@ var smart_gelesen := 0         ## wie oft die SMART-Werte ausgelesen wurden
 var hdd_da := true             ## HDD eingebaut und angeschlossen
 var nvme_da := true            ## NVMe-SSD in M2_1 (Barebone-Montage 2.6: erst nach dem Einbau)
 var nvme_os := true            ## Fenster OS auf der NVMe-SSD installiert
+var os_sata_modus := "AHCI"    ## Controller-Modus, in dem das System installiert wurde (Auftrag 3.1)
 var ssd := false               ## 2,5"-SSD an SATA2 eingebaut
 var ssd_geklont := false       ## vollständiger Klon des Systems auf der SSD
 var hdd_geloescht := false     ## HDD vom (leeren) Ziel überschrieben – Kundendaten verloren
@@ -177,7 +178,7 @@ func bios_text() -> String:
 	s += "M.2_1 (PCIe 4.0 x4):   %s\n" % ("Nicht vorhanden" if system_hdd or not nvme_da else "NVMe-SSD 1 TB")
 	s += "SATA1:   %s\n" % (("HDD %s (SATA 6Gb/s)" % ("500 GB" if system_hdd else "2 TB")) if hdd_erkannt() else "Nicht vorhanden")
 	s += "SATA2:   %s\n" % ("SSD 500 GB (SATA 6Gb/s)" if ssd else "Nicht vorhanden")
-	s += "SATA-Modus: AHCI    SATA1/SATA2: Aktiviert\n\n"
+	s += "SATA-Modus: %s    SATA1/SATA2: Aktiviert\n\n" % pc.cmos.sata_modus
 	s += "Esc = Verlassen ohne Speichern"
 	return s
 

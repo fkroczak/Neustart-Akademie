@@ -155,6 +155,15 @@ const FEHLER := [
 		"pruefweg": "Angeschlossene Datenträger prüfen, Bootreihenfolge im BIOS ansehen.",
 		"loesung": "Systemlaufwerk an erste Stelle setzen, Stick abziehen.",
 		"richtzeit": 15, "auftrag": "", "status": "geplant"},
+	# ---------------------------------------------------------------- Betriebssystem
+	{"id": "os-ahci-raid", "bereich": "os", "stufe": 2,
+		"titel": "„Bluescreen nach SSD-Tausch“",
+		"ursache": "SATA-Modus im UEFI von AHCI auf RAID umgestellt; das System wurde im AHCI-Modus installiert.",
+		"symptom": "Bluescreen beim Start, Neustartschleife.",
+		"signal": "Stoppcode INACCESSIBLE_BOOT_DEVICE (0x7B)",
+		"pruefweg": "Stoppcode lesen, Vorgeschichte erfragen, UEFI-Speichereinstellungen prüfen.",
+		"loesung": "SATA-Modus zurück auf AHCI, speichern; keine Neuinstallation.",
+		"richtzeit": 30, "auftrag": "3.1", "status": "spielbar", "geraet": "Gaming-PC"},
 	# ---------------------------------------------------------------- Netzwerk
 	{"id": "net-dose-nicht-gepatcht", "bereich": "netzwerk", "stufe": 1,
 		"titel": "„Kein Internet“",

@@ -22,9 +22,17 @@ const KATALOG := [
 	{"id": "2.4", "kapitel": 2, "titel": "„Nach BIOS-Update startet nichts“", "richtzeit": 45, "spielbar": true},
 	{"id": "2.5", "kapitel": 2, "titel": "„Neue Grafikkarte, kein Bild“", "richtzeit": 30, "spielbar": true},
 	{"id": "2.6", "kapitel": 2, "titel": "Neuen PC zusammenbauen (Auftrag)", "richtzeit": 120, "spielbar": true},
+	{"id": "3.1", "kapitel": 3, "titel": "„Bluescreen nach SSD-Tausch“", "richtzeit": 30, "spielbar": true},
+	{"id": "3.2", "kapitel": 3, "titel": "„Bluescreen beim Spielen“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.3", "kapitel": 3, "titel": "„Zufällige Bluescreens“", "richtzeit": 60, "spielbar": false},
+	{"id": "3.4", "kapitel": 3, "titel": "„Bluescreen nach Treiber-Update“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.5", "kapitel": 3, "titel": "„Bluescreen unter Last“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.6", "kapitel": 3, "titel": "„Startet nur noch in die Reparatur“", "richtzeit": 45, "spielbar": false},
+	{"id": "3.7", "kapitel": 3, "titel": "„Gerät unbekannt“", "richtzeit": 30, "spielbar": false},
+	{"id": "3.8", "kapitel": 3, "titel": "„Vermutlich ein Virus“", "richtzeit": 60, "spielbar": false},
 ]
 
-const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch"}
+const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software"}
 const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
 
 ## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.
