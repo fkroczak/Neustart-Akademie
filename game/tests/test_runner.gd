@@ -158,6 +158,8 @@ func _ready() -> void:
 		_run417.call_deferred()
 	elif Game.auftrag == "4.18":
 		_run418.call_deferred()
+	elif Game.auftrag == "4.19":
+		_run419.call_deferred()
 	elif Game.auftrag == "5.9":
 		_run59.call_deferred()
 	elif Game.auftrag == "6.7":
@@ -10108,3 +10110,144 @@ func _run418() -> void:
 
 func _check_fortschritt418(medal: String) -> void:
 	check(Auftraege.medaille("4.18") == medal, "Fortschritt gespeichert: 4.18 = %s (%s)" % [medal, Auftraege.medaille("4.18")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.19 „Kollegin wechselt in die Buchhaltung“
+
+func _run419() -> void:
+	await wait(0.3)
+	var f: Fall419 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var w: KundenWolke = d.wolke
+	check(f is Fall419 and d.zugriff(Fall419.SAM, "Sekretariat") == "Ändern" and d.zugriff(Fall419.SAM, "Buchhaltung") == "Kein Zugriff" and Fall419.UPN in w.freigegeben["Info"]["senden_als"], "Auftrag 4.19: l.krause noch im Sekretariat")
+	f.ask_question("was")
+	if gm:
+		f.ask_question("alt")
+		f.ask_question("post")
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	check(_ad_waehlen(ad, Fall419.SAM), "Lena Krause markiert")
+	_finde(ad, Button, "Mitglied von").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	var gf: Dictionary = gd.get_meta("felder")
+	var wahl: OptionButton = gf["wahl"]
+	var dazu: Array = ["Buchhaltung"]
+	if mode == "keine":
+		f.ask_question("behalten")
+		dazu.append("Domänen-Admins")
+	for g in dazu:
+		for i in wahl.item_count:
+			if wahl.get_item_text(i) == g:
+				wahl.select(i)
+		gf["hinzu"].pressed.emit()
+	if mode in ["silber", "gold", "shot"]:
+		var liste: Tree = gf["liste"]
+		for it in liste.get_root().get_children():
+			if it.get_text(0) == "Sekretariat":
+				it.select(0)
+		gf["weg"].pressed.emit()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_19_01_gruppen")
+	gd.schliessen()
+	check(d.zugriff(Fall419.SAM, "Buchhaltung") == "Ändern", "Gruppe Buchhaltung: Zugriff Ändern")
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	_postfach419(fos, wf, "Buchhaltung", true, mode == "silber")
+	if mode in ["silber", "gold", "shot"]:
+		_postfach419(fos, wf, "Info", false, false)
+	if mode == "shot":
+		_wolke_seite46(wf, "Freigegebene Postfächer")
+		await _os_bild(fos, "4_19_02_postfaecher")
+	check(f._behoben(), "Neue Rechte vergeben")
+	await _fenster_schliessen32(fos)
+	if mode in ["bronze", "keine"]:
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true, "alt": mode == "keine"})
+		var rb := f.handover()
+		if mode == "keine":
+			check(rb["medal"] == "bronze" and f.zu_viel and rb["false_claims"].size() == 1 and f.malus.size() == 2, "Alte Rechte behalten, Domänen-Admin: Bronze mit Abzügen (%s, %s, %s)" % [rb["medal"], rb["false_claims"], f.malus])
+		else:
+			check(rb["medal"] == "bronze" and not f._alt_ok(), "Alte Rechte nicht entzogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt419("bronze")
+		_finish()
+		return
+	check(f._alt_ok(), "Alte Rechte entzogen")
+	var tb := await _zugriff419(fos, "Buchhaltung")
+	check("Ändern" in tb and f.buch_geprueft, "Effektiver Zugriff Buchhaltung = Ändern")
+	if gm:
+		await _fenster_schliessen32(fos)
+		var ts := await _zugriff419(fos, "Sekretariat")
+		check("Kein Zugriff" in ts and f.sek_geprueft, "Effektiver Zugriff Sekretariat = Kein Zugriff")
+		if mode == "shot":
+			await _os_bild(fos, "4_19_03_effektiv")
+			Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "neu": true, "alt": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.19: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	if not gm:
+		check(not f._senden_ok(), "Silber: „Senden als“ auf buchhaltung@ ohne Nachfrage vergeben")
+	_check_fortschritt419(r["medal"])
+	if mode == "shot":
+		await _shot("4_19_04_ergebnis")
+	_finish()
+
+
+func _postfach419(fos: FensterOS, wf: FensterOSFenster, postfach: String, voll: bool, senden: bool) -> void:
+	_wolke_seite46(wf, "Freigegebene Postfächer")
+	var t: Tree = wf.get_meta("liste")
+	for it in t.get_root().get_children():
+		if it.get_text(0) == postfach:
+			it.select(0)
+	_finde(wf, Button, "Mitglieder verwalten").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "wolke_mitglieder", "Mitglieder %s" % postfach)
+	var fe: Dictionary = dlg.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall419.UPN:
+			wahl.select(i)
+	(fe["voll"] as CheckBox).button_pressed = voll
+	(fe["senden"] as CheckBox).button_pressed = senden
+	(fe["speichern"] as Button).pressed.emit()
+	dlg.schliessen()
+
+
+func _zugriff419(fos: FensterOS, freigabe: String) -> String:
+	fos.druecken(KEY_R, true)
+	fos.tippen("fsmgmt.msc /computer=SRV-DC01")
+	fos.druecken(KEY_ENTER)
+	var fs = fos.oberstes()
+	check(fs != null and fs.id == "srvfs", "fsmgmt.msc /computer=SRV-DC01")
+	var liste: Tree = fs.get_meta("liste")
+	for it in liste.get_root().get_children():
+		if it.get_text(0) == freigabe:
+			it.select(0)
+	_finde(fs, Button, "Berechtigungen").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	var fe: Dictionary = dlg.get_meta("felder")
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == Fall419.SAM:
+			wahl.select(i)
+	fe["pruefen"].pressed.emit()
+	return fe["ergebnis"].text
+
+
+func _check_fortschritt419(medal: String) -> void:
+	check(Auftraege.medaille("4.19") == medal, "Fortschritt gespeichert: 4.19 = %s (%s)" % [medal, Auftraege.medaille("4.19")])
