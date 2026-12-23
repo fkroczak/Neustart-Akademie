@@ -272,8 +272,7 @@ func _g_rear() -> void:
 	var z := rz + 0.002
 	# Netzteil unten (Lüfter zeigt nach unten, hinten nur Wabengitter, C14 und Schalter)
 	Build.box(self, Vector3(GW - 0.01, 0.086, 0.003), Vector3(0, 0.053, rz + 0.0015), Color(0.1, 0.1, 0.11))
-	for i in 5:
-		Build.box(self, Vector3(0.07, 0.004, 0.002), Vector3(-0.045, 0.027 + i * 0.013, rz + 0.0035), Color(0.04, 0.04, 0.045))
+	PcOptik.waben(self, Vector3(-0.045, 0.053, rz + 0.0032), Vector2(0.076, 0.066), 0.0032)
 	c14 = _anschluss("c14", "c13", "Netzteil – Kaltgerätebuchse C14", Vector3(0.055, 0.053, rz + 0.003), Vector2(0.028, 0.022), BLACK, false, false, "Netzeingang 230 V AC. Passende Kupplung: C13 (Kaltgerätekabel).", "230V~")
 	var sw := Clickable.new()
 	sw.display_name = "Netzteilschalter"
@@ -369,7 +368,8 @@ func _g_side() -> void:
 	var licht := OmniLight3D.new()
 	licht.position = Vector3(0.02, 0.36, 0.05)
 	licht.omni_range = 0.35
-	licht.light_energy = 0.8
+	licht.omni_attenuation = 0.0   # sonst steigt die Helligkeit auf wenige Zentimeter Abstand stark an (CPU weiß)
+	licht.light_energy = 1.5
 	interior.add_child(licht)
 	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
 	_g_stecker(ix)
@@ -445,7 +445,15 @@ func _g_side() -> void:
 		stecker_ansicht[n] = sa
 	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
-	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
+	# Ausschnitt mit Blick auf das Netzteil-Typenschild (hinten), Lüftungsschlitze oben
+	var fx := GW / 2 - 0.004
+	Build.box(interior, Vector3(0.0006, 0.062, 0.112), Vector3(fx, 0.054, 0.135), Color(0.2, 0.2, 0.22))
+	Build.box(interior, Vector3(0.0008, 0.052, 0.1), Vector3(fx, 0.054, 0.135), Color(0.86, 0.86, 0.84))
+	var nl := Build.label(interior, "KRONWERK 750 W\n80 PLUS Gold · ATX 3.1\n+12 V  62 A   +5 V  20 A\n+3,3 V  20 A   +5 Vsb  3 A", Vector3(fx + 0.0008, 0.054, 0.135), 22, Color(0.12, 0.12, 0.14), 0.00026)
+	nl.rotation_degrees.y = 90
+	for i in 12:
+		Build.box(interior, Vector3(0.05, 0.0006, 0.004), Vector3(-0.06, 0.1042, -0.02 + i * 0.012), Color(0.03, 0.03, 0.035))
+	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.0035, 0.054, -0.09), 40, Color(0.5, 0.5, 0.55), 0.0005)
 	plbl.rotation_degrees.y = 90
 	for fy in [0.19, 0.33]:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
@@ -472,9 +480,9 @@ func _board_details(ix: float) -> void:
 	PcOptik.lamellen(board_optik, Vector3(ix + 0.019, 0.355, 0.142), Vector3(0.005, 0.1, 0.018), 1, 14, kk.lightened(0.15), 0.003)
 	Build.box(board_optik, Vector3(0.014, 0.016, 0.07), Vector3(ix + 0.0085, 0.405, 0.1), kk)
 	PcOptik.lamellen(board_optik, Vector3(ix + 0.017, 0.405, 0.1), Vector3(0.004, 0.016, 0.07), 2, 10, kk.lightened(0.15), 0.003)
-	var vl := Build.label(board_optik, "VALTOR", Vector3(ix + 0.0176, 0.36, 0.142), 22, Color(0.8, 0.8, 0.82), 0.0003)
+	var vl := Build.label(board_optik, "VALTOR", Vector3(ix + 0.0222, 0.355, 0.142), 22, Color(0.8, 0.8, 0.82), 0.0003)
 	vl.rotation_degrees.y = 90
-	vl.rotation_degrees.x = 90
+	vl.rotation_degrees.z = 90
 	# Chipsatz-Kühler unten mittig, mit Logo
 	Build.box(board_optik, Vector3(0.007, 0.04, 0.045), Vector3(ix + 0.005, 0.18, 0.03), kk)
 	var cl := Build.label(board_optik, "B650", Vector3(ix + 0.0087, 0.18, 0.03), 24, Color(0.75, 0.76, 0.8), 0.0003)
@@ -542,8 +550,21 @@ func _g_kuehlung(ix: float) -> void:
 	cpu.display_name = "CPU (Heatspreader)"
 	cpu.position = Vector3(ix + 0.004, 0.35, 0.09)
 	interior.add_child(cpu)
-	_cpu_mesh = Build.box(cpu, Vector3(0.003, 0.045, 0.0375), Vector3.ZERO, Color(0.72, 0.72, 0.7))
-	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.034, 0.028), Vector3(0.002, 0, 0), WLP_ALT)
+	# Trägerplatine (grün) mit vernickeltem Heatspreader und Aufdruck (AM5: Deckel mit Aussparungen an den Seiten)
+	_cpu_mesh = Build.box(cpu, Vector3(0.0012, 0.04, 0.04), Vector3(-0.0009, 0, 0), Color(0.16, 0.36, 0.2))
+	var ihs := Build.box(_cpu_mesh, Vector3(0.0022, 0.034, 0.032), Vector3(0.0017, 0, 0), Color(0.52, 0.53, 0.53))
+	var ihs_mat := StandardMaterial3D.new()
+	ihs_mat.albedo_color = Color(0.5, 0.51, 0.52)
+	ihs_mat.metallic = 0.75
+	ihs_mat.roughness = 0.38
+	ihs.material_override = ihs_mat
+	for sy in [-0.012, 0.012]:
+		for sz in [-0.0156, 0.0156]:
+			Build.box(_cpu_mesh, Vector3(0.0024, 0.006, 0.0012), Vector3(0.0017, sy, sz), Color(0.16, 0.36, 0.2))   # Aussparungen
+	var cl := Build.label(_cpu_mesh, "ARKON X8 7800\n8C/16T · AM5", Vector3(0.0029, 0.0, 0.0), 18, Color(0.28, 0.28, 0.3), 0.00022)
+	cl.rotation_degrees.y = 90
+	Build.box(_cpu_mesh, Vector3(0.0004, 0.003, 0.003), Vector3(-0.0001, -0.0175, -0.0175), Color(0.85, 0.7, 0.25))   # Dreieck-Markierung
+	_wlp_mesh = Build.box(cpu, Vector3(0.001, 0.032, 0.028), Vector3(0.0033, 0, 0), WLP_ALT)
 	_cpu_form = Build.collider(cpu, Vector3(0.012, 0.05, 0.045))
 	_cpu_form.disabled = true
 	sockel = CpuSockel.new()

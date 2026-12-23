@@ -124,6 +124,33 @@ static func lamellen(parent: Node3D, pos: Vector3, groesse: Vector3, achse: int,
 	return mi
 
 
+## Wabengitter: dunkle Sechsecke (Radius r) auf der Fläche `groesse` in der XY-Ebene, Blick nach +Z. Ein Mesh.
+static func waben(parent: Node3D, pos: Vector3, groesse: Vector2, r: float, farbe: Color = Color(0.02, 0.02, 0.025)) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.BACK)
+	var dx := r * 2.0
+	var dy := r * 1.75
+	var zeilen := int(groesse.y / dy)
+	var spalten := int(groesse.x / dx)
+	for j in zeilen:
+		for i in spalten - (j % 2):
+			var m := Vector3(-groesse.x / 2 + dx * (i + 0.5 + 0.5 * (j % 2)), -groesse.y / 2 + dy * (j + 0.5), 0)
+			for k in 6:
+				var w0 := PI / 6 + k * PI / 3
+				var w1 := w0 + PI / 3
+				# Uhrzeigersinn von vorn = Vorderseite in Godot
+				st.add_vertex(m)
+				st.add_vertex(m + Vector3(cos(w1), sin(w1), 0) * r * 0.86)
+				st.add_vertex(m + Vector3(cos(w0), sin(w0), 0) * r * 0.86)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _mat(farbe, false, 0.9)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
 ## Heatpipe als Zylinder entlang der lokalen X-Achse von x0 bis x1.
 static func heatpipe(parent: Node3D, x0: float, x1: float, y: float, z: float, r: float = 0.003) -> MeshInstance3D:
 	var p := Build.cylinder(parent, r, absf(x1 - x0), Vector3((x0 + x1) / 2, y, z), KUPFER)
