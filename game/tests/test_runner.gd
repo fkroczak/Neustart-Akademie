@@ -170,6 +170,8 @@ func _ready() -> void:
 		_run29.call_deferred()
 	elif Game.auftrag == "2.11":
 		_run211.call_deferred()
+	elif Game.auftrag == "2.13":
+		_run213.call_deferred()
 	elif Game.auftrag == "2.10":
 		_run210.call_deferred()
 	elif Game.auftrag == "6.6":
@@ -14524,3 +14526,129 @@ func _run436() -> void:
 
 func _check_fortschritt436(medal: String) -> void:
 	check(Auftraege.medaille("4.36") == medal, "Fortschritt gespeichert: 4.36 = %s (%s)" % [medal, Auftraege.medaille("4.36")])
+
+
+# ---------------------------------------------------------------- Auftrag 2.13 „PC geht nicht mehr an“
+func _run213() -> void:
+	await wait(0.3)
+	var f: Fall213 = Game.fall
+	var pc: GamingPC = Game.pc
+	var pt: PowerTaster = pc.power_taster
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	check(f is Fall213 and pt != null and pt.blockiert(), "Auftrag 2.13: Power-Taster defekt")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall213.FRAGEN_213:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "strom"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(pt.karton != null, "Ersatzteilkarton steht auf der Werkbank")
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(1.0)
+	check(pc.state == OfficePC.S.OFF and f.aus_gesehen, "Power-Taste: keine Reaktion")
+	if mode == "keine":
+		f.ask_question("netzteil")
+		f.save_doc({"fa": true, "netzteil": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Ohne Reparatur: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt213("keine")
+		_finish()
+		return
+	pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Multimeter")
+	if gm:
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netz wieder an (Standby-Strom zum Prüfen)")
+		pc.press_power()
+		check(f.led_gesehen, "Standby-LED gesehen")
+		if mode == "shot":
+			await _shot213_header()
+		pt.ueberbruecken()
+		check(pt.ueberbrueckt and pc.state != OfficePC.S.OFF, "PWRSW überbrückt: PC läuft an")
+		check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet über die Pins")
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		pw.plug_a.pull_out(null)
+		if not EsdArmband.angelegt:
+			esd.umschalten()   # Spieler steht im Test nicht an der Werkbank
+	if mode == "bronze":
+		pt.reset_umstecken()
+		check(pt.notloesung and not pt.blockiert(), "Notlösung: Reset auf PWRSW")
+	else:
+		pt.messen()
+		check(pt.ab, "Power-Stecker abgezogen")
+		pt.messen()
+		check(pt.gemessen_defekt, "Durchgangsprüfung: Taster defekt (OL)")
+		pt.tauschen()
+		check(not pt.neu, "Ohne Ersatzteil kein Tausch")
+		pt.entnehmen()
+		pt.tauschen()
+		check(pt.neu and pt.ab, "Tastermodul getauscht")
+		pt.aufstecken()
+		check(not pt.blockiert(), "Stecker auf PWRSW")
+	check(f.strom_ok, "Stromlos gearbeitet")
+	pc.toggle_side()
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Start über die Taste vorn")
+	await wait(1.0)
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "not": true, "test1": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Notlösung statt Tausch: Bronze (%s)" % rb["medal"])
+		_check_fortschritt213("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "sicht": gm, "messung": true, "esd": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt213(r["medal"])
+	if mode == "shot":
+		await _shot("2_13_02_ergebnis")
+	_finish()
+
+
+func _shot213_header() -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	pc.drehen_90()
+	await wait(0.6)
+	var k: Vector3 = pc.interior.global_transform * Vector3(-GamingPC.GW / 2 + 0.012, 0.17, -0.05)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	aim(Vector3(k.x, 0, k.z) + seite * 0.3, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await wait(0.3)
+	await _shot("2_13_01_header")
+	for i in 3:
+		pc.drehen_90()
+		await wait(0.6)
+	Engine.time_scale = 4.0
+
+
+func _check_fortschritt213(medal: String) -> void:
+	check(Auftraege.medaille("2.13") == medal, "Fortschritt gespeichert: 2.13 = %s (%s)" % [medal, Auftraege.medaille("2.13")])

@@ -65,6 +65,8 @@ var _vga_piep := false
 var gpu_strom: GpuStrom
 ## Interner USB-3.2-Header der Frontbuchsen (Auftrag 2.9)
 var front_usb: FrontUsb
+## Power-Taster mit Leitung zu F_PANEL (Auftrag 2.13), sonst null
+var power_taster: PowerTaster = null
 ## Barebone-Montage (Auftrag 2.6), sonst null
 var montage: Montage = null
 ## CPU im Sockel / Grafikkarte im PCIe-x16-Steckplatz (nur bei der Montage je false)
@@ -1422,6 +1424,13 @@ func press_power() -> void:
 		_press_anim()
 		Game.add_time(2)
 		Game.msg("Power-Taste gedrückt – keine Reaktion. Es riecht verbrannt: Das Netzteil ist hin.")
+		return
+	if power_taster and power_taster.blockiert() and state == S.OFF:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion: kein Lüfter, keine LED, kein Ton.%s" % (" Auf dem Mainboard leuchtet die grüne Standby-LED." if side_open and has_power() else ""))
+		if Game.fall and Game.fall.has_method("power_ohne_reaktion"):
+			Game.fall.power_ohne_reaktion()
 		return
 	if montage and not montage.frontpanel and state == S.OFF:
 		_press_anim()
