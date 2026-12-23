@@ -149,7 +149,7 @@ func _sortiment() -> void:
 	Game.hud.show_dialog("Schraubensortiment", "Welche Schraube für %s? Die alte war %s." % [PcSchrauben.NAMEN.get(bauteil, bauteil), art], opts)
 
 
-## Ersatzschraube gewählt (Tests rufen das direkt auf). true = greift, Anzug beginnt.
+## Ersatzschraube gewählt (Tests rufen das direkt auf). true = greift und ist angesetzt, der Anzug folgt.
 func ersatz_waehlen(e: String) -> bool:
 	Game.add_time(15, "schrauben")
 	if not e.begins_with(art if art != "M2" else "M3"):
@@ -162,21 +162,22 @@ func ersatz_waehlen(e: String) -> bool:
 	_aktualisieren()
 	if Game.fall:
 		Game.fall.log_event("Ersatzschraube aus dem Sortiment: %s (%s)" % [e, bauteil])
-	if Game.hud:
-		_drehen_start()
+	Game.msg("Ersatzschraube (%s) angesetzt. Jetzt mit dem Schraubendreher festziehen." % e)
 	return true
 
 
 func _drehen_start() -> void:
 	_drehen = true
 	_wert = 0.0
-	DrehmomentAnzeige.holen().zeigen("Festziehen: %s – im grünen Bereich [E] loslassen" % art, SOLL_VON, SOLL_BIS)
+	_aktualisieren()
+	DrehmomentAnzeige.holen().zeigen("Festziehen: %s – im grünen Bereich %s loslassen" % [art, "Maustaste" if Feinarbeit.aktiv() else "[E]"], SOLL_VON, SOLL_BIS)
 
 
 func _process(delta: float) -> void:
 	if not _drehen:
 		return
-	if Input.is_action_pressed("interact"):
+	# In der Feinarbeit-Ansicht wird mit gehaltener Maustaste angezogen
+	if Input.is_action_pressed("interact") or (Feinarbeit.aktiv() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_wert = minf(_wert + delta * ANSTIEG, 1.0)
 		DrehmomentAnzeige.holen().setzen(_wert)
 		if _wert >= 1.0:
@@ -238,5 +239,5 @@ func ruetteln(sek: float) -> bool:
 func _aktualisieren() -> void:
 	if not _kopf:
 		return
-	_kopf.visible = ist_drin()
+	_kopf.visible = ist_drin() or _drehen
 	_kopf.position.z = 0.0018 if zustand == "locker" else (-0.0012 if zustand == "abgebrochen" else 0.0)

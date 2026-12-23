@@ -128,11 +128,11 @@ func klick(teil: Interactable, rechts := false) -> void:
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
-		_maus = get_viewport().get_mouse_position()
+		_maus = e.position   # Vollbild-Control: lokal = Viewport
 		_fokus(teil_bei(_maus))
 		aktualisieren()
 	elif e is InputEventMouseButton and e.pressed:
-		_maus = get_viewport().get_mouse_position()
+		_maus = e.position   # Vollbild-Control: lokal = Viewport
 		var t := teil_bei(_maus)
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			klick(t)
