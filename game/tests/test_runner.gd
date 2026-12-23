@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.47":
+		_run447.call_deferred()
 	elif Game.auftrag == "4.46":
 		_run446.call_deferred()
 	elif Game.auftrag == "3.27":
@@ -18287,3 +18289,92 @@ func _run446() -> void:
 
 func _check_fortschritt446(medal: String) -> void:
 	check(Auftraege.medaille("4.46") == medal, "Fortschritt gespeichert: 4.46 = %s (%s)" % [medal, Auftraege.medaille("4.46")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.47 „Drucker im Sekretariat ist jeden Montag weg“
+
+func _run447() -> void:
+	await wait(0.3)
+	var f: Fall447 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall447 and f.drucker_ip != Fall447.ZIEL, "Auftrag 4.47: Drucker hat eine andere Adresse")
+	for q in Fall447.FRAGEN_447:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("pcs")
+		f.talk_customer()
+		f.testdruck()
+		check(not f.test_ok and "Fehler" in f.last_line, "Ohne Änderung: Testseite scheitert")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt447("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.talk_customer()
+		f.pcs_umstellen()
+		f.testdruck()
+		check(f.pcs_umgestellt and "raus" in f.last_line and not f._behoben(), "Anschlüsse umgestellt: druckt, aber nicht behoben")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "pcs": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Anschlüsse umgestellt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt447("bronze")
+		_finish()
+		return
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "powershell Get-DhcpServerv4Lease -ScopeId 192.168.50.0")
+	check("RPC-Server" in t0 and not f.befund_lease, "Ohne -ComputerName: RPC-Fehler")
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "powershell Get-DhcpServerv4Scope -ComputerName SRV-DC01")
+		check("8.00:00:00" in t1 and f.befund_scope, "Bereich: Lease 8 Tage")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-DhcpServerv4Lease -ComputerName SRV-DC01 -ScopeId 192.168.50.0")
+	check("DRUCKER-SEK" in t2 and Fall447.MAC in t2 and f.befund_lease, "Lease-Liste mit DRUCKER-SEK")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_47_01_leases")
+	var t3: String = await _cmd23(bs, fos, "powershell Add-DhcpServerv4Reservation -ComputerName SRV-DC01 -ScopeId 192.168.50.0 -IPAddress 192.168.50.20 -ClientId 3c-2a-f4-11-7e-90 -Name DRUCKER-SEK")
+	check("nicht im Adressbereich" in t3 and f.reservierung.is_empty(), "Adresse außerhalb des Bereichs abgelehnt")
+	await _cmd23(bs, fos, "powershell Add-DhcpServerv4Reservation -ComputerName SRV-DC01 -ScopeId 192.168.50.0 -IPAddress 192.168.50.60 -ClientId 3c-2a-f4-11-7e-90 -Name DRUCKER-SEK")
+	check(f.reservierung.get(Fall447.MAC, "") == Fall447.ZIEL, "Reservierung .60 angelegt")
+	var t4: String = await _cmd23(bs, fos, "powershell Get-DhcpServerv4Reservation -ComputerName SRV-DC01 -ScopeId 192.168.50.0")
+	check("192.168.50.60" in t4, "Reservierung gelistet")
+	if mode == "shot":
+		await _os_bild(fos, "4_47_02_reservierung")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testdruck()
+	check(not f.test_ok, "Vor dem Neustart: Drucker noch auf .117")
+	f.drucker_neustart()
+	check(f.drucker_ip == Fall447.ZIEL and f._behoben(), "Nach Neustart: .60")
+	f.testdruck()
+	check(f.test_ok, "Testseite gedruckt")
+	if mode == "shot":
+		await _shot("4_47_03_testseite")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.47: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt447(r["medal"])
+	if mode == "shot":
+		await _shot("4_47_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt447(medal: String) -> void:
+	check(Auftraege.medaille("4.47") == medal, "Fortschritt gespeichert: 4.47 = %s (%s)" % [medal, Auftraege.medaille("4.47")])
