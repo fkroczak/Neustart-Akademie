@@ -73,9 +73,9 @@ func _ansicht() -> String:
 	var s := "%s-Schraube mit Kreuzschlitz (PH2). " % art
 	match art:
 		"6-32 UNC":
-			s += "Grobes Zollgewinde: Netzteil, 3,5\"-Platten, Slotblenden."
+			s += "Grobes Zollgewinde: Netzteil, 3,5\"-Platten, Slotblenden, Mainboard auf Abstandshaltern."
 		"M3":
-			s += "Metrisches Feingewinde: 2,5\"-Laufwerke, Mainboard auf Abstandshaltern."
+			s += "Metrisches Feingewinde: 2,5\"-Laufwerke."
 		"M2":
 			s += "Winzige M.2-Halteschraube – fällt gern ins Gehäuse."
 	s += "\nZustand: %s%s%s" % [{"fest": "fest angezogen", "locker": "nur handfest – wird sich lockern", "lose": "herausgedreht", "fehlt": "fehlt",
