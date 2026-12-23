@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.44":
+		_run444.call_deferred()
 	elif Game.auftrag == "3.24":
 		_run324.call_deferred()
 	elif Game.auftrag == "4.43":
@@ -17759,3 +17761,76 @@ func _run324() -> void:
 
 func _check_fortschritt324(medal: String) -> void:
 	check(Auftraege.medaille("3.24") == medal, "Fortschritt gespeichert: 3.24 = %s (%s)" % [medal, Auftraege.medaille("3.24")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.44 „Versicherung verlangt Kennwörter mit 14 Zeichen“
+
+func _run444() -> void:
+	await wait(0.3)
+	var f: Fall444 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall444 and Kundendomaene.min_laenge == 10, "Auftrag 4.44: Mindestlänge 10")
+	check(Kundendomaene.kennwort_fehler("Kanzlei!2026", "x.y") == "", "12 Zeichen gehen vorher durch")
+	for q in Fall444.FRAGEN_444:
+		if (gm and not q.get("falle", false)) or q["id"] == "was" or (mode == "silber" and q["id"] in ["alt", "admin"]):
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("ou_gpo")
+		bs.verlassen()
+		f.save_doc({"fa": true, "ou": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "GPO an der OU: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt444("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "powershell Get-ADDefaultDomainPasswordPolicy")
+		check("MinPasswordLength           : 10" in t0 and f.befund, "Richtlinie: 10 Zeichen")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_44_01_vorher")
+	check("außerhalb" in await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordLength 16"), "16 Zeichen: außerhalb des Bereichs")
+	await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordLength 14")
+	check(f._behoben() and Kundendomaene.kennwort_fehler("Kanzlei!2026", "x.y") != "" and "14 Zeichen" in Kundendomaene.kennwort_fehler("Kanzlei!2026", "x.y"), "12 Zeichen werden abgelehnt")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Get-ADUser -Filter * | Set-ADUser -ChangePasswordAtLogon $true")
+		check(f.alle_gezwungen and f.domaene.finde("notfall.admin")["aendern"], "Falle: alle Konten zum Ändern gezwungen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alle Konten: Bronze (%s)" % rb["medal"])
+		_check_fortschritt444("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Get-ADUser -Filter * -SearchBase \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\" | Set-ADUser -ChangePasswordAtLogon $true")
+	check(f.ma_gezwungen and not f.alle_gezwungen and f.domaene.finde("k.berg")["aendern"] and not f.domaene.finde("adm.systemhaus")["aendern"] and f.malus.is_empty(), "Nur Mitarbeiter-OU zum Ändern gezwungen")
+	var t1: String = await _cmd23(bs, fos, "net accounts /domain")
+	check("Minimale Kennwortlänge:                              14" in t1 and f.test_ok, "net accounts /domain: 14")
+	if mode == "shot":
+		await _os_bild(fos, "4_44_02_net_accounts")
+		await _cmd23(bs, fos, "powershell Get-ADUser -Filter *")
+		await _os_bild(fos, "4_44_03_benutzer")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "aendern": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.44: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt444(r["medal"])
+	if mode == "shot":
+		await _shot("4_44_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt444(medal: String) -> void:
+	check(Auftraege.medaille("4.44") == medal, "Fortschritt gespeichert: 4.44 = %s (%s)" % [medal, Auftraege.medaille("4.44")])

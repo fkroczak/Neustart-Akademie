@@ -45,6 +45,8 @@ const GPOS := {
 }
 
 static var aktiv: Kundendomaene = null
+## Mindestlänge der Domänen-Kennwortrichtlinie (Default Domain Policy, Auftrag 4.44 ändert sie).
+static var min_laenge := 10
 
 var benutzer: Array = []         ## Dictionaries, siehe _b()
 var gruppen: Dictionary = GRUPPEN.duplicate()   ## Name -> Beschreibung (neue Gruppen über gruppe_anlegen())
@@ -224,8 +226,8 @@ static func kennwort_fehler(kw: String, sam: String, vorname := "", nachname := 
 			klassen += 1
 	var klein := kw.to_lower()
 	var name_drin: bool = (sam != "" and sam.to_lower() in klein) or (nachname.length() >= 3 and nachname.to_lower() in klein)
-	if kw.length() < 10 or klassen < 3 or name_drin:
-		return "Das Kennwort entspricht nicht den Anforderungen der Kennwortrichtlinie.\n\nMindestens 10 Zeichen, drei von vier Zeichenarten (Groß-, Kleinbuchstaben, Ziffern, Sonderzeichen), nicht der Benutzername."
+	if kw.length() < min_laenge or klassen < 3 or name_drin:
+		return "Das Kennwort entspricht nicht den Anforderungen der Kennwortrichtlinie.\n\nMindestens %d Zeichen, drei von vier Zeichenarten (Groß-, Kleinbuchstaben, Ziffern, Sonderzeichen), nicht der Benutzername." % min_laenge
 	return ""
 
 

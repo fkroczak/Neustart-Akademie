@@ -96,6 +96,7 @@ const KATALOG := [
 	{"id": "4.41", "kapitel": 4, "titel": "„Versicherung verlangt: inaktive Konten sperren“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.42", "kapitel": 4, "titel": "„Mandantenliste gesperrt – Kollege ist krank“", "richtzeit": 10, "spielbar": true},
 	{"id": "4.43", "kapitel": 4, "titel": "„Neuer Empfangs-PC soll in die Domäne“", "richtzeit": 15, "spielbar": true},
+	{"id": "4.44", "kapitel": 4, "titel": "„Versicherung verlangt Kennwörter mit 14 Zeichen“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
