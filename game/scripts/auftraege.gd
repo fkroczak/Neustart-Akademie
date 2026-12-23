@@ -47,6 +47,7 @@ const KATALOG := [
 	{"id": "3.16", "kapitel": 3, "titel": "„Netzlaufwerk ist nach jedem Neustart weg“", "richtzeit": 15, "spielbar": true},
 	{"id": "3.17", "kapitel": 3, "titel": "„Azubi soll keine Admin-Rechte mehr haben“", "richtzeit": 15, "spielbar": true},
 	{"id": "3.18", "kapitel": 3, "titel": "„Diagnoseprogramm geht ohne Admin-Rechte nicht mehr“", "richtzeit": 15, "spielbar": true},
+	{"id": "3.19", "kapitel": 3, "titel": "„Scans im Ordner verschwinden jeden Mittag“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.1", "kapitel": 4, "titel": "„Neue Mitarbeiterin“ (Benutzerkonto)", "richtzeit": 15, "spielbar": true},
 	{"id": "4.2", "kapitel": 4, "titel": "„Passwort vergessen, Konto gesperrt“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.3", "kapitel": 4, "titel": "„Mitarbeiterin verlässt die Firma“", "richtzeit": 20, "spielbar": true},

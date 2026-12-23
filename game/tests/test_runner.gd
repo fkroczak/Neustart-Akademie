@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.19":
+		_run319.call_deferred()
 	elif Game.auftrag == "3.18":
 		_run318.call_deferred()
 	elif Game.auftrag == "3.17":
@@ -16619,3 +16621,83 @@ func _run318() -> void:
 
 func _check_fortschritt318(medal: String) -> void:
 	check(Auftraege.medaille("3.18") == medal, "Fortschritt gespeichert: 3.18 = %s (%s)" % [medal, Auftraege.medaille("3.18")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.19 „Scans im Ordner verschwinden jeden Mittag“
+
+func _run319() -> void:
+	await wait(0.3)
+	var f: Fall319 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var tn := "schtasks /delete /tn \"\\TurboPutz\\Tagesreinigung\" /f"
+	check(f is Fall319 and Fall319.PUTZ in f.aufgaben and not f._behoben(), "Auftrag 3.19: TurboPutz-Aufgabe aktiv")
+	for q in Fall319.FRAGEN_319:
+		if (gm and not q.get("falle", false)) or q["id"] == "wann":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("0 Datei(en)" in await _cmd23(bs, fos, "dir C:\\Scans"), "C:\\Scans ist leer")
+	var t0: String = await _cmd23(bs, fos, "schtasks /query")
+	check("Tagesreinigung" in t0 and "24.12.2026 12:00:00" in t0 and "ScheduledDefrag" in t0, "schtasks /query: Tagesreinigung täglich 12:00")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_19_01_query")
+	if mode == "keine":
+		f.ask_question("neu")
+		check("ERFOLGREICH" in await _cmd23(bs, fos, "schtasks /delete /tn \"\\Fenster\\Defrag\\ScheduledDefrag\" /f"), "Falle: Systemaufgabe gelöscht")
+		check(f.system_weg and f.malus.size() == 2 and not f._behoben(), "Systemaufgabe weg: Abzug, Fehler bleibt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsche Aufgabe, Neuinstallation behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt319("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "schtasks /query /tn \"\\TurboPutz\\Tagesreinigung\" /v /fo list")
+		check("putz.cmd /tief C:\\Temp C:\\Scans" in t1 and "jonas" in t1 and f.befund, "Details: putz.cmd leert C:\\Scans, Autor jonas")
+		if mode == "shot":
+			await _os_bild(fos, "3_19_02_details")
+	if mode == "bronze":
+		check("ERFOLGREICH" in await _cmd23(bs, fos, "schtasks /change /tn \\TurboPutz\\Tagesreinigung /disable"), "Aufgabe nur deaktiviert")
+		check(f._behoben() and Fall319.PUTZ in f.aufgaben, "Deaktiviert, aber noch vorhanden")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur deaktiviert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt319("bronze")
+		_finish()
+		return
+	check("WARNUNG" in await _cmd23(bs, fos, "schtasks /delete /tn \\TurboPutz\\Tagesreinigung"), "Ohne /f: Rückfrage")
+	check("ERFOLGREICH" in await _cmd23(bs, fos, tn), "Aufgabe gelöscht")
+	check("FEHLER" in await _cmd23(bs, fos, tn), "Zweites Mal: nicht gefunden")
+	var t2: String = await _cmd23(bs, fos, "schtasks /query")
+	check(not "Tagesreinigung" in t2 and f.test_ok and f.malus.is_empty(), "Test: schtasks /query ohne TurboPutz")
+	if mode == "shot":
+		await _os_bild(fos, "3_19_03_weg")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.19: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt319(r["medal"])
+	if mode == "shot":
+		await _shot("3_19_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt319(medal: String) -> void:
+	check(Auftraege.medaille("3.19") == medal, "Fortschritt gespeichert: 3.19 = %s (%s)" % [medal, Auftraege.medaille("3.19")])
