@@ -108,6 +108,7 @@ const KATALOG := [
 	{"id": "5.12", "kapitel": 5, "titel": "„Nur dieser PC findet fs01 nicht“", "richtzeit": 20, "spielbar": true},
 	{"id": "5.13", "kapitel": 5, "titel": "„Ping geht, aber keine Webseite lädt“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.14", "kapitel": 5, "titel": "„fs01 nur mit vollem Namen erreichbar“", "richtzeit": 15, "spielbar": true},
+	{"id": "5.15", "kapitel": 5, "titel": "„Etiketten-Ordner von den anderen PCs aus nicht erreichbar“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.1", "kapitel": 6, "titel": "„Drucker druckt nicht mehr“", "richtzeit": 20, "spielbar": true},
 	{"id": "6.2", "kapitel": 6, "titel": "„Zweiter Monitor bleibt schwarz“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.3", "kapitel": 6, "titel": "„Scannen in den Ordner geht nicht“", "richtzeit": 20, "spielbar": true},
