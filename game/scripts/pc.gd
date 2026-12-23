@@ -341,6 +341,22 @@ func has_mouse() -> bool:
 	return _usb_geraet("maus")
 
 
+## Kommt dieses Zeichen nicht an? Nur wenn als einzige Tastatur eine mit toten Tasten steckt (Kabel-Meta
+## tote_tasten, 6.15); steckt daneben eine gesunde Tastatur, tippt der Spieler auf der.
+func taste_tot(zeichen: String) -> bool:
+	var tot := ""
+	var defekt := false
+	for p in ports.values():
+		if p.port_type == "usb_a" and p.plug != null and p.plug.seated and p.plug.cable.kind == "usb" \
+				and p.plug.cable.get_meta("geraet", "") == "tastatur":
+			var t := str(p.plug.cable.get_meta("tote_tasten", ""))
+			if t == "":
+				return false
+			tot = t
+			defekt = true
+	return defekt and zeichen.to_lower() in tot
+
+
 func _usb_geraet(geraet: String) -> bool:
 	for p in ports.values():
 		if p.port_type == "usb_a" and p.plug != null and p.plug.seated and p.plug.cable.kind == "usb" \

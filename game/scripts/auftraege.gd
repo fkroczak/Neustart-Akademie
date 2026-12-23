@@ -111,6 +111,7 @@ const KATALOG := [
 	{"id": "6.12", "kapitel": 6, "titel": "„Bildschirm dunkel, aber der PC läuft“", "richtzeit": 15, "spielbar": true},
 	{"id": "6.13", "kapitel": 6, "titel": "„Bildschirm wird immer wieder kurz schwarz“", "richtzeit": 25, "spielbar": true},
 	{"id": "6.14", "kapitel": 6, "titel": "„Ausdrucke landen als PDF-Datei“", "richtzeit": 15, "spielbar": true},
+	{"id": "6.15", "kapitel": 6, "titel": "„Einige Tasten gehen nicht mehr“", "richtzeit": 12, "spielbar": true},
 	{"id": "7.1", "kapitel": 7, "titel": "„Server meldet defektes Laufwerk“", "richtzeit": 60, "spielbar": true},
 	{"id": "7.2", "kapitel": 7, "titel": "„Ersatzplatte wird nicht übernommen“", "richtzeit": 45, "spielbar": true},
 	{"id": "7.3", "kapitel": 7, "titel": "„Server startet nach RAM-Aufrüstung nicht“", "richtzeit": 40, "spielbar": true},

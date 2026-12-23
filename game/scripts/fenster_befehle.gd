@@ -32,6 +32,7 @@ const KATALOG := {
 	"ms-settings:privacy-microphone": ["mikrofon", "Einstellungen – Mikrofon", "zahnrad", 6],
 	"ms-settings:printers": ["drucker_einst", "Einstellungen – Drucker und Scanner", "zahnrad", 6],
 	"inetcpl.cpl": ["inetcpl", "Internetoptionen", "netz", 5],
+	"tastaturtest": ["tastaturtest", "Tastaturtest (Werkstatt)", "app", 6],
 	"bestellassistent": ["bestellassistent", "Teilekontor Bestellassistent", "app", 3],
 	"timedate.cpl": ["datumzeit", "Datum und Uhrzeit", "zahnrad", 3],
 	"www.teilekontor.de": ["weitblick", "Weitblick Browser", "netz", 5],
