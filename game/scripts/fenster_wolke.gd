@@ -2,11 +2,11 @@ class_name FensterWolke
 extends RefCounted
 ## Admin Center des fiktiven Cloud-Dienstes „Wolke 365“ im Weitblick Browser (Win+R „admin.wolke365.de“):
 ## Aktive Benutzer (Lizenzen verwalten, Postfach in freigegebenes Postfach umwandeln), Lizenzübersicht und
-## Freigegebene Postfächer (Mitglieder mit Vollzugriff und „Senden als“), Teams und Gruppen (`FensterGruppen`), Räume (`FensterRaeume`), Bedingter Zugriff (`FensterZugriff`), Domänen (`FensterMailDns`), Quarantäne (`FensterQuarantaene`). Aufbau wie die Admin Center echter
+## Freigegebene Postfächer (Mitglieder mit Vollzugriff und „Senden als“), Teams und Gruppen (`FensterGruppen`), Räume (`FensterRaeume`), Bedingter Zugriff (`FensterZugriff`), Domänen (`FensterMailDns`), Quarantäne (`FensterQuarantaene`), Gäste (`FensterGaeste`). Aufbau wie die Admin Center echter
 ## Office-Cloud-Dienste. Daten: Kundendomaene.aktiv.wolke. Keine Koordinaten; Fenster im SubViewport.
 
 const AKZENT := Color(0.0, 0.37, 0.72)
-const SEITEN := ["Aktive Benutzer", "Lizenzen", "Freigegebene Postfächer", "Teams und Gruppen", "Räume und Ausstattung", "Bedingter Zugriff", "Domänen", "Quarantäne", "Anmeldeprotokoll"]
+const SEITEN := ["Aktive Benutzer", "Lizenzen", "Freigegebene Postfächer", "Teams und Gruppen", "Gäste", "Räume und Ausstattung", "Bedingter Zugriff", "Domänen", "Quarantäne", "Anmeldeprotokoll"]
 
 
 static func oeffnen(os) -> FensterOSFenster:
@@ -43,6 +43,8 @@ static func oeffnen(os) -> FensterOSFenster:
 				_postfaecher(os, f, seite, w, neu_zeigen)
 			"Teams und Gruppen":
 				FensterGruppen.seite(os, f, seite, w, neu_zeigen)
+			"Gäste":
+				FensterGaeste.seite(os, f, seite, w, neu_zeigen)
 			"Räume und Ausstattung":
 				FensterRaeume.seite(os, f, seite, w, neu_zeigen)
 			"Bedingter Zugriff":

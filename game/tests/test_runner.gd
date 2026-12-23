@@ -225,6 +225,12 @@ func _ready() -> void:
 		_run612.call_deferred()
 	elif Game.auftrag == "6.13":
 		_run613.call_deferred()
+	elif Game.auftrag == "6.14":
+		_run614.call_deferred()
+	elif Game.auftrag == "5.13":
+		_run513.call_deferred()
+	elif Game.auftrag == "4.39":
+		_run439.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -249,6 +255,8 @@ func _ready() -> void:
 		_run436.call_deferred()
 	elif Game.auftrag == "4.37":
 		_run437.call_deferred()
+	elif Game.auftrag == "4.38":
+		_run438.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -11364,6 +11372,200 @@ func _check_fortschritt413(medal: String) -> void:
 
 # ---------------------------------------------------------------- Auftrag 5.12 „Nur dieser PC findet fs01 nicht“
 
+# ---------------------------------------------------------------- Auftrag 5.13 „Ping geht, aber keine Webseite lädt“
+
+func _run_ok513(fos: FensterOS, befehl: String) -> FensterOSFenster:
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen(befehl)
+	fos.druecken(KEY_ENTER)
+	await get_tree().process_frame
+	return fos.oberstes()
+
+
+func _run513() -> void:
+	await wait(0.3)
+	var f: Fall513 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall513 and pc.proxy_an and pc.proxy_adr == Fall513.ALT, "Auftrag 5.13: Proxy der Filiale Nord eingetragen")
+	for q in Fall513.FRAGEN_513:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var br := await _run_ok513(fos, "www.teilekontor.de")
+	check(br != null and br.id == "weitblick" and br.get_meta("felder")["fehler"] == "ERR_PROXY_CONNECTION_FAILED" and f.browser_fehler,
+		"Browser: ERR_PROXY_CONNECTION_FAILED")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_01_browser")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "nslookup www.teilekontor.de")
+	check("Name:" in t0 and f.ns_ok, "nslookup: Name aufgelöst")
+	var t1 := _cmd23(bs, fos, "ping www.teilekontor.de")
+	check("Antwort von 203.0.113.10" in t1 and f.ping_ok, "ping www.teilekontor.de: Antwort")
+	var t2 := _cmd23(bs, fos, "netsh winhttp reset proxy")
+	check("Direkter Zugriff" in t2 and f.winhttp and pc.proxy_an, "netsh winhttp reset proxy ändert den Browser-Proxy nicht")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_02_cmd")
+	if mode == "keine":
+		f.ask_question("reset")
+		bs.verlassen()
+		f.save_doc({"fa": true, "winhttp": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur WinHTTP zurückgesetzt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt513("keine")
+		_finish()
+		return
+	var io := await _run_ok513(fos, "inetcpl.cpl")
+	check(io != null and io.id == "inetcpl" and f.proxy_gesehen, "inetcpl.cpl: LAN-Einstellungen mit Proxy")
+	var fe: Dictionary = io.get_meta("felder")
+	check((fe["adresse"] as LineEdit).text == "10.40.0.8" and (fe["port"] as LineEdit).text == "3128", "Proxyadresse und Port angezeigt")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_03_lan")
+	(fe["proxy"] as CheckBox).button_pressed = false
+	if mode != "bronze":
+		(fe["auto"] as CheckBox).button_pressed = true
+	(fe["ok"] as Button).pressed.emit()
+	check(not pc.proxy_an and pc.proxy_adr == Fall513.ALT, "Proxy aus (Adresse bleibt stehen)")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt513("bronze")
+		_finish()
+		return
+	br = await _run_ok513(fos, "https://www.teilekontor.de")
+	check(br != null and br.get_meta("felder")["fehler"] == "" and f.test_ok, "Test: Seite lädt")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_04_seite")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt513(r["medal"])
+	if mode == "shot":
+		await _shot("5_13_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt513(medal: String) -> void:
+	check(Auftraege.medaille("5.13") == medal, "Fortschritt gespeichert: 5.13 = %s (%s)" % [medal, Auftraege.medaille("5.13")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.39 „Treiber installieren, aber kein Admin-Kennwort“
+
+func _laps439(fos: FensterOS, gf: FensterOSFenster, geraet: String) -> String:
+	check(_wolke_waehlen46(gf, geraet), "%s markiert" % geraet)
+	_finde(gf, Button, "Lokales Admin-Kennwort").pressed.emit()
+	var m: FensterOSFenster = fos.oberstes()
+	var t := ""
+	for c in m.find_children("*", "Label", true, false):
+		t += (c as Label).text + "\n"
+	return t
+
+
+func _run439() -> void:
+	await wait(0.3)
+	var f: Fall439 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	check(f is Fall439 and k.laps(Fall439.GERAET) != k.laps(Fall439.ALT) and k.laps(Fall439.GERAET).length() == 16, "Auftrag 4.39: zwei Notebooks mit eigenem Admin-Kennwort")
+	var fragen: Array = ["was"]
+	if gm:
+		fragen = ["was", "aufkleber", "quelle"]
+	elif mode == "keine":
+		fragen = ["was", "dauerhaft"]
+	for q in fragen:
+		f.ask_question(q)
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung")
+	if mode in ["silber", "keine"]:
+		check(k.laps(Fall439.ALT) in _laps439(fos, gf, Fall439.ALT), "Kennwort des alten Notebooks angezeigt")
+		fos.oberstes().schliessen()
+		f.eingeben()
+		check(not f.installiert and f.falsch == 1, "Falsches Gerät: Kennwort passt nicht")
+		Game.hud.close_dialog()
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "dauer": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsches Kennwort, nichts installiert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt439("keine")
+		_finish()
+		return
+	var kw := k.laps(Fall439.GERAET)
+	var t1 := _laps439(fos, gf, Fall439.GERAET)
+	check(kw in t1 and k.finde(Fall439.GERAET)["laps_gesehen"] == 1, "Admin-Kennwort von NB-AYDIN-02, Abruf protokolliert")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_39_01_kennwort")
+	fos.oberstes().schliessen()
+	f.talk_customer()
+	if mode == "bronze":
+		f.verraten_()
+		check(f.installiert and f.verraten and f.malus.size() == 1, "Kennwort weitergesagt: installiert, Abzug")
+	else:
+		f.eingeben()
+		check(f.installiert and not f.verraten, "Selbst eingegeben: Treiber installiert")
+	Game.hud.close_dialog()
+	if mode != "bronze":
+		_wolke_waehlen46(gf, Fall439.GERAET)
+		_finde(gf, Button, "Admin-Kennwort rotieren").pressed.emit()
+		check(f.rotiert and k.laps(Fall439.GERAET) != kw, "Admin-Kennwort rotiert, altes ungültig")
+		if mode == "shot":
+			await _os_bild(fos, "4_39_02_rotiert")
+			Engine.time_scale = 4.0
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Kennwort weitergegeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt439("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "geraet": gm, "inst": true, "rot": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.39: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt439(r["medal"])
+	if mode == "shot":
+		await _shot("4_39_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt439(medal: String) -> void:
+	check(Auftraege.medaille("4.39") == medal, "Fortschritt gespeichert: 4.39 = %s (%s)" % [medal, Auftraege.medaille("4.39")])
+
+
 func _run512() -> void:
 	await wait(0.3)
 	var f: Fall512 = Game.fall
@@ -14103,6 +14305,100 @@ func _check_fortschritt613(medal: String) -> void:
 	check(Auftraege.medaille("6.13") == medal, "Fortschritt gespeichert: 6.13 = %s (%s)" % [medal, Auftraege.medaille("6.13")])
 
 
+# ---------------------------------------------------------------- Auftrag 6.14 „Ausdrucke landen als PDF-Datei“
+
+func _einst614(fos: FensterOS) -> FensterOSFenster:
+	var alt: FensterOSFenster = fos.oberstes()
+	if alt != null and alt.id == "drucker_einst":
+		return alt
+	fos.druecken(KEY_R, true)
+	fos.tippen("ms-settings:printers")
+	fos.druecken(KEY_ENTER)
+	return fos.oberstes()
+
+
+func _run614() -> void:
+	await wait(0.3)
+	var f: Fall614 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var d := PcDrucker.von(pc)
+	check(f is Fall614 and d.auto and d.standard == PcDrucker.PDF, "Auftrag 6.14: PDF-Drucker Standard, automatische Verwaltung an")
+	for q in Fall614.FRAGEN_614:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	await _fenster_schliessen32(fos)
+	var ef := _einst614(fos)
+	check(ef != null and ef.id == "drucker_einst" and f.befund, "Win+R ms-settings:printers: Drucker und Scanner")
+	var fe: Dictionary = ef.get_meta("felder")
+	(fe["drucken"] as Button).pressed.emit()
+	check("PDF-Datei" in (fe["ergebnis"] as Label).text, "Strg+P: landet als PDF")
+	if mode == "shot":
+		await _os_bild(fos, "6_14_01_drucker")
+	if mode == "keine":
+		f.ask_question("neu")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt614("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		# Laser drucken lassen: mit automatischer Verwaltung wird er Standard – bis zum nächsten PDF
+		(fe["drucker"][PcDrucker.PDF]["entfernen"] as Button).pressed.emit()
+		check(f.pdf_weg and d.standard == PcDrucker.LASER and f.malus.size() == 1, "PDF-Drucker entfernt: Laser Standard, Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "PDF-Drucker gelöscht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt614("bronze")
+		_finish()
+		return
+	check((fe["drucker"][PcDrucker.LASER]["standard"] as Button).disabled, "Mit automatischer Verwaltung kein „Als Standard“")
+	(fe["auto"] as CheckBox).button_pressed = false
+	await get_tree().process_frame
+	ef = _einst614(fos)
+	fe = ef.get_meta("felder")
+	(fe["drucker"][PcDrucker.LASER]["standard"] as Button).pressed.emit()
+	await get_tree().process_frame
+	ef = _einst614(fos)
+	fe = ef.get_meta("felder")
+	check(f._sauber(), "Automatik aus, Werkstatt-Laser Standard")
+	(fe["pdf"] as Button).pressed.emit()
+	(fe["drucken"] as Button).pressed.emit()
+	check(f.gegenprobe and PcDrucker.LASER in (fe["ergebnis"] as Label).text, "Gegenprobe: nach PDF druckt Strg+P am Laser")
+	check(Game.net.drucker.ausgabe[0].begins_with("„Angebot Weber"), "Ausgabefach: Angebot gedruckt")
+	if mode == "shot":
+		await _os_bild(fos, "6_14_02_behoben")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt614(r["medal"])
+	if mode == "shot":
+		await _shot("6_14_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt614(medal: String) -> void:
+	check(Auftraege.medaille("6.14") == medal, "Fortschritt gespeichert: 6.14 = %s (%s)" % [medal, Auftraege.medaille("6.14")])
+
+
 func _run612() -> void:
 	await wait(0.3)
 	var f: Fall612 = Game.fall
@@ -14464,6 +14760,102 @@ func _run437() -> void:
 
 func _check_fortschritt437(medal: String) -> void:
 	check(Auftraege.medaille("4.37") == medal, "Fortschritt gespeichert: 4.37 = %s (%s)" % [medal, Auftraege.medaille("4.37")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.38 „Steuerberater soll an die Austauschablage“
+
+func _gast438(wf: FensterOSFenster, gruppe: String, knopf: String) -> void:
+	var fe: Dictionary = wf.get_meta("felder")
+	var gw: OptionButton = fe["gruppe"]
+	for i in gw.item_count:
+		if gw.get_item_text(i) == gruppe:
+			gw.select(i)
+	(fe[knopf] as Button).pressed.emit()
+
+
+func _run438() -> void:
+	await wait(0.3)
+	var f: Fall438 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var gs: KundenGaeste = w.gaeste
+	check(f is Fall438 and gs != null and gs.liste.is_empty() and w.gruppen.has(Fall438.AUSTAUSCH), "Auftrag 4.38: keine Gäste, Gruppe Mandanten-Austausch vorhanden")
+	for q in Fall438.FRAGEN_438:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "adresse"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("konto")
+		bs.verlassen()
+		f.save_doc({"fa": true, "konto": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingerichtet, Konto behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt438("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Gäste")
+	(wf.get_meta("felder")["einladen"] as Button).pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "wolke_gast", "Dialog „Gast einladen“")
+	var df: Dictionary = dlg.get_meta("felder")
+	(df["name"] as LineEdit).text = "Bernd Hahn"
+	(df["mail"] as LineEdit).text = "b.hahn@kanzlei-berg.de"
+	(df["ok"] as Button).pressed.emit()
+	check(gs.liste.is_empty() and "Interne" in (df["fehler"] as Label).text, "Interne Adresse abgelehnt")
+	(df["mail"] as LineEdit).text = Fall438.GAST
+	(df["ablauf"] as OptionButton).select(2 if gm else 0)
+	if mode == "shot":
+		await _os_bild(fos, "4_38_01_einladen")
+	(df["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	check(f._gast() != null and gs.status(f._gast()) == "Einladung ausstehend", "Gast eingeladen, Einladung ausstehend")
+	if mode == "bronze":
+		_gast438(wf, Fall438.INTERN, "gruppe_zu")
+		_gast438(wf, Fall438.AUSTAUSCH, "gruppe_zu")
+		check(f._behoben() and not f._richtig() and f.malus.size() == 1, "Auch in Kanzlei intern: Abzug (%s)" % [f.malus])
+		bs.verlassen()
+		f.save_doc({"fa": true, "gast": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Zugriff da, aber zu viel: Bronze (%s)" % rb["medal"])
+		_check_fortschritt438("bronze")
+		_finish()
+		return
+	_gast438(wf, Fall438.AUSTAUSCH, "gruppe_zu")
+	check(f._richtig(), "Gast nur in Mandanten-Austausch")
+	(wf.get_meta("felder")["pruefen"] as Button).pressed.emit()
+	check(not f.test_ok and "noch nicht angenommen" in (wf.get_meta("felder")["ergebnis"] as Label).text, "Vor der Annahme: Einladung ausstehend")
+	f.add_time(KundenGaeste.ANNAHME_SEK)
+	_wolke_seite46(wf, "Gäste")
+	(wf.get_meta("felder")["pruefen"] as Button).pressed.emit()
+	check(f.test_ok, "Zugriff geprüft: %s" % (wf.get_meta("felder")["ergebnis"] as Label).text.replace("\n", " | "))
+	if mode == "shot":
+		await _os_bild(fos, "4_38_02_gaeste")
+	bs.verlassen()
+	f.save_doc({"fa": true, "gast": true, "gruppe": true, "ablauf": gm, "test": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.38: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt438(r["medal"])
+	if mode == "shot":
+		await _shot("4_38_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt438(medal: String) -> void:
+	check(Auftraege.medaille("4.38") == medal, "Fortschritt gespeichert: 4.38 = %s (%s)" % [medal, Auftraege.medaille("4.38")])
 
 
 func _run430() -> void:

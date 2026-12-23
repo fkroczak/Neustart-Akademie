@@ -64,6 +64,8 @@ var ca: Array = []
 var ca_lizenz := false
 ## Quarantäne und gesperrte Absender (4.37), sonst null
 var mailschutz: KundenMailschutz = null
+## Gastbenutzer (4.38), sonst null
+var gaeste: KundenGaeste = null
 const CA_STATUS := ["Nur Bericht", "Ein", "Aus"]
 
 

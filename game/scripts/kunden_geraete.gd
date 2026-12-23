@@ -67,6 +67,44 @@ func schluessel_rotieren(name: String) -> void:
 	_melden("Schlüssel rotiert", name, "neue Schlüssel-ID " + g["schluessel_id"])
 
 
+## Lokales Administratorkennwort (4.39, wie Windows LAPS): je Gerät zufällig, im Mandanten gesichert. Felder des
+## Geräts: laps_n (Zahl der Rotationen), laps_gesehen (Abrufe für das Überwachungsprotokoll).
+static func laps_fuer(name: String, n: int) -> String:
+	const Z := "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789#%+="
+	var h := absi(hash("%s#laps#%d" % [name, n]))
+	var t := ""
+	for i in 16:
+		t += Z[(h / (i + 1) + i * 7919) % Z.length()]
+	return t
+
+
+func laps(name: String) -> String:
+	var g = finde(name)
+	if g == null or g.get("besitz", "Firma") != "Firma":
+		return ""
+	return laps_fuer(name, int(g.get("laps_n", 0)))
+
+
+func laps_abrufen(name: String, wer: String) -> String:
+	var g = finde(name)
+	var kw := laps(name)
+	if g == null or kw == "":
+		return ""
+	g["laps_gesehen"] = int(g.get("laps_gesehen", 0)) + 1
+	Game.add_time(10, "sicht")
+	_melden("Lokales Administratorkennwort abgerufen", name, wer)
+	return kw
+
+
+func laps_rotieren(name: String) -> void:
+	var g = finde(name)
+	if g == null or laps(name) == "":
+		return
+	g["laps_n"] = int(g.get("laps_n", 0)) + 1
+	Game.add_time(20)
+	_melden("Admin-Kennwort rotiert", name, "neues Kennwort beim nächsten Kontakt")
+
+
 ## Wiederherstellungsschlüssel wie bei der Laufwerkverschlüsselung unter Windows: 8 Blöcke à 6 Ziffern.
 static func schluessel_fuer(name: String) -> String:
 	var h := absi(hash(name))

@@ -255,6 +255,10 @@ var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer 
 var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
 var uhr_versatz := 0   ## Abweichung der Systemuhr in Sekunden (ohne Zeitsynchronisierung, 4.23); Taskleiste und time /t
 var hosts_datei := ""   ## Inhalt der Hosts-Datei, leer = Standard ohne Einträge (5.12); Einträge gehen vor DNS
+var drucker_cfg: PcDrucker = null   ## installierte Drucker und Standarddrucker (6.14), null = Standardwerte
+var proxy_an := false   ## Internetoptionen: „Proxyserver für LAN verwenden“ (5.13)
+var proxy_adr := ""     ## Proxyadresse mit Port, z. B. 10.40.0.8:3128 (bleibt beim Abschalten stehen)
+var proxy_auto := true  ## „Automatische Suche der Einstellungen“
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".

@@ -115,6 +115,20 @@ static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGer
 				return
 			k.schluessel_rotieren(n)
 			os.meldung("Schlüssel rotieren", "%s erzeugt beim nächsten Kontakt einen neuen Wiederherstellungsschlüssel.\nNeue Schlüssel-ID: %s\nDer herausgegebene Schlüssel ist damit ungültig." % [n, g["schluessel_id"]], "info"))
+	var k_l := FensterOSFenster.knopf("Lokales Admin-Kennwort")
+	k_l.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "":
+			var kw := k.laps_abrufen(n, "admin@" + KundenWolke.MANDANT)
+			if Game.fall and Game.fall.has_method("laps_angesehen"):
+				Game.fall.laps_angesehen(n)
+			os.meldung("Lokales Administratorkennwort – %s" % n, ("Konto: .\\Admin-Lokal\nKennwort:  %s\nZuletzt geändert: %s\n\nDer Abruf wird protokolliert. Nach der Verwendung rotieren." % [kw, "heute" if int(k.finde(n).get("laps_n", 0)) > 0 else "vor 12 Tagen"]) if kw != "" else "Für dieses Gerät ist kein lokales Administratorkennwort gesichert.", "info"))
+	var k_lr := FensterOSFenster.knopf("Admin-Kennwort rotieren")
+	k_lr.pressed.connect(func():
+		var n := _gewaehlt(t)
+		if n != "" and k.laps(n) != "":
+			k.laps_rotieren(n)
+			os.meldung("Admin-Kennwort rotieren", "%s setzt beim nächsten Kontakt ein neues lokales Administratorkennwort.\nDas abgerufene Kennwort ist danach ungültig." % n, "info"))
 	var k_e := FensterOSFenster.knopf("Firmendaten entfernen")
 	k_e.pressed.connect(func():
 		var n := _gewaehlt(t)
@@ -130,7 +144,7 @@ static func _geraete(os, f: FensterOSFenster, seite: VBoxContainer, k: KundenGer
 			os.meldung("Zurücksetzen", "%s wird auf Werkseinstellungen zurückgesetzt. ALLE Daten auf dem Gerät werden gelöscht – auch private." % n, "warnung")
 			zeigen.call())
 	seite.add_child(FensterKonsolen._knopfleiste([k_d, k_s, k_w, k_r]))
-	seite.add_child(FensterKonsolen._knopfleiste([k_e, k_z]))
+	seite.add_child(FensterKonsolen._knopfleiste([k_l, k_lr, k_e, k_z]))
 
 
 static func details(os, name: String) -> FensterOSFenster:
