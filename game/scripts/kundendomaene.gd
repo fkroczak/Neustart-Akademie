@@ -59,6 +59,7 @@ var gpos: Dictionary = {}
 var app: KundenAppServer = null  ## Anwendungsserver SRV-APP01 (Auftrag 4.13), sonst null
 var dateien: KundenDateien = null  ## Freigabe \\SRV-DC01\Ablage mit Schattenkopien (Auftrag 4.15), sonst null
 var web: KundenWeb = null  ## Intranet auf SRV-APP01 mit HTTPS-Zertifikat (Auftrag 4.24), sonst null
+var maildns: KundenMailDns = null  ## öffentliche Zone der Zweitdomäne berg-partner.de beim Registrar (Auftrag 4.33), sonst null
 
 
 static func neu() -> Kundendomaene:
@@ -119,13 +120,43 @@ func umbenennen(sam: String, vorname: String, nachname: String, sam_neu: String)
 # ---------------------------------------------------------------- Gruppenrichtlinien (4.20)
 
 ## Benutzer-GPOs, die nach aktuellem Stand für eine OU gelten (Domäne und OU).
-func gpos_fuer(ou: String) -> Array:
+## Benutzer-GPOs, die für die OU gelten; mit Benutzer auch die Sicherheitsfilterung (4.32): Ein GPO mit `filter`
+## (Gruppennamen) wirkt nur, wenn der Benutzer bei der Anmeldung (`token`, sonst `gruppen`) Mitglied war.
+func gpos_fuer(ou: String, b: Variant = null) -> Array:
 	var l: Array = []
 	for n in gpos:
 		var g: Dictionary = gpos[n]
 		if g["teil"] in ["Benutzer", "Benutzer und Computer"] and (g["ou"] == "" or g["ou"] == ou):
+			if b == null or _filter_ok(g, b):
+				l.append(n)
+	return l
+
+
+## Verknüpfte Benutzer-GPOs, die die Sicherheitsfilterung für diesen Benutzer verweigert.
+func gefiltert_fuer(ou: String, b: Dictionary) -> Array:
+	var l: Array = []
+	for n in gpos_fuer(ou):
+		if not _filter_ok(gpos[n], b):
 			l.append(n)
 	return l
+
+
+static func _filter_ok(g: Dictionary, b: Dictionary) -> bool:
+	var f: Array = g.get("filter", [])
+	if f.is_empty():
+		return true
+	var token: Array = b.get("token", b["gruppen"])
+	for gr in f:
+		if gr in token:
+			return true
+	return false
+
+
+## Sicherheitsfilterung eines GPO setzen ([] = Authentifizierte Benutzer).
+func gpo_filter(name: String, gruppen_: Array) -> void:
+	gpos[name]["filter"] = gruppen_.duplicate()
+	Game.add_time(Peripherie.eingabe_zeit(25))
+	_log("GPO Sicherheitsfilterung", name, ", ".join(gruppen_) if not gruppen_.is_empty() else "Authentifizierte Benutzer")
 
 
 ## Neues GPO erstellen und mit einer OU verknüpfen ("" = Domäne). Liefert "" oder den Fehlertext.
@@ -162,7 +193,7 @@ func gp_update(ou: String) -> int:
 	for b in benutzer:
 		if b["ou"] == ou and b.has("gp_gpos") and b["aktiviert"]:
 			b["gp_ou"] = b["ou"]
-			b["gp_gpos"] = gpos_fuer(b["ou"])
+			b["gp_gpos"] = gpos_fuer(b["ou"], b)
 			b["gp_zeit"] = "22.12.2026 um 09:%02d:40" % ((int(Game.fall.game_time / 60.0) % 60) if Game.fall else 0)
 			n += 1
 	Game.add_time(30)
