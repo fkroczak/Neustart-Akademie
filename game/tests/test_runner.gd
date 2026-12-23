@@ -2304,11 +2304,13 @@ func _paste_minispiel15(pc: GamingPC) -> void:
 	check(a.modus_auftrag == "frei", "Auftragen beginnt im freien Modus ohne Vorlagen")
 	a.auftrag_modus("test")
 	a.menge = 0.2
+	var zeit_vergleich: float = Game.fall.game_time   # Rechendauer schwankt (Echtzeit), zählt nicht zur Richtzeit
 	a.vergleich_starten()
 	check(a.vergleich_laeuft(), "Mustervergleich läuft im Hintergrund")
 	var bis := Time.get_ticks_msec() + 90000
 	while a.vergleich_laeuft() and Time.get_ticks_msec() < bis:
 		await get_tree().process_frame
+	Game.fall.game_time = zeit_vergleich
 	var q := {}
 	for r in a.vergleich:
 		q[r.art] = r.qualitaet
