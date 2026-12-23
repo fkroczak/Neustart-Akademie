@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.25":
+		_run325.call_deferred()
 	elif Game.auftrag == "4.44":
 		_run444.call_deferred()
 	elif Game.auftrag == "3.24":
@@ -17834,3 +17836,101 @@ func _run444() -> void:
 
 func _check_fortschritt444(medal: String) -> void:
 	check(Auftraege.medaille("4.44") == medal, "Fortschritt gespeichert: 4.44 = %s (%s)" % [medal, Auftraege.medaille("4.44")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.25 „Firmware-Update am verschlüsselten Werkstatt-PC“
+
+func _flash325(bs: Bildschirmmodus, fos: FensterOS) -> String:
+	var t: String = await _cmd23(bs, fos, "kronflash /update")
+	var w := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and w < 20.0:
+		await get_tree().process_frame
+		w += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart nach dem Flashen bis zum Desktop")
+	await wait(1.0)
+	return t
+
+
+func _run325() -> void:
+	await wait(0.3)
+	var f: Fall325 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall325 and f.firmware == Fall325.ALT and f.schutz, "Auftrag 3.25: Firmware 1.12, Schutz aktiv")
+	for q in Fall325.FRAGEN_325:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("aus")
+		var tk: String = await _cmd23(bs, fos, "manage-bde -off C:")
+		check("Entschlüsselung" in tk and f.entschluesselt and not f.schutz, "Falle: Entschlüsselung gestartet")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kein Update: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt325("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "manage-bde -status C:")
+		check("Der Schutz ist aktiviert" in t0 and f.befund_status, "manage-bde -status: Schutz aktiviert")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "3_25_01_status")
+		check("1.12" in await _cmd23(bs, fos, "kronflash") and f.befund_version, "kronflash: Firmware 1.12")
+	if mode == "bronze":
+		await _flash325(bs, fos)
+		check(f.firmware == Fall325.NEU and f.wiederherstellung and "Wiederherstellungsschlüssel" in Game.hud.dialog_text.text, "Ohne Aussetzen: Wiederherstellungsschlüssel verlangt")
+		f.schluessel_eingeben()
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Mit Schlüsselabfrage: Bronze (%s)" % rb["medal"])
+		_check_fortschritt325("bronze")
+		_finish()
+		return
+	check("zwischen 0 und 15" in await _cmd23(bs, fos, "manage-bde -protectors -disable C: -RebootCount 20"), "RebootCount 20: abgelehnt")
+	var t1: String = await _cmd23(bs, fos, "manage-bde -protectors -disable C: -RebootCount 1")
+	check("deaktiviert" in t1 and not f.schutz and f.rc == 1, "Schutz für einen Neustart ausgesetzt")
+	check("1 Neustart(s) verbleibend" in await _cmd23(bs, fos, "manage-bde -status C:"), "Status: 1 Neustart verbleibend")
+	if mode == "shot":
+		await _os_bild(fos, "3_25_02_ausgesetzt")
+	await _flash325(bs, fos)
+	if not bs.aktiv:
+		f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check(f.firmware == Fall325.NEU and not f.wiederherstellung and f.schutz and f.malus.is_empty(), "Firmware 1.30, ohne Schlüsselabfrage, Schutz wieder aktiv")
+	check("Installierte Firmware: 1.30" in await _cmd23(bs, fos, "kronflash"), "kronflash: 1.30")
+	var t2: String = await _cmd23(bs, fos, "manage-bde -status C:")
+	check("Der Schutz ist aktiviert" in t2 and f.test_ok, "Test: Schutz wieder aktiviert")
+	if mode == "shot":
+		await _os_bild(fos, "3_25_03_nachher")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.25: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt325(r["medal"])
+	if mode == "shot":
+		await _shot("3_25_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt325(medal: String) -> void:
+	check(Auftraege.medaille("3.25") == medal, "Fortschritt gespeichert: 3.25 = %s (%s)" % [medal, Auftraege.medaille("3.25")])
