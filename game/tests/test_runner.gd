@@ -237,6 +237,14 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.20":
+		_run320.call_deferred()
+	elif Game.auftrag == "3.19":
+		_run319.call_deferred()
+	elif Game.auftrag == "3.18":
+		_run318.call_deferred()
+	elif Game.auftrag == "3.17":
+		_run317.call_deferred()
 	elif Game.auftrag == "3.16":
 		_run316.call_deferred()
 	elif Game.auftrag == "3.15":
@@ -16487,3 +16495,329 @@ func _run316() -> void:
 
 func _check_fortschritt316(medal: String) -> void:
 	check(Auftraege.medaille("3.16") == medal, "Fortschritt gespeichert: 3.16 = %s (%s)" % [medal, Auftraege.medaille("3.16")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.17 „Azubi soll keine Admin-Rechte mehr haben“
+
+func _run317() -> void:
+	await wait(0.3)
+	var f: Fall317 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall317 and "jonas" in f.gruppen[Fall317.ADMINS] and not f._behoben(), "Auftrag 3.17: jonas und werkstatt sind lokale Admins")
+	for q in Fall317.FRAGEN_317:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"] or (mode == "silber" and q["id"] == "werkstatt"):
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("loeschen")
+		var t0: String = await _cmd23(bs, fos, "net user jonas /active:no")
+		check("erfolgreich" in t0 and f.deaktiviert and f.malus.size() == 2, "Konto deaktiviert: Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Konto deaktiviert, Neuanlage behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt317("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "net localgroup Administratoren")
+		check("admin.ws" in t1 and "jonas" in t1 and "werkstatt" in t1 and f.befund, "net localgroup Administratoren: vier Mitglieder")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "3_17_01_admins")
+	check("1376" in await _cmd23(bs, fos, "net localgroup Admins jonas /delete"), "Falscher Gruppenname: Systemfehler 1376")
+	check("erfolgreich" in await _cmd23(bs, fos, "net localgroup Administratoren jonas /delete"), "jonas aus Administratoren entfernt")
+	check("1377" in await _cmd23(bs, fos, "net localgroup Administratoren jonas /delete"), "Zweites Mal: Systemfehler 1377")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur jonas entfernt, werkstatt bleibt Admin: Bronze (%s)" % rb["medal"])
+		_check_fortschritt317("bronze")
+		_finish()
+		return
+	check("erfolgreich" in await _cmd23(bs, fos, "net localgroup Administratoren werkstatt /delete"), "werkstatt aus Administratoren entfernt")
+	check(f._behoben() and f.malus.is_empty(), "Nur noch Administrator und admin.ws sind Admins")
+	var t2: String = await _cmd23(bs, fos, "net user jonas")
+	check("*Benutzer" in t2 and not "*Administratoren" in t2 and f.test_ok, "Test: net user jonas – nur *Benutzer")
+	if mode == "shot":
+		await _os_bild(fos, "3_17_02_net_user")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.17: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt317(r["medal"])
+	if mode == "shot":
+		await _shot("3_17_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt317(medal: String) -> void:
+	check(Auftraege.medaille("3.17") == medal, "Fortschritt gespeichert: 3.17 = %s (%s)" % [medal, Auftraege.medaille("3.17")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.18 „Diagnoseprogramm geht ohne Admin-Rechte nicht mehr“
+
+func _run318() -> void:
+	await wait(0.3)
+	var f: Fall318 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall318 and not f._behoben(), "Auftrag 3.18: KronDiag darf nicht schreiben")
+	for q in Fall318.FRAGEN_318:
+		if (gm and not q.get("falle", false)) or q["id"] == "admin":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "krondiag")
+	check("Zugriff verweigert" in t0 and f.meldung, "KronDiag: Zugriff verweigert auf diag.log")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_18_01_krondiag")
+	if mode == "keine":
+		check("erfolgreich" in await _cmd23(bs, fos, "net localgroup Administratoren jonas /add"), "Falle: jonas wieder Admin")
+		check(f.jonas_admin and f.malus.size() == 1, "Admin-Rechte zurück: Abzug")
+		check("OK" in await _cmd23(bs, fos, "krondiag"), "Als Admin läuft KronDiag")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Admin statt Rechte: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt318("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "icacls \"C:\\Programme\\KronDiag\\logs\"")
+		check("Benutzer:(OI)(CI)(RX)" in t1 and f.befund, "icacls: Benutzer nur RX auf logs")
+		if mode == "shot":
+			await _os_bild(fos, "3_18_02_icacls")
+	if mode == "bronze":
+		check("erfolgreich" in await _cmd23(bs, fos, "icacls C:\\Programme\\KronDiag /grant Jeder:F"), "Falle: Jeder Vollzugriff auf den Programmordner")
+		check(f.zu_weit and f.malus.size() == 1 and not f._behoben(), "Programmordner zu weit geöffnet, logs erbt hier nicht")
+		check("erfolgreich" in await _cmd23(bs, fos, "icacls C:\\Programme\\KronDiag\\logs /grant Jeder:(OI)(CI)F"), "logs: Jeder Vollzugriff")
+		check(f._behoben(), "KronDiag kann schreiben")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Zu weit geöffnet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt318("bronze")
+		_finish()
+		return
+	check("Ungültiger Parameter" in await _cmd23(bs, fos, "icacls C:\\Programme\\KronDiag\\logs /grant Benutzer"), "icacls ohne Recht: Ungültiger Parameter")
+	check("erfolgreich" in await _cmd23(bs, fos, "icacls \"C:\\Programme\\KronDiag\\logs\" /grant Benutzer:(OI)(CI)M"), "Benutzer: Ändern auf logs")
+	check(f._behoben() and not f.zu_weit and f.malus.is_empty(), "Nur der Protokollordner ist änderbar")
+	var t2: String = await _cmd23(bs, fos, "krondiag")
+	check("Diagnose bereit" in t2 and f.test_ok, "Test: KronDiag startet als jonas")
+	if mode == "shot":
+		await _os_bild(fos, "3_18_03_krondiag_ok")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.18: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt318(r["medal"])
+	if mode == "shot":
+		await _shot("3_18_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt318(medal: String) -> void:
+	check(Auftraege.medaille("3.18") == medal, "Fortschritt gespeichert: 3.18 = %s (%s)" % [medal, Auftraege.medaille("3.18")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.19 „Scans im Ordner verschwinden jeden Mittag“
+
+func _run319() -> void:
+	await wait(0.3)
+	var f: Fall319 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var tn := "schtasks /delete /tn \"\\TurboPutz\\Tagesreinigung\" /f"
+	check(f is Fall319 and Fall319.PUTZ in f.aufgaben and not f._behoben(), "Auftrag 3.19: TurboPutz-Aufgabe aktiv")
+	for q in Fall319.FRAGEN_319:
+		if (gm and not q.get("falle", false)) or q["id"] == "wann":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("0 Datei(en)" in await _cmd23(bs, fos, "dir C:\\Scans"), "C:\\Scans ist leer")
+	var t0: String = await _cmd23(bs, fos, "schtasks /query")
+	check("Tagesreinigung" in t0 and "24.12.2026 12:00:00" in t0 and "ScheduledDefrag" in t0, "schtasks /query: Tagesreinigung täglich 12:00")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_19_01_query")
+	if mode == "keine":
+		f.ask_question("neu")
+		check("ERFOLGREICH" in await _cmd23(bs, fos, "schtasks /delete /tn \"\\Fenster\\Defrag\\ScheduledDefrag\" /f"), "Falle: Systemaufgabe gelöscht")
+		check(f.system_weg and f.malus.size() == 2 and not f._behoben(), "Systemaufgabe weg: Abzug, Fehler bleibt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsche Aufgabe, Neuinstallation behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt319("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "schtasks /query /tn \"\\TurboPutz\\Tagesreinigung\" /v /fo list")
+		check("putz.cmd /tief C:\\Temp C:\\Scans" in t1 and "jonas" in t1 and f.befund, "Details: putz.cmd leert C:\\Scans, Autor jonas")
+		if mode == "shot":
+			await _os_bild(fos, "3_19_02_details")
+	if mode == "bronze":
+		check("ERFOLGREICH" in await _cmd23(bs, fos, "schtasks /change /tn \\TurboPutz\\Tagesreinigung /disable"), "Aufgabe nur deaktiviert")
+		check(f._behoben() and Fall319.PUTZ in f.aufgaben, "Deaktiviert, aber noch vorhanden")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur deaktiviert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt319("bronze")
+		_finish()
+		return
+	check("WARNUNG" in await _cmd23(bs, fos, "schtasks /delete /tn \\TurboPutz\\Tagesreinigung"), "Ohne /f: Rückfrage")
+	check("ERFOLGREICH" in await _cmd23(bs, fos, tn), "Aufgabe gelöscht")
+	check("FEHLER" in await _cmd23(bs, fos, tn), "Zweites Mal: nicht gefunden")
+	var t2: String = await _cmd23(bs, fos, "schtasks /query")
+	check(not "Tagesreinigung" in t2 and f.test_ok and f.malus.is_empty(), "Test: schtasks /query ohne TurboPutz")
+	if mode == "shot":
+		await _os_bild(fos, "3_19_03_weg")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.19: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt319(r["medal"])
+	if mode == "shot":
+		await _shot("3_19_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt319(medal: String) -> void:
+	check(Auftraege.medaille("3.19") == medal, "Fortschritt gespeichert: 3.19 = %s (%s)" % [medal, Auftraege.medaille("3.19")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.20 „Updates warten trotz Herunterfahren auf Neustart“
+
+func _run320() -> void:
+	await wait(0.3)
+	var f: Fall320 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall320 and f.schnellstart and f.update_offen, "Auftrag 3.20: Schnellstart an, Update ausstehend")
+	for q in Fall320.FRAGEN_320:
+		if (gm and not q.get("falle", false)) or q["id"] == "abends":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "systeminfo")
+	check(Fall320.ALT_START in t0 and "ausstehend" in t0, "systeminfo: Startzeit 21.11., Hotfix ausstehend")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_20_01_systeminfo")
+	if mode == "keine":
+		f.ask_question("aus")
+		await _aus_an320(bs, fos, pc, wb, f)
+		check(f.update_offen and f.startzeit == Fall320.ALT_START, "Herunterfahren mit Schnellstart: Startzeit bleibt, Update offen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Nichts behoben, Updates-aus behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt320("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _neustart316(bs, fos)
+		check(not f.update_offen and f.startzeit != Fall320.ALT_START and f.schnellstart, "Neustart installiert das Update, Schnellstart bleibt")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur neu gestartet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt320("bronze")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "powercfg /a")
+		check("Schnellstart" in t1 and f.befund_a, "powercfg /a: Schnellstart verfügbar")
+		if mode == "shot":
+			await _os_bild(fos, "3_20_02_powercfg")
+	await _cmd23(bs, fos, "powercfg /h off")
+	check(not f.schnellstart and "Der Ruhezustand wurde nicht aktiviert" in await _cmd23(bs, fos, "powercfg /a"), "powercfg /h off: Schnellstart nicht verfügbar")
+	await _aus_an320(bs, fos, pc, wb, f)
+	check(f.test_ok and not f.update_offen and f.startzeit != Fall320.ALT_START, "Nach Herunterfahren: neue Startzeit, Update installiert")
+	var t2: String = await _cmd23(bs, fos, "systeminfo")
+	check("5 Hotfix" in t2, "systeminfo: alle Hotfixes installiert")
+	if mode == "shot":
+		await _os_bild(fos, "3_20_03_neu")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.20: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt320(r["medal"])
+	if mode == "shot":
+		await _shot("3_20_04_ergebnis")
+	_finish()
+
+
+## Herunterfahren über das Energiemenü, einschalten, wieder am Bildschirm.
+func _aus_an320(bs: Bildschirmmodus, fos: FensterOS, pc: OfficePC, wb: Workbench, f: Fall320) -> void:
+	fos.ausfuehren("shutdown /s /t 0")
+	check(await wait_state(OfficePC.S.OFF, 60.0), "Heruntergefahren")
+	await wait(0.5)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Wieder eingeschaltet")
+	await wait(1.5)
+	if not bs.aktiv:
+		f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+
+
+func _check_fortschritt320(medal: String) -> void:
+	check(Auftraege.medaille("3.20") == medal, "Fortschritt gespeichert: 3.20 = %s (%s)" % [medal, Auftraege.medaille("3.20")])
