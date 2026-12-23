@@ -233,6 +233,8 @@ func _ready() -> void:
 		_run439.call_deferred()
 	elif Game.auftrag == "3.14":
 		_run314.call_deferred()
+	elif Game.auftrag == "4.40":
+		_run440.call_deferred()
 	elif Game.auftrag == "3.15":
 		_run315.call_deferred()
 	elif Game.auftrag == "4.26":
@@ -16118,3 +16120,118 @@ func _laufbahn_shots() -> void:
 	Skills.zuruecksetzen()
 	Ruf.zuruecksetzen()
 	Werkzeuge.zuruecksetzen()
+
+
+# ---------------------------------------------------------------- Auftrag 4.40 „Warnung: viele fehlgeschlagene Anmeldungen“
+
+## Richtlinie „MFA für alle“ bearbeiten: nur die Konten in ausnahmen bleiben ausgenommen.
+func _ca_aus440(fos: FensterOS, wf: FensterOSFenster, ausnahmen: Array) -> void:
+	_wolke_seite46(wf, "Bedingter Zugriff")
+	wf.get_meta("zugriff")["bearbeiten"].pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	check(d != null and d.id == "wolke_ca", "Dialog Richtlinie bearbeiten offen")
+	var fe: Dictionary = d.get_meta("felder")
+	for u in fe["ausnahmen"]:
+		(fe["ausnahmen"][u] as CheckBox).button_pressed = str(u).get_slice("@", 0) in ausnahmen
+	(fe["ok"] as Button).pressed.emit()
+
+
+func _run440() -> void:
+	await wait(0.3)
+	var f: Fall440 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var v: Dictionary = w.finde(Fall440.SAM)
+	check(f is Fall440 and v != null and v["sitzungen"] == 2, "Auftrag 4.40: m.vogt mit zwei Sitzungen")
+	check(w.ca_wirkung(Fall440.SAM).contains("Ausnahme") and w.ca_wirkung("k.berg").contains("MFA verlangt"), "Vorher: m.vogt ausgenommen, andere mit MFA")
+	for q in Fall440.FRAGEN_440:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("alle")
+		bs.verlassen()
+		f.save_doc({"fa": true, "alle": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts unternommen, alle Kennwörter behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt440("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	if gm:
+		_wolke_seite46(wf, "Anmeldeprotokoll")
+		check(f.protokoll_gelesen, "Anmeldeprotokoll gelesen")
+		var t: Tree = wf.get_meta("liste")
+		var fehl := 0
+		var erfolg := 0
+		for it in t.get_root().get_children():
+			if "198.51.100.23" in it.get_text(2):
+				if it.get_text(3).begins_with("Erfolgreich"):
+					erfolg += 1
+				else:
+					fehl += 1
+		check(fehl == 5 and erfolg == 2, "Protokoll: 5 Fehlschläge, 2 Erfolge von der fremden Adresse (%d/%d)" % [fehl, erfolg])
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_40_01_anmeldeprotokoll")
+	_wolke_seite46(wf, "Aktive Benutzer")
+	check(_wolke_waehlen46(wf, Fall440.SAM), "m.vogt in Aktive Benutzer")
+	if mode == "bronze":
+		_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+		var d0: FensterOSFenster = fos.oberstes()
+		d0.get_meta("felder")["sitzungen"].pressed.emit()
+		d0.schliessen()
+	_finde(wf, Button, "Kennwort zurücksetzen").pressed.emit()
+	var dk: FensterOSFenster = fos.oberstes()
+	check(dk != null and dk.id == "wolke_kennwort", "Dialog Kennwort zurücksetzen offen")
+	dk.get_meta("felder")["zuruecksetzen"].pressed.emit()
+	dk.schliessen()
+	if mode == "bronze":
+		check(v["sitzungen"] == 1 and not f._angreifer_draussen(), "Widerrufen vor dem Kennwort: Angreifer wieder angemeldet")
+	_finde(wf, Button, "Authentifizierungsmethoden").pressed.emit()
+	var d: FensterOSFenster = fos.oberstes()
+	d.get_meta("felder")["sitzungen"].pressed.emit()
+	d.schliessen()
+	check(v["sitzungen"] == 0 and f._angreifer_draussen(), "Kennwort neu, danach Sitzungen widerrufen: Angreifer draußen")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Angreifer draußen, Ausnahme bleibt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt440("bronze")
+		_finish()
+		return
+	_ca_aus440(fos, wf, [Fall440.NOTFALL])
+	check(f._ausnahme_weg() and not f.notfall_weg and f.malus.is_empty(), "Ausnahme m.vogt entfernt, Notfallkonto bleibt")
+	var e1 := _wwn430(wf, Fall440.SAM)
+	check(e1.contains("MFA verlangt") and f.test_ok, "Was-wäre-wenn m.vogt: MFA verlangt")
+	check(_wwn430(wf, Fall440.NOTFALL).contains("Ausnahme"), "Was-wäre-wenn Notfallkonto: weiter ausgenommen")
+	if mode == "shot":
+		_wwn430(wf, Fall440.SAM)
+		await _os_bild(fos, "4_40_02_was_waere_wenn")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "ausnahme": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.40: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt440(r["medal"])
+	if mode == "shot":
+		await _shot("4_40_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt440(medal: String) -> void:
+	check(Auftraege.medaille("4.40") == medal, "Fortschritt gespeichert: 4.40 = %s (%s)" % [medal, Auftraege.medaille("4.40")])
