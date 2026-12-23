@@ -259,6 +259,7 @@ var drucker_cfg: PcDrucker = null   ## installierte Drucker und Standarddrucker 
 var proxy_an := false   ## Internetoptionen: „Proxyserver für LAN verwenden“ (5.13)
 var proxy_adr := ""     ## Proxyadresse mit Port, z. B. 10.40.0.8:3128 (bleibt beim Abschalten stehen)
 var proxy_auto := true  ## „Automatische Suche der Einstellungen“
+var laufzeit_x64 := true  ## C++-Laufzeitpaket (x64) installiert (3.14); fehlt es, startet der Bestellassistent nicht
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".

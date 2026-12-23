@@ -231,6 +231,8 @@ func _ready() -> void:
 		_run513.call_deferred()
 	elif Game.auftrag == "4.39":
 		_run439.call_deferred()
+	elif Game.auftrag == "3.14":
+		_run314.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -11564,6 +11566,106 @@ func _run439() -> void:
 
 func _check_fortschritt439(medal: String) -> void:
 	check(Auftraege.medaille("4.39") == medal, "Fortschritt gespeichert: 4.39 = %s (%s)" % [medal, Auftraege.medaille("4.39")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.14 „Bestellprogramm startet nicht – DLL fehlt“
+
+func _run314() -> void:
+	await wait(0.3)
+	var f: Fall314 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall314 and not pc.laufzeit_x64, "Auftrag 3.14: x64-Laufzeitpaket fehlt")
+	for q in Fall314.FRAGEN_314:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var ba := await _run_ok513(fos, "bestellassistent")
+	check(ba != null and ba.get_meta("fehler") == true and f.fehler_gesehen, "Bestellassistent: VCRUNTIME140.dll nicht gefunden")
+	check(fos.ereignisse.any(func(e): return e[3] == "26"), "Systemprotokoll: Application Popup 26")
+	if mode == "shot":
+		await _os_bild(fos, "3_14_01_fehler")
+	var ap := await _run_ok513(fos, "appwiz.cpl")
+	var tx := ""
+	for c in ap.find_children("*", "Tree", true, false):
+		for it in (c as Tree).get_root().get_children():
+			tx += it.get_text(0) + "\n"
+	check("(x86)" in tx and not "(x64)" in tx and f.liste_gelesen, "Programme und Features: x86 da, x64 fehlt")
+	if mode == "shot":
+		await _os_bild(fos, "3_14_02_programme")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "dir \\\\fs01\\software")
+	check("vc_redist.x64.exe" in t0, "dir auf der Software-Freigabe")
+	if mode == "keine":
+		f.ask_question("dll")
+		_cmd23(bs, fos, "\\\\fs01\\software\\Teilekontor_Bestellassistent_4.2.msi")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur neu installiert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt314("keine")
+		_finish()
+		return
+	if mode == "silber":
+		_cmd23(bs, fos, "\\\\fs01\\software\\vc_redist.x86.exe")
+		var sx: FensterOSFenster = fos.oberstes()
+		check(sx.id == "laufzeit_setup" and (sx.get_meta("felder")["los"] as Button).text == "Reparieren", "x86-Setup bietet Reparieren an")
+		(sx.get_meta("felder")["los"] as Button).pressed.emit()
+		check(f.x86_repariert and not pc.laufzeit_x64, "x86 repariert: x64 fehlt weiter")
+		sx.schliessen()
+	_cmd23(bs, fos, "\\\\fs01\\software\\vc_redist.x64.exe")
+	var su: FensterOSFenster = fos.oberstes()
+	check(su != null and su.id == "laufzeit_setup", "Setup x64 geöffnet")
+	(su.get_meta("felder")["los"] as Button).pressed.emit()
+	check(pc.laufzeit_x64 and f._behoben(), "x64-Laufzeitpaket installiert")
+	if mode == "shot":
+		await _os_bild(fos, "3_14_03_setup")
+	su.schliessen()
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt314("bronze")
+		_finish()
+		return
+	ba = await _run_ok513(fos, "bestellassistent")
+	check(ba != null and ba.get_meta("fehler") == false and f.test_ok, "Test: Bestellassistent startet")
+	if mode == "shot":
+		await _os_bild(fos, "3_14_04_laeuft")
+	if gm:
+		ap = await _run_ok513(fos, "appwiz.cpl")
+		var tr: Tree = ap.find_children("*", "Tree", true, false)[0]
+		for it in tr.get_root().get_children():
+			if it.get_text(0).begins_with("PC TurboPutz"):
+				it.select(0)
+		_finde(ap, Button, "Deinstallieren").pressed.emit()
+		check(f.putz_weg and f.malus.is_empty(), "TurboPutz deinstalliert")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt314(r["medal"])
+	if mode == "shot":
+		await _shot("3_14_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt314(medal: String) -> void:
+	check(Auftraege.medaille("3.14") == medal, "Fortschritt gespeichert: 3.14 = %s (%s)" % [medal, Auftraege.medaille("3.14")])
 
 
 func _run512() -> void:

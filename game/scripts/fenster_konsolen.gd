@@ -39,6 +39,7 @@ static func registrieren(os) -> void:
 	FensterAudio.registrieren(os)
 	FensterDrucker.registrieren(os)
 	FensterProxy.registrieren(os)
+	FensterLaufzeit.registrieren(os)
 	FensterServer.registrieren(os)
 
 
@@ -742,7 +743,10 @@ static func _programme(os) -> Control:
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_label("Programm deinstallieren oder ändern", 15, AKZENT))
 	v.add_child(_label("Wählen Sie ein Programm aus der Liste aus, und klicken Sie auf „Deinstallieren“."))
-	var t := _tabelle(["Name", "Herausgeber", "Installiert am", "Größe"], os.programme, [300, 200, 110, 90])
+	var liste: Array = os.programme
+	if Game.fall and Game.fall.has_method("programme_extra"):
+		liste = liste + Game.fall.programme_extra()
+	var t := _tabelle(["Name", "Herausgeber", "Installiert am", "Größe"], liste, [300, 200, 110, 90])
 	var ab := FensterOSFenster.knopf("Deinstallieren")
 	ab.pressed.connect(func():
 		var it := t.get_selected()
