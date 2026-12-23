@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.20":
+		_run320.call_deferred()
 	elif Game.auftrag == "3.19":
 		_run319.call_deferred()
 	elif Game.auftrag == "3.18":
@@ -16701,3 +16703,95 @@ func _run319() -> void:
 
 func _check_fortschritt319(medal: String) -> void:
 	check(Auftraege.medaille("3.19") == medal, "Fortschritt gespeichert: 3.19 = %s (%s)" % [medal, Auftraege.medaille("3.19")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.20 „Updates warten trotz Herunterfahren auf Neustart“
+
+func _run320() -> void:
+	await wait(0.3)
+	var f: Fall320 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall320 and f.schnellstart and f.update_offen, "Auftrag 3.20: Schnellstart an, Update ausstehend")
+	for q in Fall320.FRAGEN_320:
+		if (gm and not q.get("falle", false)) or q["id"] == "abends":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "systeminfo")
+	check(Fall320.ALT_START in t0 and "ausstehend" in t0, "systeminfo: Startzeit 21.11., Hotfix ausstehend")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_20_01_systeminfo")
+	if mode == "keine":
+		f.ask_question("aus")
+		await _aus_an320(bs, fos, pc, wb, f)
+		check(f.update_offen and f.startzeit == Fall320.ALT_START, "Herunterfahren mit Schnellstart: Startzeit bleibt, Update offen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Nichts behoben, Updates-aus behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt320("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _neustart316(bs, fos)
+		check(not f.update_offen and f.startzeit != Fall320.ALT_START and f.schnellstart, "Neustart installiert das Update, Schnellstart bleibt")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur neu gestartet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt320("bronze")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "powercfg /a")
+		check("Schnellstart" in t1 and f.befund_a, "powercfg /a: Schnellstart verfügbar")
+		if mode == "shot":
+			await _os_bild(fos, "3_20_02_powercfg")
+	await _cmd23(bs, fos, "powercfg /h off")
+	check(not f.schnellstart and "Der Ruhezustand wurde nicht aktiviert" in await _cmd23(bs, fos, "powercfg /a"), "powercfg /h off: Schnellstart nicht verfügbar")
+	await _aus_an320(bs, fos, pc, wb, f)
+	check(f.test_ok and not f.update_offen and f.startzeit != Fall320.ALT_START, "Nach Herunterfahren: neue Startzeit, Update installiert")
+	var t2: String = await _cmd23(bs, fos, "systeminfo")
+	check("5 Hotfix" in t2, "systeminfo: alle Hotfixes installiert")
+	if mode == "shot":
+		await _os_bild(fos, "3_20_03_neu")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.20: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt320(r["medal"])
+	if mode == "shot":
+		await _shot("3_20_04_ergebnis")
+	_finish()
+
+
+## Herunterfahren über das Energiemenü, einschalten, wieder am Bildschirm.
+func _aus_an320(bs: Bildschirmmodus, fos: FensterOS, pc: OfficePC, wb: Workbench, f: Fall320) -> void:
+	fos.ausfuehren("shutdown /s /t 0")
+	check(await wait_state(OfficePC.S.OFF, 60.0), "Heruntergefahren")
+	await wait(0.5)
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Wieder eingeschaltet")
+	await wait(1.5)
+	if not bs.aktiv:
+		f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+
+
+func _check_fortschritt320(medal: String) -> void:
+	check(Auftraege.medaille("3.20") == medal, "Fortschritt gespeichert: 3.20 = %s (%s)" % [medal, Auftraege.medaille("3.20")])
