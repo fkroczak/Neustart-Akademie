@@ -170,7 +170,7 @@ func informieren_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(45)
+	Game.add_time(45, "fragen")
 	last_line = "Der PC hat ein eigenes Kennwort bei der Domäne? Das wusste ich nicht. Ich sage meinem Neffen Bescheid. Danke!"
 	log_event("Kundin informiert (Computerkennwort, keine alten Images)")
 	talk_customer()

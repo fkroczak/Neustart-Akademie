@@ -174,7 +174,7 @@ func _tipp_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(30)
+	Game.add_time(30, "fragen")
 	last_line = "Nur der Schalter? Und die Masterarbeit ist noch drauf? Puh, danke!"
 	log_event("Kundin informiert (Taster verschlissen, Daten unberührt)")
 	talk_customer()

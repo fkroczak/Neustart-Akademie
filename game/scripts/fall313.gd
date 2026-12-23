@@ -217,7 +217,7 @@ func _tipp_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(30)
+	Game.add_time(30, "fragen")
 	last_line = "Also Spiele und Videochat starte ich einfach, wenn ich sie brauche. Und bei neuen Programmen auf das Häkchen achten. Danke!"
 	log_event("Kunde informiert (Autostart, Programme von Hand starten)")
 	talk_customer()

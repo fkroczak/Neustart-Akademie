@@ -32,6 +32,8 @@ var result_text: RichTextLabel
 var _on_restart: Callable
 ## Erster Knopf im Ergebnis: „Nochmal spielen“ bzw. im freien Spiel „Nächster Kunde“
 var again: Button
+## Skillbaum [K] (Skillbaum), wird beim ersten Öffnen gebaut
+var skillbaum: Skillbaum
 
 const HELP_TITEL := "Steuerung"
 ## Kompakte Tastenübersicht: [Tasten, Beschreibung]; links Bewegen/Werkstatt, rechts Hilfen
@@ -46,6 +48,7 @@ const HELP_LINKS := [
 ]
 const HELP_RECHTS := [
 	[["T"], "Tipp zur aktuellen Lage"],
+	[["K"], "Skillbaum, Stufe und Ruf"],
 	[["N"], "Ticket"],
 	[["Z"], "Zeitraffer an/aus"],
 	[["H"], "diese Übersicht"],
@@ -340,11 +343,13 @@ func _center_panel(w: float) -> PanelContainer:
 # ---------------------------------------------------------------- API
 
 func is_modal() -> bool:
-	return dialog_panel.visible or ticket_panel.visible or result_panel.visible or (bildschirm != null and bildschirm.aktiv) or minispiel != null
+	return dialog_panel.visible or ticket_panel.visible or result_panel.visible or (bildschirm != null and bildschirm.aktiv) or minispiel != null \
+		or (skillbaum != null and skillbaum.visible)
 
 
 func _update_mouse() -> void:
-	if bildschirm != null and bildschirm.aktiv and not (dialog_panel.visible or ticket_panel.visible or result_panel.visible):
+	if bildschirm != null and bildschirm.aktiv and not (dialog_panel.visible or ticket_panel.visible or result_panel.visible \
+			or (skillbaum != null and skillbaum.visible)):
 		return   # Mauszeiger regelt der Bildschirmmodus (nur mit angeschlossener Maus sichtbar)
 	if is_modal():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -353,6 +358,19 @@ func _update_mouse() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("skillbaum") and not e.is_echo():
+		if skillbaum != null and skillbaum.visible:
+			skillbaum_umschalten()
+			get_viewport().set_input_as_handled()
+			return
+		if not is_modal():
+			skillbaum_umschalten()
+			get_viewport().set_input_as_handled()
+			return
+	if e.is_action_pressed("ui_cancel") and skillbaum != null and skillbaum.visible:
+		skillbaum_umschalten()
+		get_viewport().set_input_as_handled()
+		return
 	if dialog_panel.visible and e is InputEventKey and e.pressed and not e.echo:
 		var k: int = e.physical_keycode - KEY_1
 		var bs := dialog_buttons.get_children()
@@ -368,6 +386,20 @@ func _unhandled_input(e: InputEvent) -> void:
 			_update_mouse()
 		elif not result_panel.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Skillbaum [K] öffnen bzw. schließen.
+func skillbaum_umschalten() -> void:
+	if skillbaum == null:
+		skillbaum = Skillbaum.new()
+		skillbaum.visible = false
+		root.add_child(skillbaum)
+		skillbaum.geschlossen.connect(_update_mouse)
+	if skillbaum.visible:
+		skillbaum.schliessen()
+	else:
+		skillbaum.oeffnen()
+	_update_mouse()
 
 
 func set_crosshair_active(on: bool) -> void:

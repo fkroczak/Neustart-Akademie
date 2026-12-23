@@ -110,7 +110,7 @@ func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 	last_line = "Danke! Der PC steht an Werkbank 2, mit meinem Kabel."
 	log_event("Gerät angenommen, Ticket angelegt")
 	Game.hud.close_dialog()
@@ -137,7 +137,7 @@ func bild_aussetzer(c: Cable) -> void:
 func kabel_gelesen(c: Cable) -> void:
 	if c == kundenkabel and not kabel_geprueft:
 		kabel_geprueft = true
-		add_time(15)
+		Game.add_time(15, "sicht")
 		log_event("Kundenkabel geprüft: am Stecker geknickt, Knickschutz gebrochen")
 
 
@@ -178,7 +178,7 @@ func informieren_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(30)
+	Game.add_time(30, "fragen")
 	last_line = "Das alte Kabel also, eingeklemmt hinter dem Tisch. Ich lege das neue locker, versprochen. Danke!"
 	log_event("Kunde informiert (Kabel geknickt, neues Kabel, nicht einklemmen)")
 	talk_customer()

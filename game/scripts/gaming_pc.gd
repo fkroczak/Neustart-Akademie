@@ -55,6 +55,7 @@ var ram_zustand := {"A2": "ok", "B2": "ok"}
 var ram_ablage: Array = []     ## ausgebaute Riegel (Zustände), liegen auf der ESD-Matte
 var _ram_neu_benutzt := false
 var _riegel: Dictionary = {}
+var board_optik: Node3D   ## Kühlkörper, Spulen und Aufdrucke auf dem Mainboard (wandern beim Boardtausch mit)
 var ram_ansicht: RamAnsicht = null   ## Feinarbeit an den DIMM-Steckplätzen
 var _atx_clk: Clickable = null
 var stecker_ansicht: Dictionary = {}   ## "atx"/"eps"/"gpu" -> SteckerAnsicht (Feinarbeit am Stecker)
@@ -363,6 +364,7 @@ func _g_side() -> void:
 	add_child(interior)
 	var ix := -GW / 2 + 0.006
 	Build.box(interior, Vector3(0.003, 0.3, 0.3), Vector3(ix, 0.3, 0.07), Color(0.16, 0.2, 0.19))   # Mainboard (ATX)
+	_board_details(ix)
 	# Innenbeleuchtung (stilisiert: Werkstattlampe), damit Stecker auch bei ausgeschaltetem PC erkennbar sind
 	var licht := OmniLight3D.new()
 	licht.position = Vector3(0.02, 0.36, 0.05)
@@ -383,7 +385,13 @@ func _g_side() -> void:
 		riegel.display_name = "RAM-Riegel (DIMM %s)" % sn
 		riegel.position = Vector3(ix + 0.021, 0.35, slots[sn])
 		interior.add_child(riegel)
-		Build.box(riegel, Vector3(0.033, 0.133, 0.006), Vector3.ZERO, Color(0.1, 0.1, 0.12))
+		# Platine (grün, Rand sichtbar über dem Slot), Heatspreader beidseitig mit Kamm oben
+		Build.box(riegel, Vector3(0.031, 0.133, 0.0012), Vector3(-0.001, 0, 0), Color(0.08, 0.3, 0.15))
+		for sz in [-0.0022, 0.0022]:
+			Build.box(riegel, Vector3(0.026, 0.131, 0.0016), Vector3(0.002, 0, sz), Color(0.1, 0.1, 0.12))
+		for i in 6:
+			Build.box(riegel, Vector3(0.003, 0.004, 0.0062), Vector3(0.0135, -0.05 + i * 0.02, 0), Color(0.16, 0.16, 0.18))
+		Build.box(riegel, Vector3(0.012, 0.05, 0.0002), Vector3(0.0, 0.03, 0.0031), Color(0.75, 0.75, 0.72))   # Typenschild
 		_rgb.append(Build.box(riegel, Vector3(0.004, 0.128, 0.007), Vector3(0.017, 0, 0), Color(0.2, 0.2, 0.22)))
 		Build.collider(riegel, Vector3(0.036, 0.135, 0.016))
 		var slot_name: String = sn
@@ -400,13 +408,23 @@ func _g_side() -> void:
 	_gpu_knoten = gpu
 	gpu.position = Vector3(-0.035, gy, 0.065)
 	interior.add_child(gpu)
-	Build.box(gpu, Vector3(0.1, 0.04, 0.31), Vector3.ZERO, Color(0.13, 0.13, 0.15))
+	# Lüfterabdeckung unten, Lamellenpaket in der Mitte, schwarze Platine, Backplate oben
+	Build.box(gpu, Vector3(0.1, 0.014, 0.31), Vector3(0, -0.013, 0), Color(0.13, 0.13, 0.15))
+	Build.box(gpu, Vector3(0.003, 0.004, 0.3), Vector3(0.0495, -0.0045, 0), Color(0.55, 0.56, 0.6))   # Zierleiste
+	Build.box(gpu, Vector3(0.094, 0.021, 0.296), Vector3(-0.002, 0.005, 0), Color(0.05, 0.05, 0.06))   # Innenraum hinter den Lamellen
+	PcOptik.lamellen(gpu, Vector3(0.0, 0.005, -0.004), Vector3(0.096, 0.02, 0.29), 2, 72)
+	for hz in [-0.06, -0.02, 0.02]:
+		PcOptik.heatpipe(gpu, -0.048, 0.049, 0.0, hz, 0.0025)
+	Build.box(gpu, Vector3(0.1, 0.0016, 0.305), Vector3(0, 0.0163, 0), Color(0.04, 0.05, 0.05))   # Platine
 	Build.box(gpu, Vector3(0.1, 0.003, 0.31), Vector3(0, 0.021, 0), Color(0.2, 0.21, 0.23))   # Backplate
-	_rgb.append(Build.box(gpu, Vector3(0.002, 0.008, 0.25), Vector3(0.051, 0.005, -0.01), Color(0.2, 0.2, 0.22)))
-	var gl := Build.label(gpu, "NORDLICHT GX 7700", Vector3(0.0515, -0.008, -0.01), 32, Color(0.85, 0.87, 0.9), 0.00045)
+	for i in 9:
+		Build.box(gpu, Vector3(0.06, 0.0005, 0.004), Vector3(-0.01, 0.0227, -0.12 + i * 0.008), Color(0.06, 0.06, 0.07))   # Lüftungsschlitze
+	_rgb.append(Build.box(gpu, Vector3(0.002, 0.003, 0.25), Vector3(0.0512, -0.0175, -0.01), Color(0.2, 0.2, 0.22)))
+	var gl := Build.label(gpu, "NORDLICHT GX 7700", Vector3(0.0515, -0.0115, -0.01), 22, Color(0.85, 0.87, 0.9), 0.00045)
 	gl.rotation_degrees.y = 90
 	for i in 3:
-		fans.append(_luefter(gpu, Vector3(0, -0.0205, -0.1 + i * 0.1), 0.042, Basis(Vector3.RIGHT, PI / 2)))
+		fans.append(_luefter(gpu, Vector3(0, -0.0215, -0.1 + i * 0.1), 0.042, Basis(Vector3.RIGHT, PI / 2)))
+		Build.cylinder(gpu, 0.045, 0.0015, Vector3(0, -0.0205, -0.1 + i * 0.1), Color(0.03, 0.03, 0.035))
 	# Zusatzstrom 12V-2x6 an der Oberkante (Auftrag 2.5)
 	gpu_strom = GpuStrom.new()
 	gpu.add_child(gpu_strom)
@@ -431,10 +449,36 @@ func _g_side() -> void:
 	plbl.rotation_degrees.y = 90
 	for fy in [0.19, 0.33]:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
+		PcOptik.rahmen(interior, Vector3(0, fy, -GD / 2 + 0.035), Basis.IDENTITY, 0.12, 0.058, 0.025)
 		var ring := Build.cylinder(interior, 0.06, 0.004, Vector3(0, fy, -GD / 2 + 0.027), Color(0.2, 0.2, 0.22), true)
 		_rgb.append(ring)
 		# Staubschicht auf dem Frontlüfter (Auftrag 1.5)
 		_staub.append(Build.box(interior, Vector3(0.1, 0.1, 0.002), Vector3(0, fy, -GD / 2 + 0.036), STAUB))
+
+
+## Sichtbare Bauteile des Mainboards: Spannungswandler-Kühler links und über dem Sockel mit Spulenreihe,
+## Chipsatz-Kühler unter dem PCIe-Slot. Nur Optik, keine Logik.
+func _board_details(ix: float) -> void:
+	board_optik = Node3D.new()
+	board_optik.name = "BoardOptik"
+	interior.add_child(board_optik)
+	var kk := Color(0.22, 0.23, 0.25)
+	# Spannungswandler: Spulen (Chokes) in einer Reihe, darüber gerippte Kühlkörper
+	for i in 7:
+		Build.box(board_optik, Vector3(0.006, 0.008, 0.008), Vector3(ix + 0.0045, 0.318 + i * 0.012, 0.124), Color(0.28, 0.28, 0.3))
+	for i in 6:
+		Build.box(board_optik, Vector3(0.006, 0.008, 0.008), Vector3(ix + 0.0045, 0.392, 0.068 + i * 0.012), Color(0.28, 0.28, 0.3))
+	Build.box(board_optik, Vector3(0.016, 0.1, 0.018), Vector3(ix + 0.0095, 0.355, 0.142), kk)
+	PcOptik.lamellen(board_optik, Vector3(ix + 0.019, 0.355, 0.142), Vector3(0.005, 0.1, 0.018), 1, 14, kk.lightened(0.15), 0.003)
+	Build.box(board_optik, Vector3(0.014, 0.016, 0.07), Vector3(ix + 0.0085, 0.405, 0.1), kk)
+	PcOptik.lamellen(board_optik, Vector3(ix + 0.017, 0.405, 0.1), Vector3(0.004, 0.016, 0.07), 2, 10, kk.lightened(0.15), 0.003)
+	var vl := Build.label(board_optik, "VALTOR", Vector3(ix + 0.0176, 0.36, 0.142), 22, Color(0.8, 0.8, 0.82), 0.0003)
+	vl.rotation_degrees.y = 90
+	vl.rotation_degrees.x = 90
+	# Chipsatz-Kühler unten mittig, mit Logo
+	Build.box(board_optik, Vector3(0.007, 0.04, 0.045), Vector3(ix + 0.005, 0.18, 0.03), kk)
+	var cl := Build.label(board_optik, "B650", Vector3(ix + 0.0087, 0.18, 0.03), 24, Color(0.75, 0.76, 0.8), 0.0003)
+	cl.rotation_degrees.y = 90
 
 
 ## Stromstecker am Mainboard (EPS oben links, ATX-24-Pin vorn) und Debug-LEDs.
@@ -524,7 +568,19 @@ func _g_kuehlung(ix: float) -> void:
 	k.display_name = "CPU-Kühler"
 	k.position = KUEHLER_AN
 	interior.add_child(k)
-	Build.box(k, Vector3(0.12, 0.12, 0.05), Vector3(0.0, 0, 0), Color(0.62, 0.64, 0.66))
+	# Turmkühler: vernickelte Bodenplatte an der CPU (−X), vier Kupfer-Heatpipes, Lamellen quer zur Luft (+Z), Deckel
+	Build.box(k, Vector3(0.008, 0.042, 0.042), Vector3(-0.056, 0, 0), PcOptik.NICKEL)
+	Build.box(k, Vector3(0.012, 0.05, 0.03), Vector3(-0.046, 0, 0), Color(0.15, 0.15, 0.16))   # Halteklammer
+	for hy in [-0.027, -0.009, 0.009, 0.027]:
+		PcOptik.heatpipe(k, -0.054, 0.061, hy, -0.01, 0.003)
+	PcOptik.lamellen(k, Vector3(0.012, 0, 0), Vector3(0.094, 0.12, 0.05), 0, 40)
+	Build.box(k, Vector3(0.003, 0.122, 0.052), Vector3(0.0605, 0, 0), Color(0.12, 0.12, 0.13))   # Deckel
+	for hy in [-0.027, -0.009, 0.009, 0.027]:
+		var kappe := Build.cylinder(k, 0.0032, 0.002, Vector3(0.0625, hy, -0.01), PcOptik.NICKEL)
+		kappe.rotation_degrees.z = 90
+	var kl := Build.label(k, "FROSTKAMM", Vector3(0.0622, 0, 0.013), 18, Color(0.75, 0.77, 0.8), 0.0003)
+	kl.rotation_degrees.y = 90
+	kl.rotation_degrees.z = 90
 	# 120-mm-Lüfter vorn am Kühler (eigene Klasse, Auftrag 1.6), Luft strömt nach +Z in die Lamellen
 	cpu_luefter = CpuLuefter.new()
 	cpu_luefter.position = Vector3(0.0, 0, -0.038)
@@ -666,7 +722,7 @@ func ausblasen() -> void:
 	if not _im_gehaeuse("kuehler") or not staub or not _hat("Druckluftspray", "Lüfter & Kühlung"):
 		return
 	set_kuehlung(false, wlp)
-	Game.add_time(120)
+	Game.add_time(120, "reinigen")
 	Game.fall.log_event("Kühler, Lüfter und Staubfilter mit Druckluft gereinigt")
 	Game.msg("Kühlerlamellen, CPU-Lüfter und Frontlüfter ausgeblasen – Lüfter dabei festgehalten, sonst drehen sie über und das Lager leidet.")
 
@@ -775,7 +831,7 @@ func wlp_bearbeiten() -> void:
 			if not _hat("Isopropanol 99,9 %", "Kleinteile"):
 				return
 			set_kuehlung(staub, "entfernt")
-			Game.add_time(120)
+			Game.add_time(120, "reinigen")
 			Game.fall.log_event("Alte Wärmeleitpaste mit Isopropanol entfernt (CPU und Kühlerboden)")
 			Game.msg("Alte Paste mit Isopropanol und fusselfreiem Tuch von CPU und Kühlerboden entfernt.")
 		"entfernt":
@@ -982,7 +1038,7 @@ func _ram_setzen(slot: String, z: String) -> void:
 	var rg: Node3D = _riegel.get(slot)
 	if rg:
 		for c in rg.get_children():
-			if c is MeshInstance3D:
+			if c is GeometryInstance3D:
 				c.visible = z != "ab"
 
 
@@ -1011,17 +1067,7 @@ func ram_einrasten(slot: String) -> void:
 
 ## Lüfter (Rotor dreht um die lokale Z-Achse des Rückgabeknotens).
 func _luefter(parent: Node3D, pos: Vector3, r: float, b: Basis) -> Node3D:
-	var hub := Node3D.new()
-	hub.transform = Transform3D(b, pos)
-	parent.add_child(hub)
-	Build.cylinder(hub, r * 0.3, 0.003, Vector3.ZERO, Color(0.25, 0.25, 0.27), true)
-	for i in 7:
-		var piv := Node3D.new()
-		piv.rotation.z = i * TAU / 7
-		hub.add_child(piv)
-		var blade := Build.box(piv, Vector3(r * 0.42, r * 0.72, 0.001), Vector3(0, r * 0.6, 0), Color(0.16, 0.16, 0.18))
-		blade.rotation.y = 0.45
-	return hub
+	return PcOptik.rotor(parent, pos, b, r, 7, Color(0.16, 0.16, 0.18), 0.22 if parent != _gpu_knoten else 0.07)
 
 
 func _anschluss(id: String, type: String, lbl: String, pos: Vector3, size: Vector2, color: Color, video: bool, front: bool, info_: String, kurz: String) -> Port:

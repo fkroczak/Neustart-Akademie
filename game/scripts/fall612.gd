@@ -106,7 +106,7 @@ func _exit_tree() -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 	last_line = "Danke dir! Ersatzgerät steht im Karton vor der Werkbank, eine Taschenlampe liegt auf der Matte."
 	log_event("Auftrag angenommen, Ticket angelegt")
 	Game.hud.close_dialog()

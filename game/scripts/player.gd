@@ -165,7 +165,7 @@ func _process(delta: float) -> void:
 		if target:
 			if not target.inspected:
 				target.inspected = true
-				Game.add_time(5)
+				Game.add_time(5, "sicht")
 			hud.show_inspect(target.get_inspect_text())
 		else:
 			hud.show_inspect("Nahansicht – ziele auf ein Objekt.")

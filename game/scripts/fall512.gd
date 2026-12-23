@@ -220,7 +220,7 @@ func informieren_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(30)
+	Game.add_time(30, "fragen")
 	last_line = "Die Hosts-Datei, die alte Falle! Ich sag Martin, er soll Testeinträge künftig wieder rausnehmen. Danke!"
 	log_event("Werkstattleitung informiert (Hosts-Datei nach dem Umzug)")
 	talk_customer()

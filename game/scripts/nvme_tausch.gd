@@ -75,14 +75,14 @@ func benutzen() -> void:
 	if zustand == "defekt":
 		zustand = "ab"
 		_ssd.visible = false
-		Game.add_time(60)
+		Game.add_time(60, "schrauben")
 		Game.msg("M.2-Schraube gelöst, SSD springt schräg hoch und lässt sich herausziehen.")
 		if Game.fall:
 			Game.fall.log_event("NVMe-SSD aus M2_1 ausgebaut")
 		return
 	# Leer: Ersatz-SSD einsetzen, falls in der Hand, sonst die alte wieder
 	var ersatz: bool = Game.fall != null and Game.fall.werkzeug.has(ERSATZ)
-	Game.add_time(60)
+	Game.add_time(60, "schrauben")
 	_ssd.visible = true
 	if ersatz:
 		Game.fall.werkzeug.erase(ERSATZ)

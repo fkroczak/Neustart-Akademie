@@ -73,7 +73,7 @@ func pruefen() -> void:
 		"anders":
 			Game.msg("Kabeltester: Master und Remote stecken an zwei verschiedenen Kabeln – kein Durchgang.")
 			return
-	Game.add_time(20)
+	Game.add_time(20, "netz")
 	getestet += 1
 	var offen: Array = master.plug.cable.adern_offen
 	if not offen.is_empty():

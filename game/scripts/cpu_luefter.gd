@@ -22,17 +22,11 @@ func baue(pc_, rgb: Array, staub: Array) -> CpuLuefter:
 	display_name = "CPU-Lüfter"
 	_teile = Node3D.new()
 	add_child(_teile)
-	Build.box(_teile, Vector3(0.12, 0.12, 0.025), Vector3.ZERO, Color(0.09, 0.09, 0.1))
+	PcOptik.rahmen(_teile, Vector3.ZERO, Basis.IDENTITY, 0.12, 0.058, 0.025, Color(0.09, 0.09, 0.1))
 	_rotor = Node3D.new()
-	_rotor.position = Vector3(0, 0, -0.013)
+	_rotor.position = Vector3(0, 0, -0.004)
 	_teile.add_child(_rotor)
-	Build.cylinder(_rotor, 0.0165, 0.003, Vector3.ZERO, Color(0.25, 0.25, 0.27), true)
-	for i in 7:
-		var piv := Node3D.new()
-		piv.rotation.z = i * TAU / 7
-		_rotor.add_child(piv)
-		var blade := Build.box(piv, Vector3(0.023, 0.04, 0.001), Vector3(0, 0.033, 0), Color(0.16, 0.16, 0.18))
-		blade.rotation.y = 0.45
+	PcOptik.rotor(_rotor, Vector3.ZERO, Basis.IDENTITY, 0.056)
 	rgb.append(Build.box(_teile, Vector3(0.122, 0.006, 0.026), Vector3(0, 0.063, 0), Color(0.2, 0.2, 0.22)))
 	staub.append(Build.box(_teile, Vector3(0.11, 0.11, 0.002), Vector3(0, 0, -0.015), pc.STAUB))
 	Build.collider(self, Vector3(0.12, 0.12, 0.03))
@@ -82,9 +76,9 @@ func drehen(real_delta: float, an: bool, temp: float) -> void:
 		_wackel_t += real_delta
 		var spin := _rotor.rotation.z + real_delta * (6.0 if fmod(_wackel_t, 0.7) < 0.45 else 0.8)
 		_rotor.rotation = Vector3(sin(_wackel_t * 23.0) * 0.07, cos(_wackel_t * 19.0) * 0.07, spin)
-		_rotor.position = Vector3(sin(_wackel_t * 31.0) * 0.002, cos(_wackel_t * 27.0) * 0.002, -0.013)
+		_rotor.position = Vector3(sin(_wackel_t * 31.0) * 0.002, cos(_wackel_t * 27.0) * 0.002, -0.004)
 		return
-	_rotor.position = Vector3(0, 0, -0.013)
+	_rotor.position = Vector3(0, 0, -0.004)
 	_rotor.rotation.x = 0.0
 	_rotor.rotation.y = 0.0
 	var u: float = drehzahl_cpu_fan(temp) if zustand != "cha_fan" else 1000.0
@@ -130,7 +124,7 @@ func _taste_e() -> void:
 				Game.msg("Dafür brauchst du einen neuen 120-mm-Lüfter – Schublade „Lüfter & Kühlung“.")
 				return
 			set_zustand("neu_lose")
-			Game.add_time(90)
+			Game.add_time(90, "schrauben")
 			Game.fall.log_event("Neuen 120-mm-PWM-Lüfter aufgeclipst (Luftrichtung zum Kühler)")
 			Game.msg("Neuer Lüfter mit den Drahtklammern am Kühler befestigt, Pfeil zeigt in die Lamellen. Jetzt das Kabel anstecken.")
 		"neu_lose", "cha_fan":
@@ -146,7 +140,7 @@ func _taste_r() -> void:
 				return
 			var war_defekt := zustand == "defekt"
 			set_zustand("ab")
-			Game.add_time(60)
+			Game.add_time(60, "schrauben")
 			Game.fall.log_event("CPU-Lüfter abgeclipst, Kabel von CPU_FAN abgezogen%s" % (" (Lager defekt)" if war_defekt else ""))
 			Game.msg("Kabel von CPU_FAN abgezogen, Drahtklammern gelöst, Lüfter abgenommen.%s" % (
 				" Das Lager hat deutlich Spiel – der Rotor wackelt." if war_defekt else ""))

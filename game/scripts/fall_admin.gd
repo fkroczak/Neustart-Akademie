@@ -77,7 +77,7 @@ func talk_customer() -> void:
 	if not ticket_created:
 		for q in fragen():
 			if not asked.has(q["id"]):
-				opts.append([q["frage"], ask_question.bind(q["id"])])
+				opts.append([frage_text(q), ask_question.bind(q["id"])])
 		opts.append(["> Auftrag annehmen und Ticket anlegen", accept_device])
 	else:
 		if _ursache_bekannt() and not informed:
@@ -94,7 +94,7 @@ func informieren_text() -> String:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 	last_line = "Prima, dann warte ich hier vorne. Danke!"
 	log_event("Auftrag angenommen, Ticket angelegt")
 	Game.hud.close_dialog()

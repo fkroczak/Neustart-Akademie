@@ -252,7 +252,7 @@ func _taste_e() -> void:
 		return
 	gemessen = batterie
 	leer_gemessen = leer_gemessen or batterie == "leer"
-	Game.add_time(30)
+	Game.add_time(30, "messen")
 	var v := ("%.1f" % spannung()).replace(".", ",")
 	Game.fall.log_event("CMOS-Batterie gemessen: %s V" % v)
 	if spannung() < MIN_SPANNUNG:

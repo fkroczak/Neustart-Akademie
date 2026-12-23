@@ -128,7 +128,7 @@ func ueberbruecken() -> void:
 	if not pc.has_power():
 		Game.msg("Ohne Netzstrom passiert nichts: Zum Überbrücken muss das Netzteil Standby-Strom liefern.")
 		return
-	Game.add_time(10)
+	Game.add_time(10, "messen")
 	_bruecke = true
 	pc.press_power()
 	_bruecke = false
@@ -151,13 +151,13 @@ func messen() -> void:
 			Game.msg("Erst herunterfahren.")
 			return
 		ab = true
-		Game.add_time(10)
+		Game.add_time(10, "schrauben")
 		pc.eingriff.emit("f_panel")
 		Game.msg("Power-Stecker (PWRSW, zwei Adern) vom Header abgezogen. Jetzt mit dem Multimeter durchmessen [R].")
 		return
 	if not pc._hat("Multimeter", "Werkzeug"):
 		return
-	Game.add_time(30)
+	Game.add_time(30, "messen")
 	if defekt and not neu:
 		if not gemessen_defekt and Game.fall:
 			Game.fall.log_event("Durchgangsprüfung Power-Taster: gedrückt kein Durchgang (OL) – Taster defekt")
@@ -174,7 +174,7 @@ func aufstecken() -> void:
 	if not ab:
 		return
 	ab = false
-	Game.add_time(10)
+	Game.add_time(10, "schrauben")
 	pc.eingriff.emit("f_panel")
 	if Game.fall:
 		Game.fall.log_event("Power-Stecker wieder auf PWRSW gesteckt")
@@ -189,7 +189,7 @@ func reset_umstecken() -> void:
 		return
 	notloesung = true
 	ab = false
-	Game.add_time(30)
+	Game.add_time(30, "schrauben")
 	pc.eingriff.emit("f_panel")
 	if Game.fall:
 		Game.fall.log_event("Notlösung: Reset-Taster auf PWRSW umgesteckt (Reset ohne Funktion)")
@@ -216,7 +216,7 @@ func tauschen() -> void:
 	defekt = false
 	notloesung = false
 	ab = true
-	Game.add_time(240)
+	Game.add_time(240, "schrauben")
 	if Game.fall:
 		Game.fall.log_event("Power-Tastermodul gegen Ersatzteil getauscht, Kabel durch die Front geführt")
 		if Game.fall.has_method("taster_getauscht"):

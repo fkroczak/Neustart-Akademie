@@ -147,7 +147,7 @@ func informieren_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(45)
+	Game.add_time(45, "fragen")
 	last_line = "Also ab jetzt sehen wir beide alles in info@. Die alten Antworten suche ich bei Frau Lorenz – gut zu wissen."
 	log_event("Frau Berg informiert (nur neue Mails, alte bleiben beim Absender)")
 	talk_customer()

@@ -171,7 +171,7 @@ func informieren_text() -> String:
 
 func inform() -> void:
 	informed = true
-	add_time(45)
+	Game.add_time(45, "fragen")
 	last_line = "Die Rechnungen sind da, danke! Und eine neue Bankverbindung prüfe ich künftig immer mit einem Anruf beim Lieferanten."
 	log_event("Frau Lorenz informiert (Doppelgänger-Domäne, Bankdaten per Rückruf prüfen)")
 	talk_customer()

@@ -1,7 +1,7 @@
 class_name WerkstattShop
 extends Node3D
-## Werkstatt-PC am Stehpult (rechte Wand der Werkstatt): öffnet den Shop für Tastatur-Maus-Sets
-## und Boot-Sticks.
+## Werkstatt-PC am Stehpult (rechte Wand der Werkstatt): öffnet den Shop für Tastatur-Maus-Sets,
+## Boot-Sticks und Werkzeug (Werkzeuge).
 ## Bestellte Teile sind sofort da und liegen danach an allen drei Werkbänken.
 ## Lokal wie ein Gerät: Vorderseite (Spielerseite) −Z, Wand +Z; main.gd dreht das Pult so, dass
 ## −Z in den Raum zeigt. Pultfuß bei y = 0.
@@ -24,7 +24,7 @@ func _ready() -> void:
 	Build.box(self, Vector3(0.2, 0.012, 0.16), Vector3(0, H + 0.006, 0.16), Color(0.1, 0.1, 0.1))
 	Build.box(self, Vector3(0.54, 0.32, 0.03), mon, Color(0.08, 0.08, 0.09))
 	Build.box(self, Vector3(0.5, 0.28, 0.004), mon + Vector3(0, 0, -0.016), Color(0.16, 0.36, 0.5), 0.6)
-	var t := Build.label(self, "Werkstatt-Shop\nTastatur & Maus · Boot-Sticks", mon + Vector3(0, 0.02, -0.019), 40, Color(1, 1, 1), 0.0009)
+	var t := Build.label(self, "Werkstatt-Shop\nWerkzeug · Tastatur & Maus · Boot-Sticks", mon + Vector3(0, 0.02, -0.019), 40, Color(1, 1, 1), 0.0009)
 	t.rotation_degrees.y = 180
 	# Tastatur und Maus (Standardset, fest am Pult)
 	var kb := Node3D.new()
@@ -60,6 +60,9 @@ func oeffnen() -> void:
 		var aktiv := Peripherie.daten(Peripherie.aktiv(kat))
 		text += "\n\n%s – in Benutzung: %s" % [Peripherie.KATEGORIEN[kat], aktiv["name"]]
 		opts.append([Peripherie.KATEGORIEN[kat], func(): kategorie_zeigen(kat)])
+	var n := Werkzeuge.alle_gekauften().size()
+	text += "\n\nWerkzeug – %d von %d gekauft" % [n, Werkzeuge.KATALOG.size()]
+	opts.insert(0, ["Werkzeug", werkzeug_zeigen])
 	# Fälle können eigene Aufgaben am Werkstatt-PC anbieten (z. B. BIOS-Datei laden, Auftrag 2.4)
 	if Game.fall and Game.fall.has_method("werkstatt_pc_optionen"):
 		opts = Game.fall.werkstatt_pc_optionen() + opts
@@ -116,3 +119,36 @@ func waehlen(id: String) -> bool:
 func _neu_zeigen(kat: String) -> void:
 	if Game.hud.dialog_panel.visible:
 		kategorie_zeigen(kat)
+
+
+## Shop-Seite Werkzeug: jedes Werkzeug einmal kaufen, es wirkt danach an allen Werkbänken.
+func werkzeug_zeigen() -> void:
+	_kat = "werkzeug"
+	var text := "Werkstattkasse: %d €. Gekauftes Werkzeug hängt an der Lochwand jeder Werkbank ([F] zeigt Details).\n" % Peripherie.kasse()
+	var opts: Array = []
+	for w in Werkzeuge.KATALOG:
+		var id: String = w["id"]
+		text += "\n%s: %s" % [w["name"], w["effekt"]]
+		if Werkzeuge.gekauft(id):
+			opts.append(["%s – gekauft" % w["name"], werkzeug_zeigen])
+		else:
+			opts.append(["%s kaufen – %d €" % [w["name"], w["preis"]], func(): werkzeug_kaufen(id)])
+	opts.append(["Zurück", oeffnen])
+	Game.hud.show_dialog("Werkstatt-Shop · Werkzeug", text.strip_edges(), opts, "", "Werkzeug für alle Werkbänke")
+
+
+## Werkzeug kaufen und an die Lochwand aller Werkbänke hängen. Rückgabe: true bei Erfolg.
+func werkzeug_kaufen(id: String) -> bool:
+	var w := Werkzeuge.daten(id)
+	var fehler := Werkzeuge.kaufen(id)
+	if fehler != "":
+		Game.msg(fehler)
+	else:
+		Game.msg("Bestellt und geliefert: %s (−%d €). %s" % [w["name"], w["preis"], w["effekt"]])
+		if Game.fall:
+			Game.fall.log_event("Shop: %s gekauft" % w["name"])
+		for b in Game.benches:
+			b.werkzeuge_zeigen()
+	if Game.hud.dialog_panel.visible:
+		werkzeug_zeigen()
+	return fehler == ""
