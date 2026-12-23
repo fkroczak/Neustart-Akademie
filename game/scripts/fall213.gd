@@ -1,6 +1,6 @@
 class_name Fall213
 extends Fall13
-## Auftrag 2.13: „PC geht nicht mehr an“ – Der Power-Taster im Gehäuse ist verschlissen und schließt nicht
+## Auftrag 2.13: „Power-Taste ohne Reaktion“ – Der Power-Taster im Gehäuse ist verschlissen und schließt nicht
 ## mehr. Netzteil und Mainboard sind in Ordnung: Die grüne Standby-LED auf dem Board leuchtet. Methode:
 ## Fehlerbild bestätigen (keine Reaktion), Standby-LED sehen, am Frontpanel-Header die PWRSW-Pins mit dem
 ## Schraubendreher überbrücken (PC startet = Netzteil und Board in Ordnung), stromlos den Stecker abziehen und
@@ -50,7 +50,7 @@ func auftrag_id() -> String:
 
 
 func titel() -> String:
-	return "Auftrag 2.13: „PC geht nicht mehr an“"
+	return "Auftrag 2.13: „Power-Taste ohne Reaktion“"
 
 
 func richtzeit() -> float:
