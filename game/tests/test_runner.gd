@@ -229,6 +229,8 @@ func _ready() -> void:
 		_run614.call_deferred()
 	elif Game.auftrag == "5.13":
 		_run513.call_deferred()
+	elif Game.auftrag == "4.39":
+		_run439.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -11462,6 +11464,106 @@ func _run513() -> void:
 
 func _check_fortschritt513(medal: String) -> void:
 	check(Auftraege.medaille("5.13") == medal, "Fortschritt gespeichert: 5.13 = %s (%s)" % [medal, Auftraege.medaille("5.13")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.39 „Treiber installieren, aber kein Admin-Kennwort“
+
+func _laps439(fos: FensterOS, gf: FensterOSFenster, geraet: String) -> String:
+	check(_wolke_waehlen46(gf, geraet), "%s markiert" % geraet)
+	_finde(gf, Button, "Lokales Admin-Kennwort").pressed.emit()
+	var m: FensterOSFenster = fos.oberstes()
+	var t := ""
+	for c in m.find_children("*", "Label", true, false):
+		t += (c as Label).text + "\n"
+	return t
+
+
+func _run439() -> void:
+	await wait(0.3)
+	var f: Fall439 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var k: KundenGeraete = Kundendomaene.aktiv.geraete
+	check(f is Fall439 and k.laps(Fall439.GERAET) != k.laps(Fall439.ALT) and k.laps(Fall439.GERAET).length() == 16, "Auftrag 4.39: zwei Notebooks mit eigenem Admin-Kennwort")
+	var fragen: Array = ["was"]
+	if gm:
+		fragen = ["was", "aufkleber", "quelle"]
+	elif mode == "keine":
+		fragen = ["was", "dauerhaft"]
+	for q in fragen:
+		f.ask_question(q)
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("geraete.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var gf: FensterOSFenster = fos.oberstes()
+	check(gf != null and gf.id == "geraete", "Geräteverwaltung")
+	if mode in ["silber", "keine"]:
+		check(k.laps(Fall439.ALT) in _laps439(fos, gf, Fall439.ALT), "Kennwort des alten Notebooks angezeigt")
+		fos.oberstes().schliessen()
+		f.eingeben()
+		check(not f.installiert and f.falsch == 1, "Falsches Gerät: Kennwort passt nicht")
+		Game.hud.close_dialog()
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "dauer": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsches Kennwort, nichts installiert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt439("keine")
+		_finish()
+		return
+	var kw := k.laps(Fall439.GERAET)
+	var t1 := _laps439(fos, gf, Fall439.GERAET)
+	check(kw in t1 and k.finde(Fall439.GERAET)["laps_gesehen"] == 1, "Admin-Kennwort von NB-AYDIN-02, Abruf protokolliert")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_39_01_kennwort")
+	fos.oberstes().schliessen()
+	f.talk_customer()
+	if mode == "bronze":
+		f.verraten_()
+		check(f.installiert and f.verraten and f.malus.size() == 1, "Kennwort weitergesagt: installiert, Abzug")
+	else:
+		f.eingeben()
+		check(f.installiert and not f.verraten, "Selbst eingegeben: Treiber installiert")
+	Game.hud.close_dialog()
+	if mode != "bronze":
+		_wolke_waehlen46(gf, Fall439.GERAET)
+		_finde(gf, Button, "Admin-Kennwort rotieren").pressed.emit()
+		check(f.rotiert and k.laps(Fall439.GERAET) != kw, "Admin-Kennwort rotiert, altes ungültig")
+		if mode == "shot":
+			await _os_bild(fos, "4_39_02_rotiert")
+			Engine.time_scale = 4.0
+		fos.oberstes().schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Kennwort weitergegeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt439("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "geraet": gm, "inst": true, "rot": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.39: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt439(r["medal"])
+	if mode == "shot":
+		await _shot("4_39_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt439(medal: String) -> void:
+	check(Auftraege.medaille("4.39") == medal, "Fortschritt gespeichert: 4.39 = %s (%s)" % [medal, Auftraege.medaille("4.39")])
 
 
 func _run512() -> void:

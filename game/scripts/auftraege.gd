@@ -80,6 +80,7 @@ const KATALOG := [
 	{"id": "4.36", "kapitel": 4, "titel": "„Anmeldung geht nicht – Vertrauensstellung fehlgeschlagen“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.37", "kapitel": 4, "titel": "„Rechnungen vom Lieferanten kommen nicht mehr an“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.38", "kapitel": 4, "titel": "„Steuerberater soll an die Austauschablage“", "richtzeit": 15, "spielbar": true},
+	{"id": "4.39", "kapitel": 4, "titel": "„Treiber installieren, aber kein Admin-Kennwort“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
