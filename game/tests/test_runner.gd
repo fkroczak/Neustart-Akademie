@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.29":
+		_run329.call_deferred()
+	elif Game.auftrag == "5.17":
+		_run517.call_deferred()
 	elif Game.auftrag == "4.49":
 		_run449.call_deferred()
 	elif Game.auftrag == "4.48":
@@ -18729,3 +18733,178 @@ func _run449() -> void:
 
 func _check_fortschritt449(medal: String) -> void:
 	check(Auftraege.medaille("4.49") == medal, "Fortschritt gespeichert: 4.49 = %s (%s)" % [medal, Auftraege.medaille("4.49")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.17 „Etikettendrucker: Ping geht, Drucken nicht“
+
+func _run517() -> void:
+	await wait(0.3)
+	var f: Fall517 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var tnc := "powershell Test-NetConnection 10.40.0.31 -Port 9100"
+	check(f is Fall517 and not f.port_offen(), "Auftrag 5.17: Port 9100 gesperrt")
+	for q in Fall517.FRAGEN_517:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("TTL=63" in await _cmd23(bs, fos, "ping 10.40.0.31"), "ping: Antwort")
+	var t0: String = await _cmd23(bs, fos, tnc)
+	check("TcpTestSucceeded : False" in t0 and f.befund_port, "Port 9100 zu")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_17_01_tnc")
+	bs.verlassen()
+	if mode == "keine":
+		f.ask_question("umstecken")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt517("keine")
+		_finish()
+		return
+	var opts: Array = f.werkstatt_pc_optionen()
+	if gm:
+		opts[1][1].call()
+		check("Blockieren  Standardregel" in Game.hud.dialog_text.text and f.befund_log, "Protokoll: 9100 blockiert")
+		if mode == "shot":
+			await _shot("5_17_02_protokoll")
+		Game.hud.close_dialog()
+	if mode == "bronze":
+		f._regel("alles")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.testetikett()
+		check("Etikett raus" in f.last_line and not f._behoben(), "Alles erlaubt: druckt, aber Falle")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "alles": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alles erlaubt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt517("bronze")
+		_finish()
+		return
+	opts[0][1].call()
+	f._regel("9100")
+	check(f._behoben() and "Etikettendrucker RAW" in Game.hud.dialog_text.text, "Regel TCP 9100")
+	if mode == "shot":
+		await _shot("5_17_03_regel")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await wait(0.5)
+	var t1: String = await _cmd23(bs, fos, tnc)
+	check("TcpTestSucceeded : True" in t1 and f.tnc_ok, "Port 9100 offen")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testetikett()
+	check(f.etikett_ok, "Testetikett")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.17: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt517(r["medal"])
+	if mode == "shot":
+		await _shot("5_17_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt517(medal: String) -> void:
+	check(Auftraege.medaille("5.17") == medal, "Fortschritt gespeichert: 5.17 = %s (%s)" % [medal, Auftraege.medaille("5.17")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.29 „Nächtliche Sicherung läuft seit Wochen nicht“
+
+func _run329() -> void:
+	await wait(0.3)
+	var f: Fall329 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var tn := " /tn \"Sicherung Kundendaten\""
+	check(f is Fall329 and f.nur_interaktiv and f.letztes == 267011, "Auftrag 3.29: Aufgabe nur interaktiv")
+	for q in Fall329.FRAGEN_329:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "schtasks /query" + tn + " /v /fo list")
+	check("Nur interaktiv" in t0 and "267011" in t0 and f.befund_task, "schtasks /v: nur interaktiv")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_29_01_aufgabe")
+	if mode == "keine":
+		f.ask_question("angemeldet")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt329("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "type C:\\Sicherung\\robocopy.log")
+	check("18.11.2026" in t1 and f.befund_log, "Protokoll: 18.11.")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "schtasks /run" + tn)
+		check(f.letztes == 0 and not f._behoben(), "Von Hand gestartet: Sicherung heute, aber nicht behoben")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur von Hand: Bronze (%s)" % rb["medal"])
+		_check_fortschritt329("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		await _cmd23(bs, fos, "schtasks /change" + tn + " /ru SYSTEM")
+		await _cmd23(bs, fos, "schtasks /run" + tn)
+		check(f.letztes == 16 and "FEHLER 5" in await _cmd23(bs, fos, "type C:\\Sicherung\\robocopy.log"), "SYSTEM: Fehler 5 auf dem NAS")
+	var t2: String = await _cmd23(bs, fos, "schtasks /change" + tn + " /ru werkstatt\\svc.backup")
+	check("/rp" in t2 and not f._behoben(), "Ohne /rp: Fehler")
+	await _cmd23(bs, fos, "schtasks /change" + tn + " /ru werkstatt\\svc.backup /rp Sich3rung-NAS-2026")
+	check(f._behoben(), "Dienstkonto svc.backup")
+	await _cmd23(bs, fos, "schtasks /run" + tn)
+	var t3: String = await _cmd23(bs, fos, "schtasks /query" + tn + " /v /fo list")
+	check("Interaktiv/Hintergrund" in t3 and "Letztes Ergebnis:             0" in t3 and f.test_ok, "Ergebnis 0, Hintergrund")
+	if mode == "shot":
+		await _os_bild(fos, "3_29_02_nachher")
+		await _cmd23(bs, fos, "type C:\\Sicherung\\robocopy.log")
+		await _os_bild(fos, "3_29_03_protokoll")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.29: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt329(r["medal"])
+	if mode == "shot":
+		await _shot("3_29_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt329(medal: String) -> void:
+	check(Auftraege.medaille("3.29") == medal, "Fortschritt gespeichert: 3.29 = %s (%s)" % [medal, Auftraege.medaille("3.29")])
