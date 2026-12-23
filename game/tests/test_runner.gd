@@ -94,6 +94,8 @@ func _ready() -> void:
 		_run311.call_deferred()
 	elif Game.auftrag == "3.12":
 		_run312.call_deferred()
+	elif Game.auftrag == "3.13":
+		_run313.call_deferred()
 	elif Game.auftrag == "4.22":
 		_run422.call_deferred()
 	elif Game.auftrag == "4.1":
@@ -6326,6 +6328,129 @@ func _run312() -> void:
 
 func _check_fortschritt312(medal: String) -> void:
 	check(Auftraege.medaille("3.12") == medal, "Fortschritt gespeichert: 3.12 = %s (%s)" % [medal, Auftraege.medaille("3.12")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.13 „PC braucht ewig zum Hochfahren“
+
+## Task-Manager öffnen und Autostart-Einträge (de)aktivieren.
+func _autostart313(fos: FensterOS, namen: Array, an: bool) -> void:
+	var tm = fos.starten("taskmgr")
+	await get_tree().process_frame
+	for n in namen:
+		for t in tm.find_children("*", "Tree", true, false):
+			for it in (t as Tree).get_root().get_children():
+				if it.get_text(0) == n:
+					it.select(0)
+		_finde(tm, Button, "Aktivieren" if an else "Deaktivieren").pressed.emit()
+	if mode == "shot" and not an:
+		await _os_bild(fos, "3_13_02_autostart")
+	await _fenster_schliessen32(fos)
+
+
+func _run313() -> void:
+	await wait(0.3)
+	var f: Fall313 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall313 and f.startdauer() > 150, "Auftrag 3.13: Startdauer mit allen Autostart-Programmen %d s" % f.startdauer())
+	for q in Fall313.FRAGEN_313:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	check(pc.port("usb2_1").try_insert(kab["kbd"].plug_a) and pc.port("usb2_2").try_insert(kab["mouse"].plug_a) and pc.has_mouse(), "Tastatur und Maus an USB")
+	var t0 := f.game_time
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	check(f.dauer_letzte > 150 and f.game_time - t0 > 120, "Start kostet Spielzeit (%d s)" % int(f.game_time - t0))
+	f.on_monitor_click(m2)
+	if mode == "keine":
+		f.ask_question("aufruesten")
+		bs.verlassen()
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true, "ram": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt313("keine")
+		_finish()
+		return
+	if gm:
+		fos.starten("eventvwr")
+		await get_tree().process_frame
+		check(f.befund, "Ereignisanzeige: Diagnostics-Performance 100 mit langer Startdauer")
+		check(fos.ereignisse.filter(func(e): return str(e[3]) == "101").size() == 4, "Ereignis 101 für die vier Programme mit hoher Startauswirkung")
+		if mode == "shot":
+			await _os_bild(fos, "3_13_01_ereignisse")
+		await _fenster_schliessen32(fos)
+	var weg: Array = Fall313.AUTOSTART.filter(func(a): return a[5] == "weg").map(func(a): return a[0])
+	if mode == "silber":
+		# Erst zu viel, dann den Wolkenordner wieder einschalten
+		await _autostart313(fos, weg + ["Wolkenordner"], false)
+		check(not f._kunde_ok(), "Wolkenordner aus: Kundenwunsch verletzt")
+		await _autostart313(fos, ["Wolkenordner"], true)
+	elif mode == "bronze":
+		await _autostart313(fos, weg.slice(0, 5), false)
+	else:
+		await _autostart313(fos, weg, false)
+	check(f._behoben() and f._kunde_ok(), "Startdauer jetzt %d s, Wolkenordner bleibt" % f.startdauer())
+	check(f.malus.is_empty(), "Kein Abzug (%s)" % [f.malus])
+	if mode != "bronze":
+		bs.verlassen()
+		pc.request_restart()
+		check(pc.state != OfficePC.S.RUNNING, "Neustart eingeleitet")
+		for i in 600:
+			if pc.state != OfficePC.S.SHUTDOWN:
+				break
+			await get_tree().process_frame
+		check(await wait_state(OfficePC.S.RUNNING, 90.0), "Neustart bis zum Desktop")
+		await wait(1.0)
+		check(f.dauer_letzte <= 60, "Zweiter Start: %d s" % f.dauer_letzte)
+		f.on_monitor_click(m2)
+		fos.starten("eventvwr")
+		await get_tree().process_frame
+		check(f.gegenprobe, "Gegenprobe: Ereignis 100 mit kurzer Startdauer")
+		if mode == "shot":
+			await _os_bild(fos, "3_13_03_nachher")
+		await _fenster_schliessen32(fos)
+	bs.verlassen()
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Gegenprobe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt313("bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt313(r["medal"])
+	if mode == "shot":
+		await _shot("3_13_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt313(medal: String) -> void:
+	check(Auftraege.medaille("3.13") == medal, "Fortschritt gespeichert: 3.13 = %s (%s)" % [medal, Auftraege.medaille("3.13")])
 
 
 # ---------------------------------------------------------------- Auftrag 3.11 „Externe Festplatte wird nicht angezeigt“
