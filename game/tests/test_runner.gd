@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.42":
+		_run442.call_deferred()
+	elif Game.auftrag == "3.23":
+		_run323.call_deferred()
 	elif Game.auftrag == "3.22":
 		_run322.call_deferred()
 	elif Game.auftrag == "5.14":
@@ -17320,3 +17324,160 @@ func _run322() -> void:
 
 func _check_fortschritt322(medal: String) -> void:
 	check(Auftraege.medaille("3.22") == medal, "Fortschritt gespeichert: 3.22 = %s (%s)" % [medal, Auftraege.medaille("3.22")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.23 „KronDiag-Weboberfläche startet nicht – Port belegt“
+
+func _run323() -> void:
+	await wait(0.3)
+	var f: Fall323 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall323 and f.autostart_an, "Auftrag 3.23: TurboPutz-Agent im Autostart")
+	for q in Fall323.FRAGEN_323:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "krondiag /web")
+	check("10048" in t0 and f.putz_laeuft, "krondiag /web: Port 8080 belegt")
+	if mode == "keine":
+		f.ask_question("anderer")
+		check("ERFOLGREICH" in await _cmd23(bs, fos, "taskkill /pid 1012 /f"), "Falle: svchost beendet")
+		check(f.system_tot and f.malus.size() == 2 and not f.lief_8080, "Systemprozess beendet: Abzug, Port weiter belegt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "port": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Systemprozess, Port-Umzug behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt323("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "netstat -ano")
+	check(":8080" in t1 and "5124" in t1 and f.befund_netstat, "netstat -ano: 8080 PID 5124")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_23_01_netstat")
+	if mode == "bronze":
+		check("bereit" in await _cmd23(bs, fos, "krondiag /web /port 8081"), "Ausweichen auf 8081")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Port 8081 statt Ursache: Bronze (%s)" % rb["medal"])
+		_check_fortschritt323("bronze")
+		_finish()
+		return
+	var t2: String = await _cmd23(bs, fos, "tasklist /fi \"PID eq 5124\"")
+	check("turboputzupd.exe" in t2 and f.befund_tasklist, "tasklist: turboputzupd.exe")
+	if mode == "shot":
+		await _os_bild(fos, "3_23_02_tasklist")
+	check("Zugriff verweigert" in await _cmd23(bs, fos, "taskkill /pid 4 /f"), "PID 4: Zugriff verweigert")
+	check("ERFOLGREICH" in await _cmd23(bs, fos, "taskkill /pid 5124 /f") and not f.putz_laeuft, "taskkill: Agent beendet")
+	var tm = fos.starten("taskmgr")
+	await get_tree().process_frame
+	for t in tm.find_children("*", "Tree", true, false):
+		for it in (t as Tree).get_root().get_children():
+			if it.get_text(0) == "TurboPutz Update-Agent":
+				it.select(0)
+	_finde(tm, Button, "Deaktivieren").pressed.emit()
+	check(not f.autostart_an, "Task-Manager: Autostart deaktiviert")
+	if mode == "shot":
+		await _os_bild(fos, "3_23_03_autostart")
+	await _fenster_schliessen32(fos)
+	await _neustart316(bs, fos)
+	check(not f.putz_laeuft, "Nach Neustart: Agent startet nicht mehr")
+	check("bereit" in await _cmd23(bs, fos, "krondiag /web") and f.lief_8080, "krondiag /web auf 8080")
+	check("6036" in await _cmd23(bs, fos, "netstat -ano") and f.test_ok and f.malus.is_empty(), "Test: 8080 gehört krondiag.exe")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.23: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt323(r["medal"])
+	if mode == "shot":
+		await _shot("3_23_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt323(medal: String) -> void:
+	check(Auftraege.medaille("3.23") == medal, "Fortschritt gespeichert: 3.23 = %s (%s)" % [medal, Auftraege.medaille("3.23")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.42 „Mandantenliste gesperrt – Kollege ist krank“
+
+func _run442() -> void:
+	await wait(0.3)
+	var f: Fall442 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var q := "openfiles /query /s SRV-DC01"
+	check(f is Fall442 and f._liste_offen(), "Auftrag 4.42: Mandantenliste offen durch o.aydin")
+	for fr in f.fragen():
+		if (gm and not fr.get("falle", false)) or fr["id"] == "was" or (mode == "silber" and fr["id"] == "aydin"):
+			f.ask_question(fr["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("keine geöffneten" in await _cmd23(bs, fos, "openfiles /query"), "Ohne /s: lokal keine Dateien")
+	if mode == "keine":
+		f.ask_question("neustart")
+		bs.verlassen()
+		f.save_doc({"fa": true, "alle": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getrennt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt442("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, q)
+		check("1342" in t0 and "o.aydin" in t0 and "Mandantenliste.xlsx" in t0 and f.befund, "openfiles /query: ID 1342 o.aydin")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_42_01_openfiles")
+	if mode == "bronze":
+		var tb: String = await _cmd23(bs, fos, "openfiles /disconnect /s SRV-DC01 /id *")
+		check("Fristenbuch" in tb and f.alle_weg and f.ohne_frage and f._behoben(), "Falle: alle Dateien getrennt")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alle getrennt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt442("bronze")
+		_finish()
+		return
+	check("INFORMATION" in await _cmd23(bs, fos, "openfiles /disconnect /s SRV-DC01 /id 9999"), "Falsche ID: nichts gefunden")
+	var t1: String = await _cmd23(bs, fos, "openfiles /disconnect /s SRV-DC01 /id 1342")
+	check("Mandantenliste.xlsx" in t1 and f._behoben() and f.malus.is_empty(), "Nur ID 1342 getrennt")
+	var t2: String = await _cmd23(bs, fos, q)
+	check(not "Mandantenliste" in t2 and "Fristenbuch" in t2 and f.test_ok, "Test: Mandantenliste weg, Rest offen")
+	if mode == "shot":
+		await _os_bild(fos, "4_42_02_danach")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.42: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt442(r["medal"])
+	if mode == "shot":
+		await _shot("4_42_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt442(medal: String) -> void:
+	check(Auftraege.medaille("4.42") == medal, "Fortschritt gespeichert: 4.42 = %s (%s)" % [medal, Auftraege.medaille("4.42")])
