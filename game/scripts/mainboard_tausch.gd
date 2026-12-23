@@ -41,6 +41,9 @@ var ausgebaut := 0             ## wie oft ein Board ausgebaut wurde
 var karton: Clickable
 var ablage: Clickable
 
+var ansicht: MainboardAnsicht  ## Feinarbeit an Schrauben, Abstandshaltern und Blende
+var _board_click: Clickable
+
 var _platine: Node3D
 var _shapes: Dictionary = {}
 var _tray: Node3D
@@ -63,7 +66,8 @@ func baue(p: GamingPC) -> void:
 	_platine = Node3D.new()
 	_platine.name = "Platine"
 	pc.interior.add_child(_platine)
-	var teile: Array = [pc._cpu, pc.sockel, pc.cmos, pc.nic, pc.front_usb, pc.board_optik] + pc._riegel.values()
+	var teile: Array = [pc._cpu, pc.sockel, pc.cmos, pc.nic, pc.front_usb, pc.board_optik,
+		pc.ram_ansicht, pc.cpu_ansicht] + pc._riegel.values()
 	for c in pc.interior.get_children():
 		if c == self or c == _platine:
 			continue
@@ -79,11 +83,20 @@ func baue(p: GamingPC) -> void:
 	_baue_kabel(ix)
 	_baue_tray(ix)
 	_baue_blende()
+	for t in pc.verkabelung.board_buchsen:
+		t.reparent(_platine)
 	for b in BOHRUNGEN:
+		# Bohrung im Board: verzinnter Massering, darunter das Loch (sichtbar bei herausgedrehter Schraube)
+		for r in [[0.0046, 0.0004, Color(0.72, 0.7, 0.62)], [0.0021, 0.0006, Color(0.02, 0.02, 0.02)]]:
+			var ring := Build.cylinder(_platine, r[0], r[1], Vector3(ix + 0.0016, b.x, b.y), r[2], true)
+			ring.basis = Basis(Vector3.FORWARD, PI / 2)
 		abstandshalter.append(true)
 		pc.schrauben.neu("mainboard", "6-32 UNC", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(ix + 0.0016, b.x, b.y)))
 	pc.schrauben.neu("m2", "M2", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(ix + 0.0045, 0.264, 0.033)))
 	_aktualisieren()
+	ansicht = MainboardAnsicht.new().setup(self)
+	pc.interior.add_child(ansicht)
+	ansicht.anhaengen(_board_click)
 
 
 ## Board selbst (an den freien Stellen der Platine) bzw. leerer Tray: herausheben und einsetzen.
@@ -100,6 +113,7 @@ func _baue_board_click(ix: float) -> void:
 		else:
 			ausbauen()
 	c.inspect_cb = func(): return _board_ansicht()
+	_board_click = c
 
 
 func _board_prompt() -> String:

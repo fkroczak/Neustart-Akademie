@@ -34,6 +34,7 @@ const ATX_ADERN := [
 const SATA_ADERN := [ORANGE, SCHWARZ, ROT, SCHWARZ, GELB]
 
 ## Stecker vom Spieler (oder vor dem Netzteiltausch) abgezogen
+var board_buchsen: Array = []   ## Buchsen auf dem Mainboard (gehen beim Boardtausch mit)
 var eps_ab := false
 var gpu_ab := false
 var hdd_strom := true
@@ -62,10 +63,11 @@ func baue(pc_, ix: float) -> NetzteilKabel:
 	Build.box(self, Vector3(0.03, 0.002, 0.024), Vector3(-0.05, 0.1045, -0.11), TUELLE)
 	Build.box(self, Vector3(0.026, 0.002, 0.032), Vector3(0.085, 0.1045, -0.003), TUELLE)
 	# Buchsen am Mainboard: ATX-24-Pin-Wanne und gestapelter SATA-Port (SATA1 oben, SATA2 unten)
-	Build.box(self, Vector3(0.006, 0.054, 0.0115), Vector3(ix + 0.003, 0.3, -0.07), Color(0.1, 0.1, 0.11))
-	Build.box(self, Vector3(0.008, 0.027, 0.0125), Vector3(ix + 0.004, 0.134, -0.07), Color(0.09, 0.09, 0.1))
+	board_buchsen.append(Build.box(self, Vector3(0.006, 0.054, 0.0115), Vector3(ix + 0.003, 0.3, -0.07), Color(0.1, 0.1, 0.11)))
+	board_buchsen.append(Build.box(self, Vector3(0.008, 0.027, 0.0125), Vector3(ix + 0.004, 0.134, -0.07), Color(0.09, 0.09, 0.1)))
 	var sl := Build.label(self, "SATA1\nSATA2", Vector3(ix + 0.0082, 0.134, -0.081), 14, Color(0.9, 0.9, 0.9), 0.00018)
 	sl.rotation_degrees.y = 90
+	board_buchsen.append(sl)
 	# Strom- und Datenbuchsen an der Rückseite der 3,5"-Platte
 	Build.box(self, Vector3(0.024, 0.006, 0.002), Vector3(0.045, 0.118, -0.0468), Color(0.1, 0.1, 0.1))
 	Build.box(self, Vector3(0.012, 0.005, 0.002), Vector3(0.012, 0.118, -0.0468), Color(0.1, 0.1, 0.1))

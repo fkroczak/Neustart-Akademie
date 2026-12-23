@@ -10107,6 +10107,7 @@ func _run212() -> void:
 	f.werkzeug["Schraubendreher"] = true
 	f.werkzeug["Magnetmatte"] = true
 	check(not mt.ausbauen() and mt.board == "alt", "Board kommt nicht heraus, solange alles dran ist")
+	check(mt.ansicht.nahansicht() == null, "Feinarbeit am Board erst ohne Grafikkarte und Kühler")
 	# Netzteil am Tester gegenprüfen
 	if gm:
 		f.werkzeug["Netzteiltester"] = true
@@ -10143,9 +10144,13 @@ func _run212() -> void:
 	check(mt.hindernisse() == ["Boardschrauben"], "Nur noch die Boardschrauben (%s)" % [mt.hindernisse()])
 	if mode == "shot":
 		await _shot212("2_12_01_board_frei", pc.sockel.global_position, 0.6)
-	for sc in pc.schrauben.schrauben["mainboard"]:
-		sc.benutzen()
-	check(mt.ausbauen() and mt.board == "draussen", "Board herausgehoben")
+	if gm:
+		await _board_fein_ausbauen(mt)
+	else:
+		for sc in pc.schrauben.schrauben["mainboard"]:
+			sc.benutzen()
+		mt.ausbauen()
+	check(mt.board == "draussen", "Board herausgehoben")
 	await wait(0.1)
 	check(not pc.schrauben.schrauben["mainboard"][0].visible, "Schrauben mit dem Board weg")
 	check(not pc.ports["hdmi"].visible and mt.ablage.visible, "Anschlüsse hinten weg, altes Board liegt auf der Matte")
@@ -10157,9 +10162,9 @@ func _run212() -> void:
 		if not EsdArmband.angelegt:
 			esd.umschalten()   # zurück an der Werkbank: Armband wieder anlegen
 	if gm:
+		await _board_fein_tray(mt)
 		check("Abstandshalter ohne passende Bohrung" in mt._extra_ansicht() or "KEINE Bohrung" in mt._extra_ansicht(), "Nahansicht: Abstandshalter ohne Bohrung")
 		check("Brandfleck" in mt._ablage_ansicht() or "verkohlt" in mt._ablage_ansicht(), "Lötseite des alten Boards: Brandfleck")
-		mt.extra_r()
 		check(not mt.extra and f._ursache_gefunden(), "Abstandshalter ohne Bohrung entfernt")
 	mt.entnehmen()
 	check(f.werkzeug.has(MainboardTausch.ERSATZ) and f.werkzeug.has(MainboardTausch.BLENDE), "Austauschboard und I/O-Blende aus dem Karton")
@@ -10192,6 +10197,8 @@ func _run212() -> void:
 		var vor := Schadenskasse.eintraege().size()
 		pc.schrauben.schrauben["mainboard"][MainboardTausch.BOHRUNG_RAM].anziehen(0.97)
 		check(Schadenskasse.eintraege().size() == vor + 1 and Schadenskasse.eintraege()[-1]["teil"] == "Mainboard", "Bis zum Anschlag: Bit rutscht ab, Board zerkratzt")
+	if gm:
+		await _board_fein_anziehen(mt)
 	for sc in pc.schrauben.schrauben["mainboard"]:
 		if sc.zustand != "fest":
 			sc.anziehen(0.65)
@@ -10263,6 +10270,104 @@ func _check_fortschritt212(medal: String) -> void:
 
 
 ## Blick von der Glasseite auf eine Stelle im PC (bzw. von oben auf die Werkbank, hoehe > 0).
+## Bildpunkt eines Klickteils in der Feinarbeit; prüft zugleich, dass der Mausstrahl genau dieses Teil trifft.
+func _fein_punkt(fa: Feinarbeit, t: Clickable) -> Vector2:
+	var p: Vector2 = Game.player.camera.unproject_position(t.to_global(Vector3(0, 0, 0.005)))
+	check(fa.teil_bei(p) == t, "Mausstrahl trifft %s" % t.display_name)
+	return p
+
+
+## 2.12 in der Feinarbeit: neun Boardschrauben lösen, Board herausheben.
+func _board_fein_ausbauen(mt: MainboardTausch) -> void:
+	var schr: Array = mt.pc.schrauben.schrauben["mainboard"]
+	var fa := mt.ansicht.nahansicht()
+	check(fa != null, "Feinarbeit am Mainboard offen")
+	await wait(0.1)
+	fa.klick(mt.ansicht.teile["schraube0"])
+	check(schr[0].zustand == "fest", "Mit der Hand löst sich keine Schraube")
+	fa.werkzeug_waehlen("dreher")
+	for i in 9:
+		_fein_punkt(fa, mt.ansicht.teile["schraube%d" % i])
+		fa.klick(mt.ansicht.teile["schraube%d" % i])
+	check(mt.pc.schrauben.alle_lose("mainboard"), "Neun Boardschrauben in der Feinarbeit gelöst")
+	if mode == "shot":
+		await _fein_shot("2_12_11_fein_schrauben", fa, mt.ansicht.teile["schraube4"])
+	fa.klick(mt.ansicht.teile["board"])
+	check(mt.board == "alt", "Board hebt man nicht mit dem Schraubendreher heraus")
+	fa.werkzeug_waehlen("hand")
+	fa.klick(mt.ansicht.teile["board"])
+	fa.schliessen()
+	await wait(0.1)
+
+
+## 2.12 in der Feinarbeit: Lochbild vergleichen, falschen Abstandshalter finden und herausdrehen.
+func _board_fein_tray(mt: MainboardTausch) -> void:
+	var fa := mt.ansicht.nahansicht()
+	await wait(0.1)
+	for n in ["halter0", "halter4", "halter8", "extra", "blende"]:
+		_fein_punkt(fa, mt.ansicht.teile[n])
+	var ex: Clickable = mt.ansicht.teile["extra"]
+	check(ex.get_prompt(null) == mt.ansicht.teile["halter0"].get_prompt(null), "Prompt verrät den falschen Abstandshalter nicht")
+	fa.werkzeug_waehlen("lochbild")
+	await wait(0.1)
+	check(mt.ansicht._ringe.visible, "ATX-Lochbild liegt über dem Tray")
+	if mode == "shot":
+		await _fein_shot("2_12_12_fein_lochbild", fa, ex)
+	fa.werkzeug_waehlen("lupe")
+	fa.klick(ex)
+	check(mt.extra_gesehen and mt.extra, "Lupe: Abstandshalter ohne Bohrung erkannt")
+	fa.werkzeug_waehlen("nuss")
+	fa.klick(ex)
+	check(not mt.extra and ex.collision_layer == 0, "Mit der Stecknuss herausgedreht")
+	fa.schliessen()
+	await wait(0.1)
+
+
+## 2.12 in der Feinarbeit: eine Schraube mit gehaltener Maustaste in den grünen Bereich drehen.
+func _board_fein_anziehen(mt: MainboardTausch) -> void:
+	var s: Schraube = mt.pc.schrauben.schrauben["mainboard"][4]
+	var fa := mt.ansicht.nahansicht()
+	fa.werkzeug_waehlen("dreher")
+	await wait(0.2)
+	var alt := Engine.time_scale
+	Engine.time_scale = 1.0
+	var pkt := _fein_punkt(fa, mt.ansicht.teile["schraube4"])
+	_maustaste(pkt, true)
+	var n := 0
+	while s._wert < 0.62 and n < 2000 and (s._drehen or n < 5):
+		await get_tree().process_frame
+		n += 1
+	if mode == "shot":
+		s.set_process(false)
+		await _fein_shot("2_12_13_fein_drehmoment", fa, mt.ansicht.teile["schraube4"])
+		s.set_process(true)
+	_maustaste(pkt, false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Engine.time_scale = alt
+	check(s.zustand == "fest" and not s.ueberdreht, "Maustaste im grünen Bereich losgelassen: Schraube fest (%.2f)" % s._wert)
+	fa.schliessen()
+	await wait(0.1)
+
+
+func _maustaste(pkt: Vector2, an: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = an
+	e.position = get_viewport().get_final_transform() * pkt
+	e.global_position = e.position
+	Input.parse_input_event(e)
+
+
+func _fein_shot(name: String, fa: Feinarbeit, t: Clickable) -> void:
+	fa._maus = Game.player.camera.unproject_position(t.global_position)
+	fa._fokus(t)
+	fa.aktualisieren()
+	await wait(0.3)
+	await _shot(name)
+
+
 func _shot212(name: String, k: Vector3, abstand: float, hoehe := 0.0) -> void:
 	var pc: GamingPC = Game.pc
 	Engine.time_scale = 1.0
