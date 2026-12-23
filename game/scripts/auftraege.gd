@@ -54,6 +54,7 @@ const KATALOG := [
 	{"id": "3.23", "kapitel": 3, "titel": "„KronDiag-Weboberfläche startet nicht – Port belegt“", "richtzeit": 15, "spielbar": true},
 	{"id": "3.24", "kapitel": 3, "titel": "„Update scheitert mit 0x800f081f“", "richtzeit": 75, "spielbar": true},
 	{"id": "3.25", "kapitel": 3, "titel": "„Firmware-Update am verschlüsselten Werkstatt-PC“", "richtzeit": 15, "spielbar": true},
+	{"id": "3.26", "kapitel": 3, "titel": "„Remotedesktop auf den Diagnose-PC geht nicht“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.1", "kapitel": 4, "titel": "„Neue Mitarbeiterin“ (Benutzerkonto)", "richtzeit": 15, "spielbar": true},
 	{"id": "4.2", "kapitel": 4, "titel": "„Passwort vergessen, Konto gesperrt“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.3", "kapitel": 4, "titel": "„Mitarbeiterin verlässt die Firma“", "richtzeit": 20, "spielbar": true},
