@@ -228,6 +228,8 @@ func _ready() -> void:
 		_run434.call_deferred()
 	elif Game.auftrag == "4.35":
 		_run435.call_deferred()
+	elif Game.auftrag == "4.36":
+		_run436.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -14275,3 +14277,84 @@ func _testmail435(dlg: FensterOSFenster, upn: String) -> String:
 
 func _check_fortschritt435(medal: String) -> void:
 	check(Auftraege.medaille("4.35") == medal, "Fortschritt gespeichert: 4.35 = %s (%s)" % [medal, Auftraege.medaille("4.35")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.36 „Anmeldung geht nicht – Vertrauensstellung“
+func _run436() -> void:
+	await wait(0.3)
+	var f: Fall436 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall436 and not f.kanal_ok, "Auftrag 4.36: sicherer Kanal gestört")
+	f.ask_question("was")
+	if gm:
+		f.ask_question("backup")
+		f.ask_question("andere")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("loeschen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "kennwort": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kennwort statt Kanal: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt436("keine")
+		_finish()
+		return
+	fos.abmelden()
+	await wait(0.2)
+	check(f.anmeldung_fehler and not f.angemeldet, "Anmeldung mit gestörtem Kanal scheitert")
+	await _fenster_schliessen32(fos)
+	var t: String
+	if gm:
+		t = await _cmd23(bs, fos, "nltest /sc_verify:kanzlei-berg.local")
+		check("ERROR_ACCESS_DENIED" in t and f.vorher_geprueft, "nltest /sc_verify: Status 5")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_36_01_nltest")
+		t = await _cmd23(bs, fos, "powershell Test-ComputerSecureChannel -Repair")
+		check("False" in t and f.ohne_anmeldedaten and not f.kanal_ok, "Reparatur ohne Domänen-Anmeldedaten scheitert")
+	t = await _cmd23(bs, fos, "powershell Test-ComputerSecureChannel -Repair -Credential kanzlei-berg\\admin")
+	check("\nTrue" in t and f.kanal_ok, "Sicherer Kanal repariert")
+	if gm:
+		t = await _cmd23(bs, fos, "nltest /sc_verify:kanzlei-berg.local")
+		check("NERR_Success" in t and f.nachher_geprueft, "nltest /sc_verify: NERR_Success")
+		if mode == "shot":
+			await _os_bild(fos, "4_36_02_repariert")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "fix": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f.angemeldet, "Ohne Anmeldetest: Bronze (%s)" % rb["medal"])
+		_check_fortschritt436("bronze")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	fos.abmelden()
+	await wait(0.2)
+	check(f.angemeldet and "s.lorenz" in str(Game.pc.os_benutzer), "Frau Lorenz an der Domäne angemeldet")
+	if mode == "shot":
+		await _os_bild(fos, "4_36_03_angemeldet")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "ursache": gm, "fix": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.36: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt436(r["medal"])
+	if mode == "shot":
+		await _shot("4_36_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt436(medal: String) -> void:
+	check(Auftraege.medaille("4.36") == medal, "Fortschritt gespeichert: 4.36 = %s (%s)" % [medal, Auftraege.medaille("4.36")])

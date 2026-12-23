@@ -74,6 +74,7 @@ const KATALOG := [
 	{"id": "4.33", "kapitel": 4, "titel": "„Mails an die neue Adresse kommen zurück“", "richtzeit": 20, "spielbar": true},
 	{"id": "4.34", "kapitel": 4, "titel": "„Speichern auf dem Server geht nicht mehr“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.35", "kapitel": 4, "titel": "„Antworten aus dem Info-Postfach sieht keiner“", "richtzeit": 15, "spielbar": true},
+	{"id": "4.36", "kapitel": 4, "titel": "„Anmeldung geht nicht – Vertrauensstellung fehlgeschlagen“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
