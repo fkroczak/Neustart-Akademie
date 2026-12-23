@@ -249,6 +249,8 @@ func _ready() -> void:
 		_run436.call_deferred()
 	elif Game.auftrag == "4.37":
 		_run437.call_deferred()
+	elif Game.auftrag == "4.38":
+		_run438.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -14464,6 +14466,102 @@ func _run437() -> void:
 
 func _check_fortschritt437(medal: String) -> void:
 	check(Auftraege.medaille("4.37") == medal, "Fortschritt gespeichert: 4.37 = %s (%s)" % [medal, Auftraege.medaille("4.37")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.38 „Steuerberater soll an die Austauschablage“
+
+func _gast438(wf: FensterOSFenster, gruppe: String, knopf: String) -> void:
+	var fe: Dictionary = wf.get_meta("felder")
+	var gw: OptionButton = fe["gruppe"]
+	for i in gw.item_count:
+		if gw.get_item_text(i) == gruppe:
+			gw.select(i)
+	(fe[knopf] as Button).pressed.emit()
+
+
+func _run438() -> void:
+	await wait(0.3)
+	var f: Fall438 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var gs: KundenGaeste = w.gaeste
+	check(f is Fall438 and gs != null and gs.liste.is_empty() and w.gruppen.has(Fall438.AUSTAUSCH), "Auftrag 4.38: keine Gäste, Gruppe Mandanten-Austausch vorhanden")
+	for q in Fall438.FRAGEN_438:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "adresse"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("konto")
+		bs.verlassen()
+		f.save_doc({"fa": true, "konto": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingerichtet, Konto behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt438("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Gäste")
+	(wf.get_meta("felder")["einladen"] as Button).pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "wolke_gast", "Dialog „Gast einladen“")
+	var df: Dictionary = dlg.get_meta("felder")
+	(df["name"] as LineEdit).text = "Bernd Hahn"
+	(df["mail"] as LineEdit).text = "b.hahn@kanzlei-berg.de"
+	(df["ok"] as Button).pressed.emit()
+	check(gs.liste.is_empty() and "Interne" in (df["fehler"] as Label).text, "Interne Adresse abgelehnt")
+	(df["mail"] as LineEdit).text = Fall438.GAST
+	(df["ablauf"] as OptionButton).select(2 if gm else 0)
+	if mode == "shot":
+		await _os_bild(fos, "4_38_01_einladen")
+	(df["ok"] as Button).pressed.emit()
+	await get_tree().process_frame
+	check(f._gast() != null and gs.status(f._gast()) == "Einladung ausstehend", "Gast eingeladen, Einladung ausstehend")
+	if mode == "bronze":
+		_gast438(wf, Fall438.INTERN, "gruppe_zu")
+		_gast438(wf, Fall438.AUSTAUSCH, "gruppe_zu")
+		check(f._behoben() and not f._richtig() and f.malus.size() == 1, "Auch in Kanzlei intern: Abzug (%s)" % [f.malus])
+		bs.verlassen()
+		f.save_doc({"fa": true, "gast": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Zugriff da, aber zu viel: Bronze (%s)" % rb["medal"])
+		_check_fortschritt438("bronze")
+		_finish()
+		return
+	_gast438(wf, Fall438.AUSTAUSCH, "gruppe_zu")
+	check(f._richtig(), "Gast nur in Mandanten-Austausch")
+	(wf.get_meta("felder")["pruefen"] as Button).pressed.emit()
+	check(not f.test_ok and "noch nicht angenommen" in (wf.get_meta("felder")["ergebnis"] as Label).text, "Vor der Annahme: Einladung ausstehend")
+	f.add_time(KundenGaeste.ANNAHME_SEK)
+	_wolke_seite46(wf, "Gäste")
+	(wf.get_meta("felder")["pruefen"] as Button).pressed.emit()
+	check(f.test_ok, "Zugriff geprüft: %s" % (wf.get_meta("felder")["ergebnis"] as Label).text.replace("\n", " | "))
+	if mode == "shot":
+		await _os_bild(fos, "4_38_02_gaeste")
+	bs.verlassen()
+	f.save_doc({"fa": true, "gast": true, "gruppe": true, "ablauf": gm, "test": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.38: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt438(r["medal"])
+	if mode == "shot":
+		await _shot("4_38_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt438(medal: String) -> void:
+	check(Auftraege.medaille("4.38") == medal, "Fortschritt gespeichert: 4.38 = %s (%s)" % [medal, Auftraege.medaille("4.38")])
 
 
 func _run430() -> void:
