@@ -140,7 +140,9 @@ func _objective() -> String:
 			return "+12 V außerhalb der Toleranz: Netzteil tauschen. Erst alle Netzteilstecker abziehen: %s." % ", ".join(pc.verkabelung.gesteckt())
 		if not pc.schrauben.alle_lose("netzteil"):
 			return "Netzteil tauschen: die vier Schrauben hinten am Netzteil lösen."
-		return "Alle Stecker ab: Netzteil tauschen (Ersatz-Netzteil in der Schublade „Ersatzteile“)."
+		if nt.drin:
+			return "Kaltgerätekabel hinten abziehen." if pc.c14.plug != null else ("Blende vor dem Netzteil ausklipsen." if not nt.blende_ab else "Alles ab: altes Netzteil zur Glasseite herausziehen.")
+		return "Ersatz-Netzteil (Schublade „Ersatzteile“) in den leeren Schacht einschieben."
 	if not pc.schrauben.alle_fest("netzteil"):
 		return "Neues Netzteil hinten mit vier Schrauben festziehen."
 	if not pc.verkabelung.offen().is_empty():
@@ -182,7 +184,15 @@ func _tipp_text() -> String:
 			return "Vor dem Tausch alle Netzteilstecker abziehen [R]: %s." % ", ".join(pc.verkabelung.gesteckt())
 		if not pc.schrauben.alle_lose("netzteil"):
 			return "PC drehen [R], damit du an die Rückseite kommst, und die vier Netzteilschrauben mit dem Schraubendreher lösen [E]. Die Magnetmatte aus „Werkzeug“ verhindert, dass Schrauben wegrollen."
-		return "Schraubendreher und Ersatz-Netzteil holen, dann das Netzteil tauschen [E]."
+		if nt.drin:
+			if pc.c14.plug != null:
+				return "Das Kaltgerätekabel steckt noch hinten im Netzteil. Zieh es dort ab, sonst kommt das Netzteil nicht heraus."
+			if not nt.blende_ab:
+				return "Dreh die Glasseite zu dir und klipse die Blende unten vor dem Netzteil aus [E]."
+			return "Alles ab. Zieh das alte Netzteil mit [E] heraus, es landet auf der Werkbank."
+		if not werkzeug.has(Netzteil.ERSATZ):
+			return "Hol das Ersatz-Netzteil aus der Schublade „Ersatzteile“."
+		return "Schieb das Ersatz-Netzteil mit [E] in den leeren Schacht. Danach hinten verschrauben und alle Stecker anschließen."
 	if not pc.schrauben.alle_fest("netzteil"):
 		return "Netzteilschrauben festziehen: [E] halten, die Anzeige steigt – im grünen Bereich loslassen. Zu früh = locker, zu spät = überdreht."
 	if not pc.verkabelung.offen().is_empty():
@@ -274,6 +284,6 @@ func _idealer_weg() -> String:
 	var s := "Fragen stellen: schlagartig aus, kein Bluescreen, nur unter Last, nicht heiß, altes Netzteil im Dauerbetrieb – Verdacht auf Stromversorgung. "
 	s += "An der Werkbank den Belastungstest starten: Nach wenigen Minuten ist das Gerät aus, die CPU-Temperatur war normal, +12 V laut Sensor deutlich unter 12 V. "
 	s += "Netzstecker ziehen, ESD-Armband, Gehäuse öffnen. ATX-24-Pin vom Mainboard an den Netzteiltester, Netzkabel rein, Netzteilschalter auf I: +12 V 11,31 V, unter der Toleranz von 11,40 V. Messwert ins Ticket. "
-	s += "Netzstecker ziehen, Netzteil gegen das Ersatz-Netzteil tauschen, alle Stecker anschließen. Gehäuse schließen, Belastungstest 10 min ohne Abschaltung. "
+	s += "Netzstecker und Kaltgerätekabel ziehen, alle Netzteilstecker ab, vier Schrauben hinten lösen, Blende ausklipsen, Netzteil herausziehen. Ersatz-Netzteil einschieben, verschrauben, alle Stecker einrasten. Gehäuse schließen, Belastungstest 10 min ohne Abschaltung. "
 	s += "Betriebssystem und RAM sind nicht die Ursache. Ticket wahrheitsgemäß, Kunden informieren."
 	return s

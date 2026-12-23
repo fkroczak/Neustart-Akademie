@@ -73,9 +73,13 @@ func baue(pc_, ix: float) -> NetzteilKabel:
 	Build.box(self, Vector3(0.012, 0.005, 0.002), Vector3(0.012, 0.118, -0.0468), Color(0.1, 0.1, 0.1))
 	_strang("atx", _stecker_minifit(12, 2, 0.0042, 0.016, true, false))
 	_strang("eps", _stecker_minifit(4, 2, 0.0042, 0.012, true, true))
-	_strang("gpu", _stecker_12v2x6())
-	_strang("sata_hdd", _stecker_sata_strom())
-	_strang("sata_ssd", _stecker_sata_strom())
+	_strang("gpu", _stecker_12v2x6(), _stecker_12v2x6())
+	_strang("sata_hdd", _stecker_sata_strom(), _stecker_minifit(3, 2, 0.0042, 0.012, true, false))
+	_strang("sata_ssd", _stecker_sata_strom(), _stecker_minifit(3, 2, 0.0042, 0.012, true, false))
+	# Netzteilseite der Stränge, die hinter dem Tray laufen (sichtbar bei abgenommener Netzteilblende)
+	_strang("nt_atx", _stecker_minifit(12, 2, 0.0042, 0.016, true, false))
+	_strang("nt_eps", _stecker_minifit(4, 2, 0.0042, 0.012, true, true))
+	Build.box(self, Vector3(0.002, 0.034, 0.06), Vector3(ix - 0.0045, 0.06, -0.075), TUELLE)
 	_strang("daten_hdd", _stecker_sata_daten(), _stecker_sata_daten())
 	_strang("daten_ssd", _stecker_sata_daten(), _stecker_sata_daten())
 	_clickable_sata("sata_hdd", Vector3(0.045, 0.121, -0.04))
@@ -172,7 +176,7 @@ func _process(_d: float) -> void:
 		s["key"] = key
 		_aufbauen(s, lage)
 	for n in _clicks:
-		var aktiv: bool = pc.speicher.hdd_da if n == "sata_hdd" else pc.speicher.ssd
+		var aktiv: bool = pc.netzteil.drin and (pc.speicher.hdd_da if n == "sata_hdd" else pc.speicher.ssd)
 		var c: Clickable = _clicks[n]
 		if c.visible != aktiv:
 			c.visible = aktiv
@@ -187,10 +191,22 @@ func _xf(x: Vector3, y: Vector3, z: Vector3, o: Vector3) -> Transform3D:
 	return Transform3D(Basis(x, y, z), o)
 
 
+## Stecker im Anschlussfeld des Netzteils (Kontaktfläche an der Buchse, Körper zur Gehäusefront).
+func _nt(n: String) -> Transform3D:
+	var p: Vector2 = NetzteilModell.BUCHSEN[n]
+	return _xf(Vector3.LEFT, Vector3.UP, Vector3.FORWARD, Netzteil.MITTE + Vector3(p.x, p.y, -NetzteilModell.G.z / 2 - 0.0027))
+
+
 ## Lage eines Strangs: Stecker A (und ggf. B), Wegpunkte nach Stecker A (bis hinter Tray/Abdeckung bzw. bis Stecker B).
 func _lage(n: String) -> Dictionary:
 	var ix := _ix
+	if not pc.netzteil.drin and not n.begins_with("daten"):
+		return {}   # Kabel sind mit dem Netzteil heraus
 	match n:
+		"nt_atx":
+			return {"a": _nt("atx"), "weg": [Vector3(-0.05, 0.075, -0.01), Vector3(-0.085, 0.07, -0.06), Vector3(-0.118, 0.068, -0.075)]}
+		"nt_eps":
+			return {"a": _nt("eps"), "weg": [Vector3(0.015, 0.075, -0.015), Vector3(-0.04, 0.056, -0.055), Vector3(-0.09, 0.05, -0.07), Vector3(-0.118, 0.05, -0.072)]}
 		"atx":
 			var nt: Netzteil = pc.netzteil
 			var tail := [Vector3(-0.07, 0.3, -0.106), Vector3(-0.092, 0.3, -0.117), Vector3(-0.118, 0.3, -0.12)]
@@ -217,32 +233,35 @@ func _lage(n: String) -> Dictionary:
 				return {"a": Transform3D(b, o + Vector3(0.004, 0, 0)), "weg": [Vector3(-0.062, 0.426, 0.17)] + tail}
 			return {"a": _xf(x, Vector3.DOWN, Vector3.RIGHT, o), "weg": [Vector3(-0.064, 0.425, 0.17)] + tail, "kamm": 0.55}
 		"gpu":
-			var tail := [Vector3(-0.042, 0.27, -0.115), Vector3(-0.048, 0.18, -0.115), Vector3(-0.05, 0.125, -0.112), Vector3(-0.05, 0.08, -0.11)]
+			var unten := [Vector3(-0.05, 0.11, -0.112), Vector3(-0.05, 0.075, -0.108), Vector3(-0.052, 0.047, -0.07), Vector3(-0.05, 0.041, -0.01)]
 			if not pc.gpu_da or not pc._gpu_knoten:
 				var b := Basis(Vector3.RIGHT, Vector3.UP, Vector3.FORWARD).rotated(Vector3.UP, deg_to_rad(-20))
-				return {"a": Transform3D(b, Vector3(-0.07, 0.1095, -0.05)), "weg": [Vector3(-0.058, 0.114, -0.09), Vector3(-0.05, 0.1, -0.11), Vector3(-0.05, 0.08, -0.11)]}
+				return {"a": Transform3D(b, Vector3(-0.07, 0.1095, -0.05)), "b": _nt("gpu"), "weg": [Vector3(-0.058, 0.114, -0.09)] + unten}
 			var g: Transform3D = pc._gpu_knoten.transform
-			var lok := _xf(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP, Vector3(0.02, 0.026, -0.12))
+			var lok := _xf(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT, GpuStrom.ORT)
 			if gpu_ab:
-				# abgezogen: liegt auf der Oberkante der Karte, Kabel nach oben weg
-				lok = Transform3D(lok.basis.rotated(Vector3.RIGHT, deg_to_rad(-75)).rotated(Vector3.UP, deg_to_rad(15)), lok.origin + Vector3(0.012, 0.004, -0.03))
+				# abgezogen: hängt vor der Kartenkante, Steckfläche zeigt nach oben zur Buchse
+				var frei := Transform3D(lok.basis.rotated(Vector3.BACK, deg_to_rad(-50)), lok.origin + Vector3(0.026, -0.022, -0.012))
+				var af := g * frei
+				return {"a": af, "b": _nt("gpu"), "weg": [af * Vector3(0, 0, 0.034), Vector3(0.045, 0.15, -0.06), Vector3(-0.03, 0.137, -0.105)] + unten}
 			elif not pc.gpu_strom.sitzt:
-				lok = Transform3D(lok.basis.rotated(Vector3.RIGHT, deg_to_rad(4)), lok.origin + Vector3(0, 0.002, 0))
+				lok = Transform3D(lok.basis.rotated(Vector3.UP, deg_to_rad(4)), lok.origin + Vector3(0.002, 0, 0))
 			var a := g * lok
-			return {"a": a, "weg": [a.origin + Vector3(0, 0.035, -0.012), Vector3(-0.025, 0.3, -0.1)] + tail, "kamm": 0.3}
+			# 35 mm gerade heraus, dann Bogen nach unten vor der Karte und durch die Tülle der Netzteilabdeckung
+			return {"a": a, "b": _nt("gpu"), "weg": [a * Vector3(0, 0, 0.026), a.origin + Vector3(0.044, -0.008, -0.005), a.origin + Vector3(0.052, -0.026, -0.016), Vector3(0.045, 0.165, -0.075), Vector3(-0.025, 0.142, -0.106)] + unten, "kamm": 0.17}
 		"sata_hdd":
-			var tail := [Vector3(0.078, 0.122, -0.012), Vector3(0.085, 0.106, -0.01), Vector3(0.085, 0.08, -0.01)]
+			var tail := [Vector3(0.078, 0.122, -0.012), Vector3(0.085, 0.106, -0.01), Vector3(0.082, 0.078, -0.018), Vector3(0.062, 0.054, -0.042), Vector3(0.025, 0.043, -0.05), Vector3(-0.006, 0.041, -0.02)]
 			var o := Vector3(0.045, 0.118, -0.0466)
 			if not pc.speicher.hdd_da or not hdd_strom:
 				var b := Basis.IDENTITY.rotated(Vector3.UP, deg_to_rad(-18))
-				return {"a": Transform3D(b, Vector3(0.05, 0.10675, -0.022)), "weg": [Vector3(0.06, 0.13, -0.016)] + tail}
-			return {"a": _xf(Vector3.RIGHT, Vector3.UP, Vector3.BACK, o), "weg": [Vector3(0.05, 0.142, -0.03)] + tail}
+				return {"a": Transform3D(b, Vector3(0.05, 0.10675, -0.022)), "b": _nt("sata_hdd"), "weg": [Vector3(0.06, 0.13, -0.016)] + tail}
+			return {"a": _xf(Vector3.RIGHT, Vector3.UP, Vector3.BACK, o), "b": _nt("sata_hdd"), "weg": [Vector3(0.05, 0.142, -0.03)] + tail}
 		"sata_ssd":
-			var tail := [Vector3(0.074, 0.118, 0.004), Vector3(0.085, 0.106, 0.004), Vector3(0.085, 0.08, 0.004)]
+			var tail := [Vector3(0.074, 0.118, 0.004), Vector3(0.085, 0.106, 0.004), Vector3(0.084, 0.078, -0.002), Vector3(0.068, 0.054, -0.024), Vector3(0.038, 0.043, -0.032), Vector3(0.016, 0.041, -0.005)]
 			if not pc.speicher.ssd or not ssd_strom:
 				var b := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD).rotated(Vector3.UP, deg_to_rad(25))
-				return {"a": Transform3D(b, Vector3(0.062, 0.10675, 0.04)), "weg": [Vector3(0.068, 0.128, 0.022)] + tail}
-			return {"a": _xf(Vector3.LEFT, Vector3.UP, Vector3.FORWARD, Vector3(0.03, 0.108, 0.02)), "weg": [Vector3(0.045, 0.13, 0.008)] + tail}
+				return {"a": Transform3D(b, Vector3(0.062, 0.10675, 0.04)), "b": _nt("sata_ssd"), "weg": [Vector3(0.068, 0.128, 0.022)] + tail}
+			return {"a": _xf(Vector3.LEFT, Vector3.UP, Vector3.FORWARD, Vector3(0.03, 0.108, 0.02)), "b": _nt("sata_ssd"), "weg": [Vector3(0.045, 0.13, 0.008)] + tail}
 		"daten_hdd":
 			var sp: Datentraeger = pc.speicher
 			if not sp.hdd_da or sp.kabel == "ab":
@@ -541,6 +560,8 @@ func _sata_e(n: String) -> void:
 
 
 func _eps_prompt() -> String:
+	if not pc.netzteil.drin:
+		return "EPS-12-V-Buchse (CPU) – leer, kein Netzteil eingebaut"
 	if eps_ab:
 		return "EPS-12-V-Stecker (CPU) – abgezogen · [E] aufsetzen (4+4 zusammen)"
 	if not pc.eps_sitzt:
@@ -572,6 +593,8 @@ func _eps_r() -> void:
 
 
 func _gpu_prompt() -> String:
+	if not pc.netzteil.drin:
+		return "12V-2x6-Buchse der Grafikkarte – leer, kein Netzteil eingebaut"
 	if not pc.gpu_da:
 		return "12V-2x6-Kabel – keine Grafikkarte eingebaut"
 	if gpu_ab:
@@ -612,7 +635,7 @@ func _gpu_r() -> void:
 	pc.gpu_strom.set_sitzt(false)
 	Game.add_time(15)
 	_log("12V-2x6-Stecker von der Grafikkarte abgezogen")
-	Game.msg("Rastnase gedrückt, 12V-2x6 gerade nach oben abgezogen.")
+	Game.msg("Rastnase gedrückt, 12V-2x6 gerade zur Glasseite abgezogen.")
 
 
 func _log(t: String) -> void:
@@ -621,6 +644,9 @@ func _log(t: String) -> void:
 
 
 func _im_gehaeuse(teil: String) -> bool:
+	if not pc.netzteil.drin:
+		Game.msg("Im Gehäuse steckt kein Netzteil – seine Kabel sind mit heraus. Erst ein Netzteil einbauen.")
+		return false
 	if not pc.side_open:
 		Game.msg("Erst das Glas-Seitenteil abnehmen.")
 		return false

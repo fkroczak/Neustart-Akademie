@@ -46,6 +46,8 @@ func anhaengen(c: Clickable) -> void:
 # ---------------------------------------------------------------- Zustand
 
 func zustand() -> String:
+	if not pc.netzteil.drin:
+		return "keine"
 	match art:
 		"atx":
 			if pc.netzteil.atx_am_board:
@@ -70,7 +72,7 @@ func nahansicht() -> Feinarbeit:
 		Game.msg("Erst das Glas-Seitenteil abnehmen.")
 		return null
 	if zustand() == "keine":
-		Game.msg("Keine Grafikkarte eingebaut.")
+		Game.msg("Kein Netzteil eingebaut." if not pc.netzteil.drin else "Keine Grafikkarte eingebaut.")
 		return null
 	Game.add_time(3)
 	return Feinarbeit.oeffnen(self)
@@ -174,13 +176,13 @@ func _buchse() -> Transform3D:
 			return Transform3D(Basis.IDENTITY, Vector3(ix + 0.006, 0.4, 0.17))
 	if pc._gpu_knoten:
 		var g: Transform3D = pc._gpu_knoten.transform
-		return Transform3D(Basis.IDENTITY, g * Vector3(0.02, 0.026, -0.12))
+		return Transform3D(Basis.IDENTITY, g * GpuStrom.ORT)
 	return Transform3D.IDENTITY
 
 
 func fein_pose() -> Array:
 	var b := _buchse().origin
-	var weg := {"atx": Vector3(0.15, 0.05, 0.11), "eps": Vector3(0.15, -0.06, -0.08), "gpu": Vector3(0.12, 0.1, -0.06)}
+	var weg := {"atx": Vector3(0.15, 0.05, 0.11), "eps": Vector3(0.15, -0.06, -0.08), "gpu": Vector3(0.12, 0.09, -0.07)}
 	var cam: Vector3 = b + weg[art]
 	return [get_parent().to_global(cam), get_parent().to_global(b)]
 

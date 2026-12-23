@@ -109,6 +109,7 @@ var _cpu_form: CollisionShape3D
 var _wlp_mesh: MeshInstance3D
 var cpu_luefter: CpuLuefter
 var netzteil: Netzteil
+var psu_schalter: Clickable   ## Wippschalter am Netzteil (verschwindet mit dem ausgebauten Netzteil)
 var speicher: Datentraeger
 ## Netzteil- und SATA-Kabel als echte Stränge (Stecker einzeln ab- und ansteckbar)
 var verkabelung: NetzteilKabel
@@ -194,7 +195,9 @@ func _build() -> void:
 	Build.collider(body, Vector3(0.01, GH, GD), Vector3(-GW / 2 + 0.005, GH / 2, 0))
 	# Deckel: bei offener Seite abgeschaltet, sonst verdeckt er von oben die Stecker am oberen Mainboardrand
 	_deckel = Build.collider(body, Vector3(GW, 0.01, GD), Vector3(0, GH - 0.005, 0))
-	Build.collider(body, Vector3(GW, 0.11, GD), Vector3(0, 0.055, 0))
+	# Boden und Netzteilabdeckung (dazwischen der Netzteilschacht, von der Glasseite aus erreichbar)
+	Build.collider(body, Vector3(GW, 0.01, GD), Vector3(0, 0.005, 0))
+	Build.collider(body, Vector3(GW, 0.006, GD), Vector3(0, 0.101, 0))
 	Build.collider(body, Vector3(GW, GH, 0.01), Vector3(0, GH / 2, -GD / 2 + 0.005))
 	Build.collider(body, Vector3(GW, GH, 0.01), Vector3(0, GH / 2, GD / 2 - 0.005))
 	# Gehäuse als Schale, damit das Innere durch die Glasseite sichtbar ist
@@ -202,7 +205,12 @@ func _build() -> void:
 	Build.box(body, Vector3(GW, 0.003, GD), Vector3(0, GH - 0.0015, 0), col)
 	Build.box(body, Vector3(GW, 0.003, GD), Vector3(0, 0.0015, 0), col)
 	Build.box(body, Vector3(GW, GH, 0.003), Vector3(0, GH / 2, -GD / 2 + 0.0015), col)
-	Build.box(body, Vector3(GW, GH, 0.003), Vector3(0, GH / 2, GD / 2 - 0.0015), col)
+	# Rückwand mit Öffnung für das Netzteil; der Rand trägt die vier Schraubenlöcher
+	var rw := GD / 2 - 0.0015
+	Build.box(body, Vector3(GW, GH - 0.084, 0.003), Vector3(0, (GH + 0.084) / 2, rw), col)
+	Build.box(body, Vector3(GW, 0.022, 0.003), Vector3(0, 0.011, rw), col)
+	for sx in [-1.0, 1.0]:
+		Build.box(body, Vector3(GW / 2 - 0.063, 0.062, 0.003), Vector3(sx * (GW / 2 + 0.063) / 2, 0.053, rw), col)
 	body.prompt_cb = func(p): return Game.fall.pc_prompt(p)
 	body.on_interact = func(p): Game.fall.pc_interact(p)
 	body.on_alt = func(p): Game.fall.pc_alt(p)
@@ -270,13 +278,12 @@ func _g_front() -> void:
 func _g_rear() -> void:
 	var rz := GD / 2
 	var z := rz + 0.002
-	# Netzteil unten (Lüfter zeigt nach unten, hinten nur Wabengitter, C14 und Schalter)
-	Build.box(self, Vector3(GW - 0.01, 0.086, 0.003), Vector3(0, 0.053, rz + 0.0015), Color(0.1, 0.1, 0.11))
-	PcOptik.waben(self, Vector3(-0.045, 0.053, rz + 0.0032), Vector2(0.076, 0.066), 0.0032)
-	c14 = _anschluss("c14", "c13", "Netzteil – Kaltgerätebuchse C14", Vector3(0.055, 0.053, rz + 0.003), Vector2(0.028, 0.022), BLACK, false, false, "Netzeingang 230 V AC. Passende Kupplung: C13 (Kaltgerätekabel).", "230V~")
+	# Netzteil unten (Lüfter zeigt nach unten): Gehäuse und Wabengitter baut Netzteil, hier Buchse und Schalter
+	c14 = _anschluss("c14", "c13", "Netzteil – Kaltgerätebuchse C14", Vector3(0.044, 0.053, rz - 0.001), Vector2(0.028, 0.022), BLACK, false, false, "Netzeingang 230 V AC. Passende Kupplung: C13 (Kaltgerätekabel).", "230V~")
 	var sw := Clickable.new()
 	sw.display_name = "Netzteilschalter"
-	sw.position = Vector3(0.018, 0.053, rz + 0.004)
+	sw.position = Vector3(0.017, 0.053, rz)
+	psu_schalter = sw
 	add_child(sw)
 	psu_rocker = Build.box(sw, Vector3(0.012, 0.02, 0.006), Vector3.ZERO, Color(0.05, 0.05, 0.05))
 	psu_rocker.rotation_degrees.x = 12
@@ -411,8 +418,13 @@ func _g_side() -> void:
 	# Lüfterabdeckung unten, Lamellenpaket in der Mitte, schwarze Platine, Backplate oben
 	Build.box(gpu, Vector3(0.1, 0.014, 0.31), Vector3(0, -0.013, 0), Color(0.13, 0.13, 0.15))
 	Build.box(gpu, Vector3(0.003, 0.004, 0.3), Vector3(0.0495, -0.0045, 0), Color(0.55, 0.56, 0.6))   # Zierleiste
-	Build.box(gpu, Vector3(0.094, 0.021, 0.296), Vector3(-0.002, 0.005, 0), Color(0.05, 0.05, 0.06))   # Innenraum hinter den Lamellen
-	PcOptik.lamellen(gpu, Vector3(0.0, 0.005, -0.004), Vector3(0.096, 0.02, 0.29), 2, 72)
+	# Lamellenpaket mit Aussparung für den Stromanschluss an der Kante zur Glasseite (GpuStrom.ORT)
+	for teil in [[-0.149, GpuStrom.ORT.z - 0.017], [GpuStrom.ORT.z + 0.017, 0.147]]:
+		var lg: float = teil[1] - teil[0]
+		var lz: float = (teil[0] + teil[1]) / 2
+		Build.box(gpu, Vector3(0.094, 0.021, lg), Vector3(-0.002, 0.005, lz), Color(0.05, 0.05, 0.06))   # Innenraum hinter den Lamellen
+		PcOptik.lamellen(gpu, Vector3(0.0, 0.005, lz), Vector3(0.096, 0.02, lg - 0.004), 2, int(lg / 0.004))
+	Build.box(gpu, Vector3(0.07, 0.021, 0.036), Vector3(-0.014, 0.005, GpuStrom.ORT.z), Color(0.03, 0.03, 0.035))   # Grund der Aussparung
 	for hz in [-0.06, -0.02, 0.02]:
 		PcOptik.heatpipe(gpu, -0.048, 0.049, 0.0, hz, 0.0025)
 	Build.box(gpu, Vector3(0.1, 0.0016, 0.305), Vector3(0, 0.0163, 0), Color(0.04, 0.05, 0.05))   # Platine
@@ -443,18 +455,10 @@ func _g_side() -> void:
 		interior.add_child(sa)
 		sa.anhaengen(stecker_clk[n])
 		stecker_ansicht[n] = sa
-	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
-	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
-	# Ausschnitt mit Blick auf das Netzteil-Typenschild (hinten), Lüftungsschlitze oben
-	var fx := GW / 2 - 0.004
-	Build.box(interior, Vector3(0.0006, 0.062, 0.112), Vector3(fx, 0.054, 0.135), Color(0.2, 0.2, 0.22))
-	Build.box(interior, Vector3(0.0008, 0.052, 0.1), Vector3(fx, 0.054, 0.135), Color(0.86, 0.86, 0.84))
-	var nl := Build.label(interior, "KRONWERK 750 W\n80 PLUS Gold · ATX 3.1\n+12 V  62 A   +5 V  20 A\n+3,3 V  20 A   +5 Vsb  3 A", Vector3(fx + 0.0008, 0.054, 0.135), 22, Color(0.12, 0.12, 0.14), 0.00026)
-	nl.rotation_degrees.y = 90
+	# Netzteilabdeckung oben (die abnehmbare Blende zur Glasseite baut Netzteil) und zwei Frontlüfter mit Leuchtring
+	Build.box(interior, Vector3(GW - 0.008, 0.003, GD - 0.008), Vector3(0, 0.1025, 0), Color(0.09, 0.09, 0.1))
 	for i in 12:
 		Build.box(interior, Vector3(0.05, 0.0006, 0.004), Vector3(-0.06, 0.1042, -0.02 + i * 0.012), Color(0.03, 0.03, 0.035))
-	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.0035, 0.054, -0.09), 40, Color(0.5, 0.5, 0.55), 0.0005)
-	plbl.rotation_degrees.y = 90
 	for fy in [0.19, 0.33]:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
 		PcOptik.rahmen(interior, Vector3(0, fy, -GD / 2 + 0.035), Basis.IDENTITY, 0.12, 0.058, 0.025)
@@ -1519,7 +1523,7 @@ func super_strom() -> bool:
 
 ## Durchgebranntes Netzteil liefert auch keinen Standby-Strom mehr.
 func has_power() -> bool:
-	return super() and not netzteil.durchgebrannt
+	return super() and netzteil.drin and not netzteil.durchgebrannt
 
 
 func press_power() -> void:
@@ -1527,6 +1531,11 @@ func press_power() -> void:
 		_press_anim()
 		Game.add_time(2)
 		netzteil.abrauchen()
+		return
+	if state == S.OFF and not netzteil.drin:
+		_press_anim()
+		Game.add_time(2)
+		Game.msg("Power-Taste gedrückt – keine Reaktion. Im Gehäuse steckt kein Netzteil.")
 		return
 	if state == S.OFF and netzteil.durchgebrannt and super_strom():
 		_press_anim()
@@ -1925,6 +1934,7 @@ func toggle_side() -> void:
 	if side_open:
 		Game.fall.on_case_opened()
 	else:
+		netzteil.blende_zu()
 		Game.msg("Glas-Seitenteil wieder eingesetzt, Rändelschrauben angezogen.")
 
 

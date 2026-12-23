@@ -2704,17 +2704,23 @@ func _run17() -> void:
 			if not EsdArmband.angelegt:
 				esd.umschalten()
 		pw.plug_a.pull_out(null)
-	nt.tauschen()
-	check(nt.defekt, "Ohne Werkzeug und Ersatzteil kein Tausch")
+	check(not nt.ausbauen() and nt.drin, "Netzteil sitzt hinter der Blende: kein Ausbau")
+	check(nt._blende_klick.get_child(0) != null and not nt.blende_ab, "Blende vor dem Netzteilschacht")
+	nt.blende_abnehmen()
+	check(nt.blende_ab and nt._blende.get_parent() == pc._seite, "Blende ausgeklipst, lehnt am Seitenteil")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var von: Vector3 = pc.interior.to_global(Netzteil.MITTE + Vector3(0.45, 0.12, 0))
+	var strahl := PhysicsRayQueryParameters3D.create(von, pc.interior.to_global(Netzteil.MITTE + Vector3(0.07, 0, 0)) , 1)
+	strahl.to = von + (strahl.to - von) * 1.1
+	var hit: Dictionary = pc.get_world_3d().direct_space_state.intersect_ray(strahl)
+	check(hit.get("collider") == nt._schacht, "Netzteil von der Glasseite aus anklickbar (%s)" % [hit.get("collider")])
 	f.werkzeug_nehmen("Schraubendreher")
-	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
-	nt.tauschen()
-	check(nt.defekt and not nt.getauscht, "Netzteil noch verschraubt: kein Tausch")
+	check(not nt.ausbauen() and nt.hindernisse().size() >= 5, "Netzteil verschraubt und verkabelt: kein Ausbau (%s)" % ", ".join(nt.hindernisse()))
 	for sc in pc.schrauben.schrauben["netzteil"]:
 		sc.benutzen()
 	check(pc.schrauben.alle_lose("netzteil"), "Vier Netzteilschrauben hinten gelöst")
-	nt.tauschen()
-	check(nt.defekt and not nt.getauscht, "Mit gesteckten Kabeln kein Netzteiltausch")
+	check(not nt.ausbauen() and nt.drin, "Mit gesteckten Kabeln kein Ausbau")
 	var vk: NetzteilKabel = pc.verkabelung
 	nt._atx_r()
 	check(not nt.atx_am_board and not nt.tester_dran, "ATX-24-Pin abgezogen (lose)")
@@ -2725,7 +2731,23 @@ func _run17() -> void:
 		await wait(0.1)
 		await _shot_verkabelung(pc, "1_7_10_abgezogen", false)
 	check(vk.gesteckt().is_empty() and not pc.eps_sitzt and not pc.gpu_strom.sitzt and not pc.speicher.hdd_erkannt(), "Alle Netzteilstecker abgezogen")
-	nt.tauschen()
+	check(nt.hindernisse() == ["Kaltgerätekabel hinten"] and not nt.ausbauen(), "Kaltgerätekabel steckt noch im Netzteil")
+	pw.plug_b.pull_out(null)
+	check(nt.ausbauen() and not nt.drin and nt.altteil != null, "Altes Netzteil herausgezogen, liegt auf der Werkbank")
+	check(not pc.c14.visible and not pc.has_power(), "Schacht leer: C14-Buchse und Schalter weg")
+	await wait(0.1)
+	check(not vk._straenge["atx"]["kabel"].visible and not vk._straenge["gpu"]["kabel"].visible, "Kabel sind mit dem Netzteil heraus")
+	vk._eps_e()
+	check(vk.eps_ab, "Ohne Netzteil kein EPS-Stecker zum Anstecken")
+	if mode == "shot":
+		await wait(2.0)
+		await _shot_netzteil(pc, "leer")
+	f.werkzeug_nehmen("Ersatz-Netzteil 750 W")
+	check(nt.einsetzen() and nt.drin and pc.c14.visible, "Ersatz-Netzteil eingeschoben")
+	check(pc.c14.try_insert(pw.plug_b), "Kaltgerätekabel wieder im Netzteil")
+	if mode == "shot":
+		await wait(1.0)
+		await _shot_netzteil(pc, "neu")
 	check(not nt.defekt and nt.getauscht and nt.zwoelf_ok() and vk.offen().size() == 4, "Netzteil getauscht, Kabel des neuen Netzteils noch offen (%s)" % ", ".join(vk.offen()))
 	check(pc.schrauben.alle_lose("netzteil") and "Netzteil" in pc.schrauben.nicht_fest(), "Neues Netzteil noch nicht verschraubt")
 	if mode == "shot":
@@ -2822,6 +2844,37 @@ func _check_fortschritt17(medal: String) -> void:
 	check(Auftraege.freigeschaltet("1.8") == (medal != "keine"), "Auftrag 1.8 %s" % ("freigeschaltet" if medal != "keine" else "bleibt gesperrt"))
 
 
+## Netzteilschacht, Ablage auf der Werkbank, Rückseite und Anschlussfeld (1.7).
+func _shot_netzteil(pc: GamingPC, name: String) -> void:
+	Engine.time_scale = 1.0
+	var cam := Camera3D.new()
+	cam.near = 0.002
+	cam.fov = 45
+	get_tree().current_scene.add_child(cam)
+	cam.current = true
+	Game.hud.root.visible = false
+	var t: Transform3D = pc.interior.global_transform
+	await _nah(cam, "1_7_20_schacht_" + name, t * Vector3(0.6, 0.27, -0.06), t * Vector3(0.0, 0.09, 0.06))
+	if name == "leer":
+		pc.drehen_90()
+		pc.drehen_90()
+		await wait(1.2)
+		var h: Transform3D = pc.interior.global_transform
+		await _nah(cam, "1_7_21_hinten_leer", h * Vector3(0.08, 0.16, 0.55), h * Vector3(0.0, 0.07, 0.22))
+		pc.drehen_90()
+		pc.drehen_90()
+		await wait(1.2)
+	if name == "neu":
+		await _nah(cam, "1_7_22_feld", t * Vector3(0.19, 0.1, -0.09), t * Vector3(0.0, 0.05, 0.05))
+	else:
+		var a: Vector3 = pc.netzteil.altteil.global_position
+		await _nah(cam, "1_7_23_ablage", a + Vector3(0.12, 0.3, -0.4), a)
+	cam.current = false
+	cam.queue_free()
+	Game.hud.root.visible = true
+	Engine.time_scale = 4.0
+
+
 func _shot17_tester() -> void:
 	var pc: GamingPC = Game.pc
 	Engine.time_scale = 1.0
@@ -2855,7 +2908,7 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 		await _nah(cam, name + "_glasseite", t * Vector3(0.75, 0.32, 0.0), t * Vector3(0.0, 0.22, 0.0))
 		await _nah(cam, name + "_atx", t * Vector3(0.09, 0.34, -0.2), t * Vector3(-0.08, 0.3, -0.09))
 		await _nah(cam, name + "_eps", t * Vector3(0.1, 0.43, 0.06), t * Vector3(-0.08, 0.41, 0.17))
-		await _nah(cam, name + "_gpu", t * Vector3(0.12, 0.33, -0.17), t * Vector3(-0.02, 0.25, -0.07))
+		await _nah(cam, name + "_gpu", t * Vector3(0.17, 0.31, -0.13), t * Vector3(0.02, 0.235, -0.03))
 		await _nah(cam, name + "_sata", t * Vector3(0.17, 0.2, -0.02), t * Vector3(0.0, 0.12, -0.04))
 	cam.current = false
 	cam.queue_free()
@@ -3022,7 +3075,9 @@ func _pannen17(f: Fall17, pc: GamingPC, nt: Netzteil, esd: EsdArmband) -> void:
 	if mode == "shot":
 		await _shot_rauch(pc)
 	pc.schrauben.alle_loesen("netzteil")
-	nt.tauschen()
+	var kg: Plug = pc.c14.plug
+	kg.pull_out(null)
+	check(nt.ausbauen() and nt.einsetzen() and pc.c14.try_insert(kg), "Durchgebranntes Netzteil heraus, Ersatz hinein")
 	check(not nt.durchgebrannt and not nt.kurzschluss and vk_offen(pc) == 4, "Durchgebranntes Netzteil getauscht")
 	pc.schrauben.alle_anziehen("netzteil")
 	# Abrechnung: ehrlich gemeldet = kleiner Abzug, Werkstatt zahlt

@@ -4,13 +4,22 @@ extends Node3D
 ## Netzteiltester. ATX-Toleranz +12 V: ±5 % = 11,40 … 12,60 V (ATX12V Design Guide, Tabelle der
 ## Ausgangsspannungen). Ein Tester belastet das Netzteil kaum: Ein schwaches Netzteil zeigt die
 ## Unterspannung trotzdem schon im Leerlauf an (hier 11,31 V), unter Volllast bricht es ganz ein.
+## Tausch in Schritten wie am echten Gerät: Blende der Netzteilabdeckung abnehmen, Kaltgerätekabel und alle
+## Stecker ab, vier Schrauben hinten lösen, Netzteil zur Glasseite herausziehen (liegt danach auf der Werkbank),
+## Ersatz-Netzteil einschieben, verschrauben, Kabel stecken, Blende einsetzen. Das Bauteil zeichnet NetzteilModell.
 ## Lokal: Kind des Innenlebens (interior), gleiche Achsen wie der PC; Glasseite bei +X.
 
 const LAST_BIS_AUS := 150.0   ## s Spielzeit Volllast, bis die 12 V zusammenbrechen
+const ERSATZ := "Ersatz-Netzteil 750 W"
+const MITTE := Vector3(0, 0.053, 0.142)      ## Gehäusemitte des eingebauten Netzteils im Innenraum
+const ABLAGE := Vector3(-0.43, 0.075, -0.2)  ## ausgebautes Netzteil auf der Werkbank (lokal, über der Matte)
 const SOLL := {"12": 12.0, "5": 5.0, "3": 3.3, "5sb": 5.0}
 
 var pc = null                 ## GamingPC
 var defekt := false
+var drin := true              ## Netzteil sitzt im Schacht
+var blende_ab := false        ## Blende der Netzteilabdeckung (Glasseite) abgenommen
+var altteil: Clickable        ## ausgebautes Netzteil auf der Werkbank
 var atx_am_board := true
 ## ATX-24-Pin aufgesetzt, aber noch nicht eingerastet (Mainboard bekommt keinen sicheren Kontakt)
 var atx_halb := false
@@ -21,6 +30,11 @@ var tester_gelesen := false   ## Messwerte am Tester bei eingeschaltetem Netztei
 var kurzschluss := false
 var durchgebrannt := false
 var _rauch: CPUParticles3D
+var _alt_optik := false       ## Staub und vergilbtes Schild am Netzteil im Gehäuse
+var _modell: NetzteilModell
+var _schacht: Clickable
+var _blende: Node3D
+var _blende_klick: Clickable
 var _atx_mesh: MeshInstance3D
 var _tester: Node3D
 var _anzeige: Label3D
@@ -30,7 +44,6 @@ var _anzeige: Label3D
 func baue(pc_, _ix: float) -> Netzteil:
 	pc = pc_
 	var hw: float = pc.GW
-	var gd: float = pc.GD
 	_tester = Node3D.new()
 	_tester.position = Vector3(hw / 2 + 0.07, 0.2, -0.12)
 	add_child(_tester)
@@ -43,16 +56,121 @@ func baue(pc_, _ix: float) -> Netzteil:
 	# 24-polige Buchse oben im Tester (der ATX-Stecker des Netzteils steckt direkt darin)
 	Build.box(_tester, Vector3(0.014, 0.003, 0.055), Vector3(0, 0.0555, 0), Color(0.92, 0.92, 0.88))
 	_tester.visible = false
-	var nt := Clickable.new()
-	nt.display_name = "Netzteil (750 W, ATX)"
-	nt.position = Vector3(hw / 2 - 0.012, 0.054, 0.05)
-	add_child(nt)
-	Build.collider(nt, Vector3(0.012, 0.09, gd - 0.12))
-	nt.prompt_cb = func(_p): return "Netzteil (750 W, ATX) – [E] gegen Ersatz-Netzteil tauschen (vorher alle Stecker ab)"
-	nt.on_interact = func(_p): tauschen()
-	nt.inspect_cb = func(): return "Netzteil unter der Abdeckung, 750 W, ATX 3.0. Liefert +12 V (CPU, Grafikkarte), +5 V, +3,3 V und +5 V Standby.\nPrüfen: ATX-24-Pin vom Mainboard abziehen und den Netzteiltester anschließen – oder mit dem Multimeter an den Pins messen.\nNetzteile nie öffnen: Die Kondensatoren können auch ausgesteckt noch geladen sein.%s" % (
-		"\nNeu eingebaut, alle Stecker angeschlossen." if getauscht else "")
+	_baue_blende()
+	_schacht = Clickable.new()
+	_schacht.display_name = "Netzteil (750 W, ATX)"
+	_schacht.position = MITTE
+	add_child(_schacht)
+	Build.collider(_schacht, NetzteilModell.G)
+	_schacht.prompt_cb = func(_p): return _schacht_prompt()
+	_schacht.on_interact = func(_p):
+		if drin:
+			ausbauen()
+		else:
+			einsetzen()
+	_schacht.inspect_cb = func(): return _ansicht()
+	_modell_setzen(NetzteilModell.neu(false))
+	_aktualisieren.call_deferred()
 	return self
+
+
+## Abnehmbare Blende vor dem Netzteilschacht: Ausschnitt mit Blick auf das Typenschild, Schriftzug.
+func _baue_blende() -> void:
+	_blende = Node3D.new()
+	add_child(_blende)
+	_blende.position = Vector3(pc.GW / 2 - 0.005, 0.0525, 0)
+	var farbe := Color(0.09, 0.09, 0.1)
+	var l: float = pc.GD - 0.01
+	for t in [[0.018, -0.0395, l, 0.0], [0.018, 0.0395, l, 0.0], [0.061, 0.0, 0.295, -0.0725], [0.061, 0.0, 0.021, 0.2095]]:
+		Build.box(_blende, Vector3(0.002, t[0], t[2]), Vector3(0, t[1], t[3]), farbe)
+	var s := Build.label(_blende, "AERION", Vector3(0.0014, 0, -0.09), 40, Color(0.5, 0.5, 0.55), 0.0005)
+	s.rotation_degrees.y = 90
+	_blende_klick = Clickable.new()
+	_blende_klick.display_name = "Blende der Netzteilabdeckung"
+	_blende_klick.position = _blende.position
+	add_child(_blende_klick)
+	Build.collider(_blende_klick, Vector3(0.004, 0.097, l))
+	_blende_klick.prompt_cb = func(_p): return "Blende der Netzteilabdeckung – [E] ausklipsen (dahinter sitzt das Netzteil)"
+	_blende_klick.on_interact = func(_p): blende_abnehmen()
+	_blende_klick.inspect_text = "Blende vor dem Netzteilschacht, nur geklipst. Dahinter: das Netzteil mit seinem Anschlussfeld für die modularen Kabel.\nDurch den Ausschnitt ist das Typenschild zu lesen."
+
+
+func blende_abnehmen() -> void:
+	if blende_ab or not _im_gehaeuse("blende"):
+		return
+	blende_ab = true
+	Game.add_time(15)
+	_blende.reparent(pc._seite, false)   # lehnt mit der Glasscheibe an der Wand
+	_blende.position = Vector3(0.008, -pc.GH / 2 + 0.055, 0)
+	Game.msg("Blende ausgeklipst und zum Seitenteil gestellt. Jetzt ist das Netzteil von der Seite erreichbar.")
+	_aktualisieren()
+
+
+## Blende wieder einklipsen (geschieht beim Anbringen des Seitenteils mit).
+func blende_zu() -> void:
+	if not blende_ab:
+		return
+	blende_ab = false
+	_blende.reparent(self, false)
+	_blende.position = Vector3(pc.GW / 2 - 0.005, 0.0525, 0)
+	Game.add_time(15)
+	_aktualisieren()
+
+
+func _modell_setzen(m: NetzteilModell) -> void:
+	if _modell and is_instance_valid(_modell) and _modell.get_parent() == self:
+		_modell.queue_free()
+	_modell = m
+	add_child(m)
+	m.position = MITTE
+
+
+## Klickflächen je nach Zustand; ohne Netzteil verschwinden auch C14-Buchse und Wippschalter.
+func _aktualisieren() -> void:
+	_schalten(_blende_klick, not blende_ab)
+	_schalten(_schacht, blende_ab)
+	for n in [pc.c14, pc.psu_schalter]:
+		n.visible = drin
+		_schalten(n, drin)
+
+
+func _schalten(n: Node, an: bool) -> void:
+	for c in n.find_children("*", "CollisionShape3D", true, false):
+		c.disabled = not an
+
+
+## Was vor dem Herausziehen noch ab oder gelöst werden muss (Anzeigenamen, leer = frei).
+func hindernisse() -> Array:
+	var l: Array = []
+	if pc.c14.plug != null:
+		l.append("Kaltgerätekabel hinten")
+	l.append_array(pc.verkabelung.gesteckt())
+	var fest := 0
+	for sc in pc.schrauben.schrauben["netzteil"]:
+		if sc.ist_drin():
+			fest += 1
+	if fest > 0:
+		l.append("%d %s an der Rückwand" % [fest, "Schraube" if fest == 1 else "Schrauben"])
+	return l
+
+
+func _schacht_prompt() -> String:
+	if drin:
+		var h := hindernisse()
+		return "Netzteil (750 W, ATX) – [E] herausziehen%s" % ("" if h.is_empty() else " (noch ab: %s)" % ", ".join(h))
+	return "Netzteilschacht (leer) – [E] %s" % ("Ersatz-Netzteil einschieben" if _hat_ersatz() else "ausgebautes Netzteil wieder einschieben")
+
+
+func _ansicht() -> String:
+	if not drin:
+		return "Leerer Netzteilschacht: hinten die Öffnung mit vier Schraubenlöchern (eine Bohrung ist versetzt, so passt das Netzteil nur in den vorgesehenen Lagen), unten das Gitter mit Staubfilter für den Lüfter."
+	var h := hindernisse()
+	return "Modulares ATX-Netzteil, 750 W, 80 PLUS Gold, 150 × 86 × 160 mm. Liefert +12 V (CPU, Grafikkarte), +5 V, +3,3 V und +5 V Standby.\nPrüfen: ATX-24-Pin vom Mainboard abziehen und den Netzteiltester anschließen.\nNetzteile nie öffnen: Die Kondensatoren können auch ausgesteckt noch geladen sein.\n%s" % (
+		"Alles ab – es lässt sich herausziehen." if h.is_empty() else "Vor dem Ausbau noch ab: %s." % ", ".join(h))
+
+
+func _hat_ersatz() -> bool:
+	return Game.fall != null and Game.fall.werkzeug.has(ERSATZ)
 
 
 ## Baut den ATX-Stecker-Clickable (wird vom GamingPC an der Mainboardposition eingehängt).
@@ -73,6 +191,8 @@ func versorgt_board() -> bool:
 
 func set_defekt(d: bool) -> void:
 	defekt = d
+	_alt_optik = d
+	_modell_setzen(NetzteilModell.neu(d))
 
 
 ## Spannungen, die der Tester gerade anzeigt (Leerlauf am Tester).
@@ -111,6 +231,8 @@ static func _v(u: float) -> String:
 
 
 func _atx_prompt() -> String:
+	if not drin:
+		return "ATX-24-Pin-Buchse am Mainboard – leer, kein Netzteil eingebaut"
 	if atx_am_board:
 		var r := " · [R] abziehen und an den Netzteiltester stecken" if Game.fall and Game.fall.werkzeug.has("Netzteiltester") else " · [R] abziehen"
 		return "ATX-24-Pin-Stecker – steckt%s" % r
@@ -157,35 +279,84 @@ func _atx_e() -> void:
 	Game.msg("Klick – ATX-24-Pin sitzt wieder am Mainboard.")
 
 
-func tauschen() -> void:
-	if not _im_gehaeuse("netzteil"):
-		return
-	if getauscht and not durchgebrannt:
-		Game.msg("Das Ersatz-Netzteil ist bereits eingebaut.")
-		return
-	for w in [["Schraubendreher", "Werkzeug"], ["Ersatz-Netzteil 750 W", "Ersatzteile"]]:
-		if not Game.fall.werkzeug.has(w[0]):
-			Game.msg("Dafür brauchst du: %s – Schublade „%s“." % [w[0], w[1]])
-			return
-	if not pc.schrauben.alle_lose("netzteil"):
-		Game.msg("Das Netzteil ist noch an der Rückwand verschraubt: erst die vier Schrauben lösen.")
-		return
-	var noch: Array = pc.verkabelung.gesteckt()
-	if not noch.is_empty():
-		Game.msg("Erst alle Netzteilstecker abziehen. Steckt noch: %s." % ", ".join(noch))
-		return
-	defekt = false
-	durchgebrannt = false
-	kurzschluss = false
+## Netzteil samt Kabeln zur Glasseite herausziehen; es liegt danach auf der Werkbank.
+func ausbauen() -> bool:
+	if not drin or not _im_gehaeuse("netzteil"):
+		return false
+	if not blende_ab:
+		Game.msg("Erst die Blende der Netzteilabdeckung ausklipsen.")
+		return false
+	var h := hindernisse()
+	if not h.is_empty():
+		Game.msg("Das Netzteil kommt noch nicht heraus. Erst ab bzw. lösen: %s." % ", ".join(h))
+		return false
+	drin = false
+	atx_halb = false
 	if _rauch:
 		_rauch.emitting = false
-	getauscht = true
-	atx_halb = false
+	_ablegen()
+	Game.add_time(240)
+	if Game.fall:
+		Game.fall.log_event("Netzteil samt Kabeln ausgebaut")
+	Game.msg("Netzteil mit einer Hand gestützt, zur Glasseite herausgezogen und samt Kabeln auf die Werkbank gelegt.")
+	_aktualisieren()
+	return true
+
+
+## Ersatz-Netzteil einschieben (ohne Ersatz: das ausgebaute wieder). Schrauben und Stecker folgen einzeln.
+func einsetzen() -> bool:
+	if drin or not _im_gehaeuse("netzteil"):
+		return false
+	var neu := _hat_ersatz()
+	drin = true
+	if neu:
+		defekt = false
+		durchgebrannt = false
+		getauscht = true
+		_modell_setzen(NetzteilModell.neu(false))
+	else:
+		var alt := _alt_optik
+		altteil.queue_free()
+		altteil = null
+		_modell_setzen(NetzteilModell.neu(alt))
+	kurzschluss = false
+	_modell.position = MITTE + Vector3(0.3, 0, 0)
+	create_tween().tween_property(_modell, "position", MITTE, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if neu:
+		_alt_optik = false
 	pc.verkabelung.neues_netzteil()
 	pc.schrauben.eingesetzt("netzteil")
-	Game.add_time(720)
-	Game.fall.log_event("Netzteil getauscht: altes Netzteil samt Kabeln heraus, Ersatz-Netzteil eingesetzt, eigene Kabel verlegt")
-	Game.msg("Altes Netzteil samt Kabeln ausgebaut, Ersatz-Netzteil eingesetzt und seine Kabel verlegt – jetzt hinten festschrauben. Modulare Kabel nie mischen: Die Belegung am Netzteil ist nicht genormt. Jetzt alle Stecker anschließen.")
+	Game.add_time(420)
+	if Game.fall:
+		Game.fall.log_event("%s eingeschoben, eigene Kabel verlegt" % ("Ersatz-Netzteil" if neu else "Altes Netzteil wieder"))
+	Game.msg("%s eingeschoben, Lüfter nach unten zum Staubfilter, Kabel verlegt. Jetzt hinten verschrauben und alle Stecker anschließen.%s" % [
+		"Ersatz-Netzteil" if neu else "Altes Netzteil wieder", " Die alten Kabel nicht weiterverwenden: Die Belegung am Netzteil ist nicht genormt." if neu else ""])
+	_aktualisieren()
+	return true
+
+
+## Ausgebautes Netzteil auf der Werkbank: Lüfter zum Spieler, Typenschild oben.
+func _ablegen() -> void:
+	var start: Transform3D = _modell.global_transform
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	_modell.queue_free()
+	if altteil and is_instance_valid(altteil):
+		altteil.queue_free()   # früher ausgebautes Netzteil geht in den Elektroschrott
+	altteil = Clickable.new()
+	altteil.display_name = "Ausgebautes Netzteil"
+	var bank: Node3D = Game.bench if Game.bench else get_tree().current_scene
+	bank.add_child(altteil)
+	altteil.transform = Transform3D(Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT), ABLAGE + Vector3(0, Workbench.TOP, 0))
+	Build.collider(altteil, NetzteilModell.G)
+	var m := NetzteilModell.neu(_alt_optik, true)
+	altteil.add_child(m)
+	altteil.prompt_cb = func(_p): return "Ausgebautes Netzteil – [F] genau ansehen"
+	altteil.inspect_cb = func(): return "Ausgebautes Netzteil samt seinen modularen Kabeln.%s\nEntsorgung: Elektroschrott nach ElektroG, nicht in den Restmüll. Nie öffnen." % (
+		" Es riecht verbrannt, am Wabengitter sind Rußspuren." if durchgebrannt else (" Staub im Lüftergitter, +12 V bricht unter Last ein." if defekt else ""))
+	m.global_transform = start
+	var tw := m.create_tween()
+	tw.tween_property(m, "global_position", start.origin + seite * 0.28, 0.6).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "transform", Transform3D.IDENTITY, 0.6).set_trans(Tween.TRANS_CUBIC)
 
 
 ## Kurzschluss im Netzteil: Knall, Rauch, Sicherung im Netzteil durch – Netzteil tauschen.
@@ -243,5 +414,13 @@ func _im_gehaeuse(teil: String) -> bool:
 	if not pc.side_open:
 		Game.msg("Erst das Glas-Seitenteil abnehmen.")
 		return false
+	if not drin and teil == "atx":
+		Game.msg("Im Gehäuse steckt kein Netzteil. Erst eines einbauen.")
+		return false
 	pc.eingriff.emit(teil)
 	return true
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(altteil):
+		altteil.queue_free()
