@@ -40,6 +40,7 @@ static func registrieren(os) -> void:
 	FensterDrucker.registrieren(os)
 	FensterProxy.registrieren(os)
 	FensterLaufzeit.registrieren(os)
+	FensterZeit.registrieren(os)
 	FensterServer.registrieren(os)
 
 

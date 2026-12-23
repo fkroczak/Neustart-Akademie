@@ -233,6 +233,8 @@ func _ready() -> void:
 		_run439.call_deferred()
 	elif Game.auftrag == "3.14":
 		_run314.call_deferred()
+	elif Game.auftrag == "3.15":
+		_run315.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -11666,6 +11668,96 @@ func _run314() -> void:
 
 func _check_fortschritt314(medal: String) -> void:
 	check(Auftraege.medaille("3.14") == medal, "Fortschritt gespeichert: 3.14 = %s (%s)" % [medal, Auftraege.medaille("3.14")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.15 „Uhr geht genau eine Stunde nach“
+
+func _run315() -> void:
+	await wait(0.3)
+	var f: Fall315 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall315 and FensterZeit.versatz(pc) == -3600, "Auftrag 3.15: Zeitzone UTC, Anzeige eine Stunde zurück")
+	for q in Fall315.FRAGEN_315:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "tzutil /g")
+	check("UTC" in t0 and f.befund, "tzutil /g: UTC")
+	var zf := await _run_ok513(fos, "timedate.cpl")
+	check(zf != null and zf.id == "datumzeit", "timedate.cpl: Datum und Uhrzeit")
+	var fe: Dictionary = zf.get_meta("felder")
+	if mode == "shot":
+		await _os_bild(fos, "3_15_01_utc")
+	if mode in ["bronze", "keine"]:
+		if mode == "keine":
+			f.ask_question("vorstellen")
+		(fe["auto"] as CheckBox).button_pressed = false
+		await get_tree().process_frame
+		zf = fos.oberstes()
+		fe = zf.get_meta("felder")
+		(fe["plus"] as Button).pressed.emit()
+		check(f._anzeige_ok() and not f._sauber() and f.manuell, "Von Hand vorgestellt: Anzeige stimmt, Systemzeit falsch")
+		if mode == "keine":
+			zf = fos.oberstes()
+			fe = zf.get_meta("felder")
+			(fe["auto"] as CheckBox).button_pressed = true
+			await get_tree().process_frame
+			check(not f._anzeige_ok() and pc.uhr_versatz == 0, "Automatik wieder an: Uhr springt zurück")
+			bs.verlassen()
+			f.save_doc({"fa": true, "manuell": true, "inst": true})
+			var r0 := f.handover()
+			check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Zurückgesprungen: keine Medaille (%s)" % r0["medal"])
+			_check_fortschritt315("keine")
+			_finish()
+			return
+		bs.verlassen()
+		f.save_doc({"fa": true, "manuell": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Uhr von Hand vorgestellt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt315("bronze")
+		_finish()
+		return
+	var wahl: OptionButton = fe["zone"]
+	var i: int = (fe["ids"] as Array).find(FensterZeit.BERLIN)
+	wahl.select(i)
+	wahl.item_selected.emit(i)
+	await get_tree().process_frame
+	check(f._sauber() and FensterZeit.versatz(pc) == 0, "Zeitzone Berlin: Uhr stimmt")
+	zf = fos.oberstes()
+	fe = zf.get_meta("felder")
+	(fe["sync"] as Button).pressed.emit()
+	await get_tree().process_frame
+	check(f.gegenprobe and f._anzeige_ok(), "Gegenprobe: synchronisiert, Uhr bleibt richtig")
+	check(FensterZeit.uhrzeit(pc) in fos.uhr_text(), "Taskleiste zeigt dieselbe Uhrzeit")
+	if mode == "shot":
+		await _os_bild(fos, "3_15_02_berlin")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.15: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt315(r["medal"])
+	if mode == "shot":
+		await _shot("3_15_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt315(medal: String) -> void:
+	check(Auftraege.medaille("3.15") == medal, "Fortschritt gespeichert: 3.15 = %s (%s)" % [medal, Auftraege.medaille("3.15")])
 
 
 func _run512() -> void:

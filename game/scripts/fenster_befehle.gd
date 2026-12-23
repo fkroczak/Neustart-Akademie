@@ -33,6 +33,7 @@ const KATALOG := {
 	"ms-settings:printers": ["drucker_einst", "Einstellungen – Drucker und Scanner", "zahnrad", 6],
 	"inetcpl.cpl": ["inetcpl", "Internetoptionen", "netz", 5],
 	"bestellassistent": ["bestellassistent", "Teilekontor Bestellassistent", "app", 3],
+	"timedate.cpl": ["datumzeit", "Datum und Uhrzeit", "zahnrad", 3],
 	"www.teilekontor.de": ["weitblick", "Weitblick Browser", "netz", 5],
 	"besprechungen": ["besprechung", "Besprechungen", "netz", 6],
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
@@ -60,6 +61,7 @@ const ALIASE := {
 	"https://intranet.kanzlei-berg.local": "intranet.kanzlei-berg.local", "intranet": "intranet.kanzlei-berg.local",
 	"https://intranet": "intranet.kanzlei-berg.local", "inetmgr.exe": "inetmgr", "regedit.exe": "regedit", "fsrm": "fsrm.msc",
 	"https://dns.domainhafen.de": "dns.domainhafen.de", "http://dns.domainhafen.de": "dns.domainhafen.de",
+	"ms-settings:dateandtime": "timedate.cpl", "timedate": "timedate.cpl",
 	"teilekontor.de": "www.teilekontor.de", "https://www.teilekontor.de": "www.teilekontor.de",
 	"http://www.teilekontor.de": "www.teilekontor.de", "weitblick": "www.teilekontor.de", "inetcpl": "inetcpl.cpl",
 }
