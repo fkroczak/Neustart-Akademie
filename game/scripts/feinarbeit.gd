@@ -7,7 +7,7 @@ extends Control
 ## im normalen Spiel nicht, nur der Mausstrahl dieser Ansicht.
 ## Das Ziel (Node3D) liefert: fein_pose() -> [Kameraposition, Blickpunkt] (global), fein_werkzeuge() ->
 ## [{id, name}], fein_titel(), fein_status() (Arbeitsschritte, eine Zeile je Schritt) und optional
-## fein_verlassen(). Basis 1600 × 900 (stretch canvas_items).
+## fein_verlassen() und fein_fov() (Bildwinkel, sonst FOV). Basis 1600 × 900 (stretch canvas_items).
 
 const FEIN_LAYER := 16        ## Kollisionsebene 5: nur für den Mausstrahl der Feinarbeit
 const FOV := 30.0
@@ -63,7 +63,7 @@ func _ready() -> void:
 	cam.top_level = true
 	cam.global_position = pose[0]
 	cam.look_at(pose[1], Vector3.UP)
-	cam.fov = FOV
+	cam.fov = ziel.fein_fov() if ziel.has_method("fein_fov") else FOV
 	cam.near = 0.005
 	Game.hud.crosshair.visible = false
 	_aufbauen()
