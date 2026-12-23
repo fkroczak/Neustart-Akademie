@@ -237,6 +237,8 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.16":
+		_run316.call_deferred()
 	elif Game.auftrag == "3.15":
 		_run315.call_deferred()
 	elif Game.auftrag == "4.26":
@@ -16364,3 +16366,98 @@ func _run615() -> void:
 
 func _check_fortschritt615(medal: String) -> void:
 	check(Auftraege.medaille("6.15") == medal, "Fortschritt gespeichert: 6.15 = %s (%s)" % [medal, Auftraege.medaille("6.15")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.16 „Netzlaufwerk ist nach jedem Neustart weg“
+
+func _neustart316(bs: Bildschirmmodus, fos: FensterOS) -> void:
+	fos.ausfuehren("shutdown /r /t 0")
+	var t0 := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and t0 < 20.0:
+		await get_tree().process_frame
+		t0 += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	if not bs.aktiv:
+		Game.fall.on_monitor_click(Game.benches[1].monitor)
+	await _fenster_schliessen32(fos)
+
+
+func _run316() -> void:
+	await wait(0.3)
+	var f: Fall316 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall316 and f.laufwerke.has("S:") and not f.speichern, "Auftrag 3.16: S: nur für diese Sitzung verbunden")
+	for q in Fall316.FRAGEN_316:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	check(f.starts == 1 and f.laufwerke.is_empty(), "Nach dem Start: S: weg")
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("batch")
+		var t0: String = await _cmd23(bs, fos, "net use S: \\\\fs01\\scans")
+		check("erfolgreich" in t0 and not f._behoben(), "Nur verbunden, nicht gespeichert")
+		bs.verlassen()
+		f.save_doc({"fa": true, "batch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht dauerhaft, Skript behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt316("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "net use")
+		check("nicht gespeichert" in t1 and "keine Einträge" in t1 and f.befund, "net use: nicht gespeichert, keine Einträge")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "3_16_01_net_use")
+	var t2: String = await _cmd23(bs, fos, "net use S: \\\\fs01\\scan")
+	check("Systemfehler 53" in t2, "Tippfehler im Pfad: Systemfehler 53")
+	var t3: String = await _cmd23(bs, fos, "net use S: \\\\fs01\\scans /persistent:yes")
+	check("erfolgreich" in t3 and f._behoben() and f.speichern, "S: mit /persistent:yes verbunden")
+	var t4: String = await _cmd23(bs, fos, "net use S: \\\\fs01\\scans")
+	check("Systemfehler 85" in t4, "Doppelt verbinden: Systemfehler 85")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Verbunden, ohne Neustart-Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt316("bronze")
+		_finish()
+		return
+	await _neustart316(bs, fos)
+	check(f.starts == 2 and f._behoben(), "Nach dem Neustart: S: noch da")
+	var t5: String = await _cmd23(bs, fos, "net use")
+	check("Neue Verbindungen werden gespeichert" in t5 and "OK           S:" in t5 and f.test_ok, "Test: net use zeigt S: mit OK")
+	if mode == "shot":
+		await _os_bild(fos, "3_16_02_nach_neustart")
+		await _fenster_schliessen32(fos)
+		fos.druecken(KEY_E, true)
+		await wait(0.3)
+		await _os_bild(fos, "3_16_03_explorer")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.16: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt316(r["medal"])
+	if mode == "shot":
+		await _shot("3_16_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt316(medal: String) -> void:
+	check(Auftraege.medaille("3.16") == medal, "Fortschritt gespeichert: 3.16 = %s (%s)" % [medal, Auftraege.medaille("3.16")])
