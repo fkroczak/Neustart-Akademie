@@ -4,7 +4,8 @@ extends RefCounted
 ## gängige MDM-Dienste): registrierte Geräte, Gerätegruppen, Richtlinien mit Zuweisung. Konform ist ein Gerät,
 ## wenn es die Konformitätsrichtlinie erfüllt (Laufwerkverschlüsselung an, Fenster OS ab 11.4). Profile und
 ## Update-Ringe wirken nur auf Geräte in den zugewiesenen Gruppen, und erst nach einer Synchronisierung.
-## Nicht konforme Geräte sperrt der bedingte Zugriff vom Postfach aus. Kundendomaene.aktiv.geraete. Keine Geometrie.
+## Nicht konforme Geräte sperrt der bedingte Zugriff vom Postfach aus. Geräte außer Betrieb nehmen: Firmendaten
+## entfernen oder zurücksetzen (`entfernen()`, Felder plattform, besitz, zustand). Kundendomaene.aktiv.geraete. Keine Geometrie.
 
 const MIN_VERSION := "11.4"
 const AKTUELL := "11.4.2610"
@@ -45,7 +46,7 @@ static func neu() -> KundenGeraete:
 
 static func _g(name: String, benutzer: String, os: String, versch: bool, gruppen: Array) -> Dictionary:
 	return {"name": name, "benutzer": benutzer, "os": os, "verschluesselt": versch, "gruppen": gruppen.duplicate(),
-		"sync": "heute 07:12", "apps": [], "schluessel": schluessel_fuer(name) if versch else "", "schluessel_id": id_fuer(name) if versch else ""}
+		"sync": "heute 07:12", "apps": [], "plattform": "Fenster OS", "besitz": "Firma", "zustand": "", "schluessel": schluessel_fuer(name) if versch else "", "schluessel_id": id_fuer(name) if versch else ""}
 
 
 ## Schlüssel-ID (Kennung des Wiederherstellungsschlüssels): 8 Hex-Ziffern, die auch der Wiederherstellungsbildschirm zeigt.
@@ -97,7 +98,7 @@ static func _version_ok(v: String) -> bool:
 
 ## Gründe, warum ein Gerät nicht konform ist ([] = konform).
 func gruende(g: Dictionary) -> Array:
-	if not richtlinie("Konformität Fenster OS")["aktiv"]:
+	if not richtlinie("Konformität Fenster OS")["aktiv"] or g.get("plattform", "Fenster OS") != "Fenster OS" or g.get("zustand", "") != "":
 		return []
 	var r: Array = []
 	if not g["verschluesselt"]:
@@ -160,6 +161,28 @@ func richtlinie_aktiv(name: String, an: bool) -> void:
 	r["aktiv"] = an
 	Game.add_time(15)
 	_melden("Richtlinie " + ("aktiviert" if an else "deaktiviert"), name, r["typ"])
+
+
+## Privates Handy mit Firmen-App (BYOD, 4.29): nur App-Schutz, keine Fenster-OS-Konformität.
+static func handy(name: String, benutzer: String) -> Dictionary:
+	var g := _g(name, benutzer, "17.2", false, [])
+	g["plattform"] = "Handy-OS"
+	g["besitz"] = "Privat"
+	g["apps"] = ["Wolke 365 Mail", "Wolke 365 Dateien"]
+	return g
+
+
+## Gerät außer Betrieb nehmen (4.29): „Firmendaten entfernen“ löscht nur Firmen-Apps, Konto und Daten der Firma
+## (richtig für Privatgeräte); „Zurücksetzen“ löscht das ganze Gerät auf Werkszustand.
+func entfernen(name: String, voll: bool) -> void:
+	var g = finde(name)
+	if g == null or g["zustand"] != "":
+		return
+	g["zustand"] = "Zurückgesetzt (Werkszustand)" if voll else "Firmendaten entfernt"
+	g["apps"] = []
+	g["gruppen"] = []
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_melden("Zurücksetzen" if voll else "Firmendaten entfernen", name, g["besitz"])
 
 
 func _melden(art: String, name: String, detail: String) -> void:
