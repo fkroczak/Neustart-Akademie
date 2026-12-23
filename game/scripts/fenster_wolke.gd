@@ -180,7 +180,12 @@ static func _postfaecher(os, f: FensterOSFenster, seite: VBoxContainer, w: Kunde
 		var it := t.get_selected()
 		if it != null:
 			mitglieder_dialog(os, it.get_text(0), zeigen))
-	seite.add_child(FensterKonsolen._knopfleiste([k]))
+	var k_g := FensterOSFenster.knopf("Gesendete Elemente")
+	k_g.pressed.connect(func():
+		var it := t.get_selected()
+		if it != null:
+			gesendet_dialog(os, it.get_text(0), zeigen))
+	seite.add_child(FensterKonsolen._knopfleiste([k, k_g]))
 
 
 static func _anmeldungen(f: FensterOSFenster, seite: VBoxContainer, w: KundenWolke) -> void:
@@ -421,11 +426,41 @@ static func mitglieder_dialog(os, postfach: String, fertig: Callable) -> Fenster
 	sp.pressed.connect(func():
 		w.zugriff_setzen(postfach, wahl.get_item_text(wahl.selected), voll.button_pressed, senden.button_pressed)
 		laden.call())
+	var test := FensterOSFenster.knopf("Testmail als Postfach")
+	var ergebnis := FensterKonsolen._label("", 12, FensterAD.TEXT, 440)
+	test.pressed.connect(func():
+		ergebnis.text = w.testmail_als(postfach, wahl.get_item_text(wahl.selected)))
 	var ok := FensterOSFenster.knopf("Schließen")
 	ok.pressed.connect(func():
 		f.schliessen()
 		fertig.call())
-	v.add_child(FensterKonsolen._knopfleiste([sp, ok]))
-	f.set_meta("felder", {"wahl": wahl, "voll": voll, "senden": senden, "speichern": sp, "info": info})
+	v.add_child(FensterKonsolen._knopfleiste([sp, test, ok]))
+	v.add_child(ergebnis)
+	f.set_meta("felder", {"wahl": wahl, "voll": voll, "senden": senden, "speichern": sp, "info": info, "test": test, "ergebnis": ergebnis})
+	FensterAD._zeigen(os, f)
+	return f
+
+
+## Einstellungen „Gesendete Elemente“ eines freigegebenen Postfachs (4.35), wie im Admin Center echter Cloud-Dienste.
+static func gesendet_dialog(os, postfach: String, fertig: Callable) -> FensterOSFenster:
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var p: Dictionary = w.freigegeben[postfach]
+	var f := FensterAD._dialog(os, "Gesendete Elemente – %s (%s)" % [postfach, p["adresse"]], 480.0)
+	f.id = "wolke_gesendet"
+	var v := f.inhalt
+	v.add_child(FensterKonsolen._label("Ab Werk landen Mails, die Mitglieder als dieses Postfach senden, nur in ihren eigenen „Gesendeten Elementen“. Mit diesen Einstellungen liegt zusätzlich eine Kopie im freigegebenen Postfach, damit alle Mitglieder die Antworten sehen.", 12, FensterAD.TEXT, 440))
+	var als := FensterAD._haken(v, "Als dieses Postfach gesendete Elemente kopieren", p.get("kopie_als", false))
+	var auftrag := FensterAD._haken(v, "Im Auftrag dieses Postfachs gesendete Elemente kopieren", p.get("kopie_auftrag", false))
+	var sp := FensterOSFenster.knopf("Speichern")
+	sp.pressed.connect(func():
+		w.gesendet_kopie(postfach, als.button_pressed, auftrag.button_pressed)
+		f.schliessen()
+		fertig.call())
+	var nein := FensterOSFenster.knopf("Abbrechen")
+	nein.pressed.connect(f.schliessen)
+	v.add_child(FensterKonsolen._knopfleiste([sp, nein]))
+	f.set_meta("felder", {"als": als, "auftrag": auftrag, "speichern": sp})
+	if Game.fall and Game.fall.has_method("gesendet_angesehen"):
+		Game.fall.gesendet_angesehen(postfach)
 	FensterAD._zeigen(os, f)
 	return f

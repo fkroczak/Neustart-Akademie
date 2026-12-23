@@ -226,6 +226,8 @@ func _ready() -> void:
 		_run433.call_deferred()
 	elif Game.auftrag == "4.34":
 		_run434.call_deferred()
+	elif Game.auftrag == "4.35":
+		_run435.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -14149,3 +14151,127 @@ func _run434() -> void:
 
 func _check_fortschritt434(medal: String) -> void:
 	check(Auftraege.medaille("4.34") == medal, "Fortschritt gespeichert: 4.34 = %s (%s)" % [medal, Auftraege.medaille("4.34")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.35 „Antworten aus dem Info-Postfach sieht keiner“
+func _run435() -> void:
+	await wait(0.3)
+	var f: Fall435 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var p: Dictionary = w.freigegeben["Info"]
+	check(f is Fall435 and not f._kopie_ok() and not f._berg_ok() and Fall435.BERG in p["vollzugriff"], "Auftrag 4.35: info@ ohne Kopie, Frau Berg ohne „Senden als“")
+	f.ask_question("was")
+	if gm:
+		f.ask_question("fehler")
+		f.ask_question("berg")
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Wolke 365 Admin Center")
+	if gm:
+		var dm := _mitglieder435(fos, wf)
+		var nd: String = _testmail435(dm, Fall435.BERG)
+		check(nd.begins_with("Unzustellbar: 550 5.7.60") and f.ndr_gesehen, "Testmail von Frau Berg ohne „Senden als“: 550 5.7.60")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_35_01_ndr")
+		dm.schliessen()
+	_wolke_seite46(wf, "Freigegebene Postfächer")
+	_info435(wf)
+	_finde(wf, Button, "Gesendete Elemente").pressed.emit()
+	var gd: FensterOSFenster = fos.oberstes()
+	check(gd.id == "wolke_gesendet" and f.einstellung_gesehen, "Dialog „Gesendete Elemente“")
+	var gf: Dictionary = gd.get_meta("felder")
+	(gf["als"] as CheckBox).button_pressed = true
+	(gf["auftrag"] as CheckBox).button_pressed = gm
+	if mode == "shot":
+		await _os_bild(fos, "4_35_02_gesendet")
+	(gf["speichern"] as Button).pressed.emit()
+	check(f._kopie_ok() and f._behoben(), "Kopie bei „Senden als“ eingeschaltet")
+	if mode == "keine":
+		f.ask_question("lorenz")
+		w.vollzugriff_setzen(Fall435.LORENZ, Fall435.BERG, true)
+	if mode in ["bronze", "keine"]:
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "ursache": true, "lorenz": mode == "keine", "neu": mode == "keine"})
+		var rb := f.handover()
+		if mode == "keine":
+			check(rb["medal"] == "bronze" and f.lorenz_zugriff and rb["false_claims"].size() == 1 and f.malus.size() == 2, "Zugriff auf Lorenz-Postfach, falsche Ticketzeile: Bronze mit Abzügen (%s, %s, %s)" % [rb["medal"], rb["false_claims"], f.malus])
+		else:
+			check(rb["medal"] == "bronze" and not f._berg_ok(), "Ohne „Senden als“ und Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt435("bronze")
+		_finish()
+		return
+	var dm2 := _mitglieder435(fos, wf)
+	var fe: Dictionary = dm2.get_meta("felder")
+	_waehle435(fe, Fall435.BERG)
+	(fe["voll"] as CheckBox).button_pressed = true
+	(fe["senden"] as CheckBox).button_pressed = true
+	(fe["speichern"] as Button).pressed.emit()
+	check(f._berg_ok(), "Frau Berg: „Senden als“ auf info@")
+	var tl: String = _testmail435(dm2, Fall435.LORENZ)
+	check(tl.begins_with("Zugestellt") and "und info@" in tl and f.test_lorenz, "Testmail als info@ von Frau Lorenz: Kopie in info@ (%s)" % tl)
+	if gm:
+		var tb: String = _testmail435(dm2, Fall435.BERG)
+		check(tb.begins_with("Zugestellt") and f.test_berg, "Testmail als info@ von Frau Berg zugestellt")
+		if mode == "shot":
+			await _os_bild(fos, "4_35_03_test")
+			Engine.time_scale = 4.0
+	dm2.schliessen()
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "ursache": true, "kopie": true, "senden": true, "test": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.35: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt435(r["medal"])
+	if mode == "shot":
+		await _shot("4_35_04_ergebnis")
+	_finish()
+
+
+func _info435(wf: FensterOSFenster) -> void:
+	var t: Tree = wf.get_meta("liste")
+	for it in t.get_root().get_children():
+		if it.get_text(0) == "Info":
+			it.select(0)
+
+
+func _mitglieder435(fos: FensterOS, wf: FensterOSFenster) -> FensterOSFenster:
+	_wolke_seite46(wf, "Freigegebene Postfächer")
+	_info435(wf)
+	_finde(wf, Button, "Mitglieder verwalten").pressed.emit()
+	var dlg: FensterOSFenster = fos.oberstes()
+	check(dlg.id == "wolke_mitglieder", "Mitglieder Info")
+	return dlg
+
+
+func _waehle435(fe: Dictionary, upn: String) -> void:
+	var wahl: OptionButton = fe["wahl"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == upn:
+			wahl.select(i)
+
+
+func _testmail435(dlg: FensterOSFenster, upn: String) -> String:
+	var fe: Dictionary = dlg.get_meta("felder")
+	_waehle435(fe, upn)
+	(fe["test"] as Button).pressed.emit()
+	return (fe["ergebnis"] as Label).text
+
+
+func _check_fortschritt435(medal: String) -> void:
+	check(Auftraege.medaille("4.35") == medal, "Fortschritt gespeichert: 4.35 = %s (%s)" % [medal, Auftraege.medaille("4.35")])
