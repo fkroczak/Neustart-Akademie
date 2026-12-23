@@ -255,6 +255,7 @@ var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer 
 var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
 var uhr_versatz := 0   ## Abweichung der Systemuhr in Sekunden (ohne Zeitsynchronisierung, 4.23); Taskleiste und time /t
 var hosts_datei := ""   ## Inhalt der Hosts-Datei, leer = Standard ohne Einträge (5.12); Einträge gehen vor DNS
+var drucker_cfg: PcDrucker = null   ## installierte Drucker und Standarddrucker (6.14), null = Standardwerte
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".

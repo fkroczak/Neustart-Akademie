@@ -30,6 +30,7 @@ const KATALOG := {
 	"intl.cpl": ["intl", "Sprache und Region", "zahnrad", 6],
 	"mmsys.cpl": ["mmsys", "Sound", "monitor", 6],
 	"ms-settings:privacy-microphone": ["mikrofon", "Einstellungen – Mikrofon", "zahnrad", 6],
+	"ms-settings:printers": ["drucker_einst", "Einstellungen – Drucker und Scanner", "zahnrad", 6],
 	"besprechungen": ["besprechung", "Besprechungen", "netz", 6],
 	"hwmon": ["hwmon", "Hardware-Monitor", "monitor", 1],
 	"smart": ["smart", "Laufwerksdiagnose (smartctl)", "festplatte", 2],

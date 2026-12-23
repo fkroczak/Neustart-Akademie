@@ -37,6 +37,7 @@ static func registrieren(os) -> void:
 	FensterSpeicher.registrieren(os)
 	FensterDateien.registrieren(os)
 	FensterAudio.registrieren(os)
+	FensterDrucker.registrieren(os)
 	FensterServer.registrieren(os)
 
 

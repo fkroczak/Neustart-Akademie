@@ -225,6 +225,8 @@ func _ready() -> void:
 		_run612.call_deferred()
 	elif Game.auftrag == "6.13":
 		_run613.call_deferred()
+	elif Game.auftrag == "6.14":
+		_run614.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -14103,6 +14105,100 @@ func _run613() -> void:
 
 func _check_fortschritt613(medal: String) -> void:
 	check(Auftraege.medaille("6.13") == medal, "Fortschritt gespeichert: 6.13 = %s (%s)" % [medal, Auftraege.medaille("6.13")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.14 „Ausdrucke landen als PDF-Datei“
+
+func _einst614(fos: FensterOS) -> FensterOSFenster:
+	var alt: FensterOSFenster = fos.oberstes()
+	if alt != null and alt.id == "drucker_einst":
+		return alt
+	fos.druecken(KEY_R, true)
+	fos.tippen("ms-settings:printers")
+	fos.druecken(KEY_ENTER)
+	return fos.oberstes()
+
+
+func _run614() -> void:
+	await wait(0.3)
+	var f: Fall614 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	var d := PcDrucker.von(pc)
+	check(f is Fall614 and d.auto and d.standard == PcDrucker.PDF, "Auftrag 6.14: PDF-Drucker Standard, automatische Verwaltung an")
+	for q in Fall614.FRAGEN_614:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	await _fenster_schliessen32(fos)
+	var ef := _einst614(fos)
+	check(ef != null and ef.id == "drucker_einst" and f.befund, "Win+R ms-settings:printers: Drucker und Scanner")
+	var fe: Dictionary = ef.get_meta("felder")
+	(fe["drucken"] as Button).pressed.emit()
+	check("PDF-Datei" in (fe["ergebnis"] as Label).text, "Strg+P: landet als PDF")
+	if mode == "shot":
+		await _os_bild(fos, "6_14_01_drucker")
+	if mode == "keine":
+		f.ask_question("neu")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt614("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		# Laser drucken lassen: mit automatischer Verwaltung wird er Standard – bis zum nächsten PDF
+		(fe["drucker"][PcDrucker.PDF]["entfernen"] as Button).pressed.emit()
+		check(f.pdf_weg and d.standard == PcDrucker.LASER and f.malus.size() == 1, "PDF-Drucker entfernt: Laser Standard, Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "PDF-Drucker gelöscht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt614("bronze")
+		_finish()
+		return
+	check((fe["drucker"][PcDrucker.LASER]["standard"] as Button).disabled, "Mit automatischer Verwaltung kein „Als Standard“")
+	(fe["auto"] as CheckBox).button_pressed = false
+	await get_tree().process_frame
+	ef = _einst614(fos)
+	fe = ef.get_meta("felder")
+	(fe["drucker"][PcDrucker.LASER]["standard"] as Button).pressed.emit()
+	await get_tree().process_frame
+	ef = _einst614(fos)
+	fe = ef.get_meta("felder")
+	check(f._sauber(), "Automatik aus, Werkstatt-Laser Standard")
+	(fe["pdf"] as Button).pressed.emit()
+	(fe["drucken"] as Button).pressed.emit()
+	check(f.gegenprobe and PcDrucker.LASER in (fe["ergebnis"] as Label).text, "Gegenprobe: nach PDF druckt Strg+P am Laser")
+	check(Game.net.drucker.ausgabe[0].begins_with("„Angebot Weber"), "Ausgabefach: Angebot gedruckt")
+	if mode == "shot":
+		await _os_bild(fos, "6_14_02_behoben")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt614(r["medal"])
+	if mode == "shot":
+		await _shot("6_14_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt614(medal: String) -> void:
+	check(Auftraege.medaille("6.14") == medal, "Fortschritt gespeichert: 6.14 = %s (%s)" % [medal, Auftraege.medaille("6.14")])
 
 
 func _run612() -> void:
