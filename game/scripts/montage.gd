@@ -102,6 +102,7 @@ func barebone() -> void:
 	pc.cpu_eingesetzt(false)
 	pc.set_kuehlung(false, "entfernt")
 	pc.kuehler_bereitlegen()
+	pc.set_folie(true)   # neuer Kühler: Schutzfolie klebt noch auf der Bodenplatte
 	pc.cpu_luefter.set_zustand("neu_lose")
 	for s in ["A2", "B2"]:
 		pc._ram_setzen(s, "ab")

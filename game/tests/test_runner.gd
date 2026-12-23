@@ -177,6 +177,8 @@ func _ready() -> void:
 		_run29.call_deferred()
 	elif Game.auftrag == "2.11":
 		_run211.call_deferred()
+	elif Game.auftrag == "2.12":
+		_run212.call_deferred()
 	elif Game.auftrag == "2.10":
 		_run210.call_deferred()
 	elif Game.auftrag == "6.6":
@@ -2325,14 +2327,46 @@ func _paste_minispiel15(pc: GamingPC) -> void:
 				s.wischen(x, y, 1.0, true)
 	a._boden()
 	check(s.rueckstand() < 0.02 and s.boden_sauber, "Mit Isopropanol sauber (%.1f %%), Kühlerboden abgewischt" % (s.rueckstand() * 100))
+	a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+	check(a.modus_auftrag == "frei", "Auftragen beginnt im freien Modus ohne Vorlagen")
+	a.auftrag_modus("test")
+	a.menge = 0.2
+	a.vergleich_starten()
+	check(a.vergleich_laeuft(), "Mustervergleich läuft im Hintergrund")
+	var bis := Time.get_ticks_msec() + 90000
+	while a.vergleich_laeuft() and Time.get_ticks_msec() < bis:
+		await get_tree().process_frame
+	var q := {}
+	for r in a.vergleich:
+		q[r.art] = r.qualitaet
+	check(q.size() == Waermeleitpaste.MUSTER.size(), "Alle %d Muster getestet" % q.size())
+	check(q.get("ring", 100.0) < 86.0 and q.get("x", 0.0) >= 94.0 and q.get("punkt", 0.0) >= 86.0, "Vergleich: X %d %%, Punkt %d %%, Ring %d %%" % [roundi(q.get("x", 0.0)), roundi(q.get("punkt", 0.0)), roundi(q.get("ring", 0.0))])
+	check(s.volumen() < 0.01, "Mustertest lässt die eigene CPU unverändert")
 	if mode == "shot":
-		a.muster("x")
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		a.muster_zeigen("ring")
 		await wait(0.3)
-		await _shot("1_5_05_paste_x")
-		a._abwischen()
-	else:
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		await _shot("1_5_05_muster_test")
+	a.auftrag_modus("frei")
+	a._werkzeug("spatel")
+	a._schicht(0.05)
+	s.deponieren(0, -14, 85.0, 1.5)
+	var ladung := 0.0
+	for y in range(-17, 18, 4):
+		ladung = s.spachteln(Vector2(-19, y - 3), Vector2(-19, y + 1), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+		ladung = s.spachteln(Vector2(-19, y), Vector2(19, y), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+	s.spatel_absetzen(Vector2(0, 18), ladung)
+	var bedeckt := 0
+	for i in s.h.size():
+		if Waermeleitpaste.IHS[i] and s.h[i] > 0.03:
+			bedeckt += 1
+	check(float(bedeckt) / Waermeleitpaste.IHS_N > 0.8 and absf(s.volumen() - 85.0) < 1.0, "Spatel verteilt frei: %d %% des Deckels, Menge bleibt %d mm³" % [roundi(100.0 * bedeckt / Waermeleitpaste.IHS_N), roundi(s.volumen())])
+	if mode == "shot":
+		a._maus = Vector2(6, 2)
+		a._werte()
+		a._schmutz = true
+		await wait(0.3)
+		await _shot("1_5_05_frei_spatel")
+	a._abwischen()
 	a.menge = 0.2
 	a.muster("x")
 	check(absf(s.gramm() - 0.2) < 0.005, "X mit 0,2 g aufgetragen (%.3f g)" % s.gramm())
@@ -4770,8 +4804,33 @@ func _run26() -> void:
 	f.werkzeug_nehmen("Wärmeleitpaste")
 	pc.wlp_bearbeiten()
 	check(pc.wlp == "neu", "Wärmeleitpaste aufgetragen")
+	check(pc.kuehler_folie and "Schutzfolie" in pc._kuehler_prompt(), "Neuer Kühler: Schutzfolie auf der Bodenplatte")
+	if mode == "shot":
+		await _shot212("2_6_05_schutzfolie", pc._kuehler.global_position + Vector3(0, 0.06, 0), 0.4, 0.3)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.1)
+		if not EsdArmband.angelegt:
+			esd.umschalten()
+	if mode != "silber":
+		pc.folie_abziehen()
+		check(not pc.kuehler_folie, "Schutzfolie abgezogen")
 	pc.kuehler_montieren()
 	check(pc.kuehler_montiert, "Kühler montiert")
+	if mode == "silber":
+		check(f.events[-1][1].contains("Schutzfolie NOCH AUF"), "Mit Folie montiert: im Ablauf vermerkt")
+		pc.state = OfficePC.S.RUNNING
+		var mit_folie := pc._ziel_temp()
+		pc.set_folie(false)
+		var ohne_folie := pc._ziel_temp()
+		pc.set_folie(true)
+		pc.state = OfficePC.S.OFF
+		check(mit_folie > ohne_folie + 30.0, "Mit Folie wird die CPU viel heißer (%d statt %d °C)" % [roundi(mit_folie), roundi(ohne_folie)])
+		f.werkzeug["Schraubendreher"] = true
+		pc.kuehler_abnehmen()
+		pc.folie_abziehen()
+		pc.kuehler_montieren()
+		check(pc.kuehler_montiert and not pc.kuehler_folie, "Kühler noch einmal ab, Folie ab, neu montiert")
+		f.werkzeug.erase("Schraubendreher")   # für den Test unten: Grafikkarte erst mit Schraubendreher aus der Schublade
 	pc.cpu_luefter._taste_e()
 	check(pc.cpu_luefter.am_cpu_fan(), "Lüfter an CPU_FAN")
 	pc._ram_e("A2")
@@ -9795,6 +9854,232 @@ func _shot27_karte() -> void:
 	aim(Game.player.global_position, k)
 	await wait(0.3)
 	await _shot("2_7_04_austauschkarte")
+	Engine.time_scale = 4.0
+
+
+# ---------------------------------------------------------------- Auftrag 2.12 „PC geht nicht mehr an“ – Mainboard tauschen
+
+func _run212() -> void:
+	await wait(0.3)
+	var f: Fall212 = Game.fall
+	var pc: GamingPC = Game.pc
+	var gm: bool = mode == "gold" or mode == "shot"
+	var pw: Cable = Game.cables["power"]
+	var wb: Workbench = Game.benches[1]
+	var kab: Dictionary = wb.cables
+	var m2: Monitor = wb.monitor
+	var mt: MainboardTausch = f.tausch
+	var gt: GpuTausch = f.gpu
+	check(f is Fall212 and mt != null and gt != null and mt.board == "alt" and mt.extra, "Auftrag 2.12: Board kurzgeschlossen, Abstandshalter ohne Bohrung")
+	check(pc.schrauben.schrauben.get("mainboard", []).size() == 9 and pc.schrauben.alle_fest("mainboard"), "Neun Boardschrauben fest")
+	var esd: EsdArmband = null
+	for c in wb.get_children():
+		if c is EsdArmband:
+			esd = c
+	for q in Fall212.FRAGEN_212:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "seit"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.carry_pc()
+	f.place_pc(wb)
+	await wait(1.0)
+	check(mt.karton != null and mt.karton.get_parent() == wb, "Ersatzteilkarton mit dem Board steht auf der Werkbank")
+	if mode == "shot":
+		pc.drehen_90()   # Glasseite zum Spieler
+		await wait(0.5)
+	check(wb.duct.sockets[0].try_insert(pw.plug_a), "Kundenkabel in Kabelkanal-Steckdose")
+	check(wb.duct.sockets[1].try_insert(kab["mpower"].plug_a), "Monitor 2 ans Netz")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a) and m2.port_by_type("dp").try_insert(kab["dp"].plug_b), "Monitor an die Grafikkarte (DP)")
+	pc.press_power()
+	await wait(0.3)
+	check(pc.state == OfficePC.S.OFF and f.kurzschluss, "Lüfter zucken, Netzteil schaltet ab (Kurzschluss)")
+	if mode == "keine":
+		f.ask_question("alles")
+		f.save_doc({"fa": true, "ntneu": true, "cmos": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Netzteil und CMOS-Batterie behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt212("keine")
+		_finish()
+		return
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if mode != "bronze":
+		pw.plug_a.pull_out(null)
+	if gm:
+		esd.umschalten()
+	pc.toggle_side()
+	f.werkzeug["Schraubendreher"] = true
+	f.werkzeug["Magnetmatte"] = true
+	check(not mt.ausbauen() and mt.board == "alt", "Board kommt nicht heraus, solange alles dran ist")
+	# Netzteil am Tester gegenprüfen
+	if gm:
+		f.werkzeug["Netzteiltester"] = true
+	pc.netzteil._atx_r()
+	if gm:
+		check(pc.netzteil.tester_dran, "ATX-24-Pin am Netzteiltester")
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker für den Tester")
+		await wait(0.3)
+		check(f._nt_geprueft(), "Netzteiltester: alle Spannungen in Ordnung")
+		pw.plug_a.pull_out(null)
+		pc.netzteil._atx_r()
+	check(not pc.netzteil.atx_am_board and not pc.netzteil.tester_dran, "ATX-24-Pin lose")
+	# Board freilegen
+	kab["dp"].plug_a.pull_out(null)
+	for sc in pc.schrauben.schrauben["gpu"]:
+		sc.benutzen()
+	gt.ausbauen()
+	check(not pc.gpu_da, "Grafikkarte ausgebaut")
+	pc.kuehler_abnehmen()
+	pc.sockel.ausbauen()
+	check(not pc.kuehler_montiert and not pc.cpu_da, "Kühler ab, CPU ausgebaut")
+	pc._ram_r("A2")
+	pc._ram_r("B2")
+	check(pc.ram_slots_belegt().is_empty() and pc.ram_ablage.size() == 2, "Beide RAM-Riegel ausgebaut")
+	mt.m2_e()
+	check(mt.m2_da, "M.2-SSD: erst die Halteschraube lösen")
+	pc.schrauben.schrauben["m2"][0].benutzen()
+	mt.m2_e()
+	check(not mt.m2_da and not pc.speicher.nvme_da, "M.2-SSD ausgebaut")
+	pc.verkabelung._eps_r()
+	pc.speicher._taste_r()
+	mt.gehaeusekabel_r()
+	check(pc.verkabelung.eps_ab and pc.speicher.kabel == "ab" and not mt.gehaeusekabel and not pc.front_usb.sitzt, "EPS, SATA-Daten und Gehäusekabel ab")
+	check(mt.hindernisse() == ["Boardschrauben"], "Nur noch die Boardschrauben (%s)" % [mt.hindernisse()])
+	if mode == "shot":
+		await _shot212("2_12_01_board_frei", pc.sockel.global_position, 0.6)
+	for sc in pc.schrauben.schrauben["mainboard"]:
+		sc.benutzen()
+	check(mt.ausbauen() and mt.board == "draussen", "Board herausgehoben")
+	await wait(0.1)
+	check(not pc.schrauben.schrauben["mainboard"][0].visible, "Schrauben mit dem Board weg")
+	check(not pc.ports["hdmi"].visible and mt.ablage.visible, "Anschlüsse hinten weg, altes Board liegt auf der Matte")
+	if mode == "shot":
+		await _shot212("2_12_02_tray", pc.interior.to_global(Vector3(-0.1, 0.3, 0.07)), 0.65)
+		await _shot212("2_12_03_altes_board", mt.ablage.global_position, 0.45, 0.35)
+		aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+		await wait(0.1)
+		if not EsdArmband.angelegt:
+			esd.umschalten()   # zurück an der Werkbank: Armband wieder anlegen
+	if gm:
+		check("Abstandshalter ohne passende Bohrung" in mt._extra_ansicht() or "KEINE Bohrung" in mt._extra_ansicht(), "Nahansicht: Abstandshalter ohne Bohrung")
+		check("Brandfleck" in mt._ablage_ansicht() or "verkohlt" in mt._ablage_ansicht(), "Lötseite des alten Boards: Brandfleck")
+		mt.extra_r()
+		check(not mt.extra and f._ursache_gefunden(), "Abstandshalter ohne Bohrung entfernt")
+	mt.entnehmen()
+	check(f.werkzeug.has(MainboardTausch.ERSATZ) and f.werkzeug.has(MainboardTausch.BLENDE), "Austauschboard und I/O-Blende aus dem Karton")
+	check(not mt.einsetzen() and mt.board == "draussen", "Alte I/O-Blende: Board lässt sich nicht ausrichten")
+	mt.blende_r()
+	if mode != "bronze":
+		mt.blende_e()
+		check(mt.blende == "neu", "Neue I/O-Blende eingesetzt")
+	check(mt.einsetzen() and mt.board == "neu" and pc.schrauben.alle_lose("mainboard"), "Austauschboard eingesetzt, Schrauben noch lose")
+	if mode == "silber":
+		# Falle: falscher Abstandshalter steckt noch – das neue Board stirbt beim ersten Einschalten
+		mt.gehaeusekabel_e()
+		pc.netzteil._atx_e()
+		pc.netzteil._atx_e()
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker für den ersten Startversuch")
+		var vorher := Schadenskasse.eintraege().size()
+		pc.press_power()
+		await wait(0.2)
+		check(mt.board == "neu_defekt" and Schadenskasse.eintraege().size() == vorher + 1, "Neues Board durch den Abstandshalter zerstört, Schadenskasse")
+		pw.plug_a.pull_out(null)
+		pc.netzteil._atx_r()
+		mt.gehaeusekabel_r()
+		check(mt.ausbauen(), "Zerstörtes Board wieder ausgebaut")
+		mt.extra_r()
+		mt.entnehmen()
+		check(f.werkzeug.has(MainboardTausch.ERSATZ) and mt.lager == 0, "Zweites Austauschboard aus dem Lager")
+		check(mt.einsetzen() and mt.board == "neu", "Zweites Board eingesetzt")
+	if mode == "bronze":
+		mt.extra_r()
+		var vor := Schadenskasse.eintraege().size()
+		pc.schrauben.schrauben["mainboard"][MainboardTausch.BOHRUNG_RAM].anziehen(0.97)
+		check(Schadenskasse.eintraege().size() == vor + 1 and Schadenskasse.eintraege()[-1]["teil"] == "Mainboard", "Bis zum Anschlag: Bit rutscht ab, Board zerkratzt")
+	for sc in pc.schrauben.schrauben["mainboard"]:
+		if sc.zustand != "fest":
+			sc.anziehen(0.65)
+	check(pc.schrauben.alle_fest("mainboard"), "Neun Boardschrauben im grünen Bereich")
+	# Alles wieder einbauen
+	pc.sockel.einsetzen("richtig")
+	check(pc.wlp == "alt", "Paste beim Trennen aufgerissen")
+	f.werkzeug["Isopropanol 99,9 %"] = true
+	f.werkzeug["Wärmeleitpaste"] = true
+	pc.wlp_bearbeiten()
+	pc.wlp_bearbeiten()
+	pc.kuehler_montieren()
+	check(pc.kuehler_montiert and pc.wlp == "neu", "CPU gereinigt, frische Paste, Kühler montiert")
+	pc._ram_r("A2")
+	pc._ram_r("B2")
+	mt.m2_e()
+	pc.schrauben.schrauben["m2"][0].anziehen(0.6)
+	pc.verkabelung._eps_e()
+	pc.verkabelung._eps_e()
+	if not pc.netzteil.atx_am_board:
+		pc.netzteil._atx_e()
+		pc.netzteil._atx_e()
+	pc.speicher._taste_e()
+	if not mt.gehaeusekabel:
+		mt.gehaeusekabel_e()
+	gt.einsetzen()
+	for sc in pc.schrauben.schrauben["gpu"]:
+		sc.anziehen(0.65)
+	pc.gpu_strom.einrasten()
+	check(f._behoben(), "Alles umgesetzt und angeschlossen")
+	check(f.strom_ok == (mode != "bronze") and f.esd_ok == gm, "Stromlos %s, ESD %s" % [f.strom_ok, f.esd_ok])
+	if mode == "shot":
+		await _shot212("2_12_04_neues_board", pc.sockel.global_position, 0.6)
+	pc.toggle_side()
+	if pw.plug_a.state != "plugged":
+		check(wb.duct.sockets[0].try_insert(pw.plug_a), "Netzstecker wieder eingesteckt")
+	check(pc.port("gpu_dp1").try_insert(kab["dp"].plug_a), "Monitor wieder an die Grafikkarte")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neues Board startet bis zum Desktop")
+	await wait(1.0)
+	check(m2.shows_desktop() and not pc.cmos.xmp, "Desktop, Speicherprofil ab Werk aus")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne I/O-Blende: Bronze (%s)" % rb["medal"])
+		_check_fortschritt212("bronze")
+		_finish()
+		return
+	if gm:
+		pc.cmos.xmp = true   # im UEFI [F2] Speicherprofil eingeschaltet, [F10] gespeichert
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Ordnungsgemäß heruntergefahren")
+	f.save_doc({"fa": true, "esd": gm, "nt": gm, "ursache": gm, "inst": true, "uefi": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 2.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt212(r["medal"])
+	if mode == "shot":
+		await _shot("2_12_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt212(medal: String) -> void:
+	check(Auftraege.medaille("2.12") == medal, "Fortschritt gespeichert: 2.12 = %s (%s)" % [medal, Auftraege.medaille("2.12")])
+
+
+## Blick von der Glasseite auf eine Stelle im PC (bzw. von oben auf die Werkbank, hoehe > 0).
+func _shot212(name: String, k: Vector3, abstand: float, hoehe := 0.0) -> void:
+	var pc: GamingPC = Game.pc
+	Engine.time_scale = 1.0
+	Game.hud.show_help(false)
+	var seite: Vector3 = pc.global_transform.basis.x.normalized()
+	if hoehe > 0.0:
+		seite = Vector3(0, 0, -1)   # von vorn über die Werkbank
+	aim(Vector3(k.x, 0, k.z) + seite * abstand, k)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Game.player.global_position, k)
+	await wait(0.3)
+	await _shot(name)
 	Engine.time_scale = 4.0
 
 

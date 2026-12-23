@@ -35,6 +35,11 @@ func baue(pc_) -> PcSchrauben:
 	return self
 
 
+## Weitere Schraube anlegen (z. B. Mainboard und M.2 beim Boardtausch, siehe MainboardTausch).
+func neu(bauteil: String, art: String, xf: Transform3D) -> void:
+	_neu(bauteil, art, xf)
+
+
 func _neu(bauteil: String, art: String, xf: Transform3D) -> void:
 	var s := Schraube.new()
 	s.transform = xf
@@ -85,7 +90,8 @@ func nicht_fest() -> Array:
 	return l
 
 
-const NAMEN := {"netzteil": "Netzteil", "gpu": "Slotblende Grafikkarte", "hdd": "Festplatte", "ssd": "SSD-Halterung"}
+const NAMEN := {"netzteil": "Netzteil", "gpu": "Slotblende Grafikkarte", "hdd": "Festplatte", "ssd": "SSD-Halterung",
+	"mainboard": "Mainboard", "m2": "M.2-SSD"}
 
 
 ## Alle Schrauben eines Bauteils lösen (Tests, Fälle mit vorbereitetem Zustand).
@@ -126,6 +132,9 @@ const ZU_LANG := {
 
 ## Panne einer Schraube (abgerutscht, zu lang) – Schaden in die Schadenskasse.
 func panne(s: Schraube, was: String) -> void:
+	if was == "abgerutscht" and s.bauteil == "mainboard" and pc.mainboard:
+		pc.mainboard.abgerutscht(s)
+		return
 	if was == "zu_lang" and s.bauteil == "netzteil":
 		pc.netzteil.kurzschluss = true
 		if Game.fall:
@@ -148,6 +157,10 @@ func _bauteil_da(b: String) -> bool:
 			return pc.speicher.hdd_da
 		"ssd":
 			return pc.speicher.ssd
+		"mainboard":
+			return pc.mainboard == null or pc.mainboard.board != "draussen"
+		"m2":
+			return pc.mainboard != null and pc.mainboard.board != "draussen" and pc.mainboard.m2_da
 	return true
 
 
@@ -159,7 +172,10 @@ func _process(delta: float) -> void:
 	for b in schrauben:
 		var da := _bauteil_da(b)
 		for s in schrauben[b]:
-			s.visible = da
+			if s.visible != da:
+				s.visible = da
+				for c in s.find_children("*", "CollisionShape3D", true, false):
+					c.disabled = not da
 	var vib := 0.0
 	if pc.state == OfficePC.S.RUNNING:
 		vib += delta * Game.speed
@@ -202,6 +218,13 @@ func _verrutschen(b: String) -> void:
 				pc.netzteil.atx_am_board = false
 				pc.netzteil.atx_halb = true
 				t = "Das Netzteil ist nicht verschraubt und im Gehäuse verrutscht – der 24-Pin wurde halb herausgezogen."
+		"mainboard":
+			if pc.mainboard:
+				t = pc.mainboard.verrutschen()
+		"m2":
+			if pc.mainboard and pc.mainboard.m2_da and pc.speicher.nvme_da:
+				pc.speicher.nvme_da = false
+				t = "Die M.2-SSD ohne Halteschraube ist schräg hochgesprungen – sie hat keinen Kontakt mehr."
 	if t != "":
 		Game.msg(t)
 		if Game.fall:
