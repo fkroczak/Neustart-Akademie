@@ -826,6 +826,9 @@ func _in_feld(feld: LineEdit, e: InputEventKey, code: int) -> void:
 				if feld.has_selection():
 					_auswahl_loeschen(feld)
 				var zeichen := char(e.unicode)
+				# Taste ohne Kontakt (Flüssigkeitsschaden an der Tastatur, 6.15): kommt nicht an
+				if pc != null and pc.has_method("taste_tot") and pc.taste_tot(zeichen):
+					return
 				if layout == "ENG":
 					zeichen = US_ZEICHEN.get(zeichen, zeichen)
 				feld.insert_text_at_caret(zeichen)

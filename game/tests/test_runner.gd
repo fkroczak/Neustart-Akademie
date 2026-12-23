@@ -235,6 +235,8 @@ func _ready() -> void:
 		_run314.call_deferred()
 	elif Game.auftrag == "4.40":
 		_run440.call_deferred()
+	elif Game.auftrag == "6.15":
+		_run615.call_deferred()
 	elif Game.auftrag == "3.15":
 		_run315.call_deferred()
 	elif Game.auftrag == "4.26":
@@ -16235,3 +16237,130 @@ func _run440() -> void:
 
 func _check_fortschritt440(medal: String) -> void:
 	check(Auftraege.medaille("4.40") == medal, "Fortschritt gespeichert: 4.40 = %s (%s)" % [medal, Auftraege.medaille("4.40")])
+
+
+# ---------------------------------------------------------------- Auftrag 6.15 „Einige Tasten gehen nicht mehr“
+
+func _shot_tastatur615(name_: String) -> void:
+	var t: Node3D = (Game.fall as Fall615).tastatur.tastatur
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = t.global_transform * Vector3(0, 0.0, 0)
+	var pos: Vector3 = t.global_transform * Vector3(-0.05, 0.32, -0.32)
+	cam.look_at_from_position(pos, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _test615(fos: FensterOS, tf: FensterOSFenster) -> String:
+	var fe: Dictionary = tf.get_meta("felder")
+	var feld: LineEdit = fe["feld"]
+	feld.text = ""
+	feld.grab_focus()
+	fos.tippen(FensterTastaturtest.SATZ)
+	(fe["auswerten"] as Button).pressed.emit()
+	return (fe["ergebnis"] as Label).text
+
+
+func _run615() -> void:
+	await wait(0.3)
+	var f: Fall615 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var kt: KundenTastatur = f.tastatur
+	check(f is Fall615 and kt != null and kt.kabel.get_meta("tote_tasten") == "ert" and not kt.steckt(), "Auftrag 6.15: Kundentastatur mit toten Tasten E, R, T liegt an Werkbank 2")
+	check(FensterTastaturtest.fehlend("Fanz jag im kompl vwahlosn axi qu duch Bayn") == "ert", "Tastaturtest erkennt fehlende Buchstaben")
+	for q in Fall615.FRAGEN_615:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"] or (q["id"] == "ersatz" and mode == "silber"):
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_tastatur615("6_15_01_tastatur")
+	check(f.pc_on_bench, "Werkstatt-PC steht auf Werkbank 2")
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("treiber")
+		bs.verlassen()
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getauscht, Treiber behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt615("keine")
+		_finish()
+		return
+	if gm:
+		var txt: String = kt.tastatur.inspect_cb.call()
+		check(f.angesehen and "Flüssigkeitsschaden" in txt, "Nahansicht: Rückstände über E, R, T")
+	fos.druecken(KEY_R, true)
+	fos.tippen("tastaturtest")
+	fos.druecken(KEY_ENTER)
+	var tf: FensterOSFenster = fos.oberstes()
+	check(tf != null and tf.id == "tastaturtest", "Win+R > tastaturtest: Tastaturtest offen")
+	var frei: Port = null
+	for p in pc.ports.values():
+		if p.port_type == "usb_a" and p.plug == null:
+			frei = p
+			break
+	check(frei != null, "Freie USB-A-Buchse am Werkstatt-PC")
+	kt.kabel.plug_a.insert_into(frei)
+	if gm:
+		check(_test615(fos, tf).begins_with("Alle") and f.test_falsch and not f.test_defekt, "Test mit beiden Tastaturen: getippt auf der Werkstatt-Tastatur, scheinbar in Ordnung")
+	var eigen: Plug = wb.cables["kbd"].plug_a
+	var eigen_port: Port = eigen.port
+	eigen.pull_out(null)
+	check(f.nur_kunde() and pc.has_keyboard(), "Nur die Kundentastatur steckt")
+	var e1 := _test615(fos, tf)
+	check("E, R, T" in e1 and f.test_defekt, "Tastaturtest mit der Kundentastatur: E, R, T fehlen (%s)" % e1)
+	if mode == "shot":
+		await _os_bild(fos, "6_15_02_test_defekt")
+	check(not kt.tauschen(), "Tausch mit gestecktem Kabel abgelehnt")
+	kt.kabel.plug_a.pull_out(null)
+	check(kt.tauschen() and kt.getauscht, "Tastatur gegen Ersatzgerät getauscht")
+	if mode == "bronze":
+		check(f.malus.size() == 1, "Tausch ohne Freigabe: Abzug")
+		eigen.insert_into(eigen_port)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Getauscht ohne Freigabe und Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt615("bronze")
+		_finish()
+		return
+	kt.kabel.plug_a.insert_into(frei)
+	var e2 := _test615(fos, tf)
+	check(e2.begins_with("Alle") and f.test_neu, "Tastaturtest mit der neuen Tastatur: alle Buchstaben da")
+	if mode == "shot":
+		await _os_bild(fos, "6_15_03_test_neu")
+	kt.kabel.plug_a.pull_out(null)
+	eigen.insert_into(eigen_port)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.15: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt615(r["medal"])
+	if mode == "shot":
+		await _shot("6_15_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt615(medal: String) -> void:
+	check(Auftraege.medaille("6.15") == medal, "Fortschritt gespeichert: 6.15 = %s (%s)" % [medal, Auftraege.medaille("6.15")])
