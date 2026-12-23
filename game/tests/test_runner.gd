@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.46":
+		_run446.call_deferred()
+	elif Game.auftrag == "3.27":
+		_run327.call_deferred()
 	elif Game.auftrag == "4.45":
 		_run445.call_deferred()
 	elif Game.auftrag == "3.26":
@@ -18115,3 +18119,171 @@ func _run445() -> void:
 
 func _check_fortschritt445(medal: String) -> void:
 	check(Auftraege.medaille("4.45") == medal, "Fortschritt gespeichert: 4.45 = %s (%s)" % [medal, Auftraege.medaille("4.45")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.27 „Konto von Jonas wird jeden Morgen gesperrt“
+
+func _run327() -> void:
+	await wait(0.3)
+	var f: Fall327 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var nu := "net use S: \\\\fs01\\scans"
+	check(f is Fall327 and f.gesperrt and f.cred_alt, "Auftrag 3.27: Konto gesperrt, altes Kennwort gespeichert")
+	for q in Fall327.FRAGEN_327:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, nu)
+	check("1909" in t0 and f.befund_fehler, "net use S: – 1909 gesperrt")
+	if mode == "keine":
+		f.ask_question("schwelle")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt327("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Unlock-ADAccount jonas")
+		check("86" in await _cmd23(bs, fos, nu) and not f.gesperrt, "Nur entsperrt: falsches Kennwort")
+		await _cmd23(bs, fos, "net accounts /lockoutthreshold:0 /domain")
+		check(f.schwelle == 0 and not f.gesperrt and not f._behoben(), "Falle: Sperrschwelle 0")
+		bs.verlassen()
+		f.save_doc({"fa": true, "schwelle": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Sperre aus: Bronze (%s)" % rb["medal"])
+		_check_fortschritt327("bronze")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "cmdkey /list")
+	check("Domain:target=fs01" in t1 and f.befund_cmdkey, "cmdkey /list: fs01 gespeichert")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_27_01_cmdkey")
+	check("gelöscht" in await _cmd23(bs, fos, "cmdkey /delete:fs01") and not f.cred_alt, "cmdkey /delete:fs01")
+	await _cmd23(bs, fos, "powershell Unlock-ADAccount jonas")
+	check("erfolgreich" in await _cmd23(bs, fos, nu) and f.s_ok and f._behoben(), "S: verbunden")
+	await _fenster_schliessen32(fos)
+	await _neustart316(bs, fos)
+	check(f.neustart_test and not f.gesperrt, "Neustart: kein Fehlversuch")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-ADUser jonas -Properties LockedOut")
+	check("LockedOut         : False" in t2 and f.test_ok, "Get-ADUser: LockedOut False")
+	if mode == "shot":
+		await _os_bild(fos, "3_27_02_lockedout")
+		await _cmd23(bs, fos, "net use")
+		await _os_bild(fos, "3_27_03_net_use")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.27: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt327(r["medal"])
+	if mode == "shot":
+		await _shot("3_27_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt327(medal: String) -> void:
+	check(Auftraege.medaille("3.27") == medal, "Fortschritt gespeichert: 3.27 = %s (%s)" % [medal, Auftraege.medaille("3.27")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.46 „Ordner, die man nicht öffnen darf, sollen unsichtbar sein“
+
+func _run446() -> void:
+	await wait(0.3)
+	var f: Fall446 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall446 and "Personal" in f.sichtbar("lorenz"), "Auftrag 4.46: Frau Lorenz sieht Personal")
+	for q in Fall446.FRAGEN_446:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("lesen")
+		await _cmd23(bs, fos, "icacls \\\\srv-dc01\\ablage\\personal /grant \"Alle Mitarbeiter\":(OI)(CI)RX")
+		check(f.lesen_alle, "Falle: Leserecht für alle")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Leserecht für alle: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt446("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "powershell Get-SmbShare -CimSession SRV-DC01 -Name Ablage")
+		check("Unrestricted" in t0 and f.befund_share, "Get-SmbShare: Unrestricted")
+		var t1: String = await _cmd23(bs, fos, "icacls \\\\srv-dc01\\ablage\\personal")
+		check("Personal:(OI)(CI)(M)" in t1 and f.befund_rechte, "icacls Personal: nur Fachgruppe")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_46_01_vorher")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "attrib +h \\\\srv-dc01\\ablage\\personal")
+		bs.verlassen()
+		f.talk_customer()
+		f.test_hahn_g()
+		check(f.versteckt and not f.test_hahn and "mein Personal-Ordner" in f.last_line, "attrib +h: auch Frau Hahn sieht nichts")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Versteckt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt446("bronze")
+		_finish()
+		return
+	var t2: String = await _cmd23(bs, fos, "powershell Set-SmbShare -CimSession SRV-DC01 -Name Ablage -FolderEnumerationMode AccessBased")
+	check("Bestätigung" in t2 and not f.abe, "Ohne -Force: Rückfrage, nichts geändert")
+	await _cmd23(bs, fos, "powershell Set-SmbShare -CimSession SRV-DC01 -Name Ablage -FolderEnumerationMode AccessBased -Force")
+	check(f.abe and f._behoben(), "AccessBased aktiv")
+	var t3: String = await _cmd23(bs, fos, "powershell Get-SmbShare -CimSession SRV-DC01 -Name Ablage")
+	check("AccessBased" in t3, "Get-SmbShare zeigt AccessBased")
+	if mode == "shot":
+		await _os_bild(fos, "4_46_02_accessbased")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.test_lorenz_g()
+	check(f.test_lorenz and not "Personal" in f.last_line, "Frau Lorenz: Personal unsichtbar")
+	f.test_hahn_g()
+	check(f.test_hahn and "Personal" in f.last_line, "Frau Hahn: Personal sichtbar")
+	if mode == "shot":
+		await _shot("4_46_03_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.46: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt446(r["medal"])
+	if mode == "shot":
+		await _shot("4_46_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt446(medal: String) -> void:
+	check(Auftraege.medaille("4.46") == medal, "Fortschritt gespeichert: 4.46 = %s (%s)" % [medal, Auftraege.medaille("4.46")])
