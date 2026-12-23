@@ -252,6 +252,8 @@ func _aktualisieren() -> void:
 	var t := "Am Bildschirm – [Esc] 1 s halten: aufstehen"
 	if hat_tastatur() and desktop:
 		t += "\n[Win] Startmenü und Suche\n[Win] + R Ausführen · + E Explorer\n[Win] + X Schnellmenü"
+	if desktop and maus:
+		t += "\n[Klick] Start-Knopf: Startmenü (rechts: Schnellmenü)\n[Klick] Ein/Aus unten rechts: Herunterfahren"
 	elif hat_tastatur() and monitor != null and monitor.zeigt_firmware():
 		t += Game.pc.firmware_hinweis() if Game.pc.has_method("firmware_hinweis") else "\n[F2] UEFI-Setup öffnen"
 	_hinweis.anzeigen(t)
