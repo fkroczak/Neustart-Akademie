@@ -196,6 +196,8 @@ func _ready() -> void:
 		_run510.call_deferred()
 	elif Game.auftrag == "5.11":
 		_run511.call_deferred()
+	elif Game.auftrag == "5.12":
+		_run512.call_deferred()
 	elif Game.auftrag == "6.7":
 		_run67.call_deferred()
 	elif Game.auftrag == "6.9":
@@ -11072,6 +11074,104 @@ func _check_fortschritt413(medal: String) -> void:
 
 
 # ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“
+
+# ---------------------------------------------------------------- Auftrag 5.12 „Nur dieser PC findet fs01 nicht“
+
+func _run512() -> void:
+	await wait(0.3)
+	var f: Fall512 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall512 and f._fs01() == Fall512.ALT, "Auftrag 5.12: fs01 steht mit 10.20.0.9 in der Hosts-Datei")
+	check(FensterCmd.hosts_ip(OfficePC.new(), "fs01") == "", "Standard-Hosts-Datei ohne Einträge")
+	for q in Fall512.FRAGEN_512:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "ping fs01")
+	check("[10.20.0.9]" in t0 and "Zeitüberschreitung" in t0 and f.ping_alt, "ping fs01: Zeitüberschreitung an 10.20.0.9")
+	var t1 := _cmd23(bs, fos, "ping 10.20.0.10")
+	check("Antwort von 10.20.0.10" in t1 and f.ip_ok, "ping 10.20.0.10: Antwort")
+	if mode == "keine":
+		f.ask_question("neustart")
+		bs.verlassen()
+		f.save_doc({"fa": true, "server": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert, Neustart behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt512("keine")
+		_finish()
+		return
+	if gm:
+		var t2 := _cmd23(bs, fos, "nslookup fs01")
+		check("10.20.0.10" in t2 and f.ns_richtig, "nslookup fs01: 10.20.0.10 (DNS richtig)")
+		var t3 := _cmd23(bs, fos, "type C:\\Windows\\System32\\drivers\\etc\\hosts")
+		check("10.20.0.9       fs01" in t3 and f.hosts_gelesen, "type hosts: Testeintrag fs01")
+		if mode == "shot":
+			await _os_bild(fos, "5_12_01_ping_nslookup")
+	_cmd23(bs, fos, "notepad C:\\Windows\\System32\\drivers\\etc\\hosts")
+	var ed: FensterOSFenster = fos.oberstes()
+	check(ed != null and ed.id == "editor_hosts", "Editor mit der Hosts-Datei")
+	var fe: Dictionary = ed.get_meta("felder")
+	var neu_text: String = (fe["text"] as TextEdit).text
+	if mode == "bronze":
+		neu_text = neu_text.replace(Fall512.ALT, Fall512.NEU)   # nur umgebogen
+	else:
+		var zeilen: Array = []
+		for z in neu_text.split("\n"):
+			if not "fs01" in z or z.begins_with("#"):
+				zeilen.append(z)
+		neu_text = "\n".join(zeilen)
+	(fe["text"] as TextEdit).text = neu_text
+	(fe["speichern"] as Button).pressed.emit()
+	check(f._fs01() == Fall512.ALT and (fe["admin"] as Button).visible and "Zugriff verweigert" in (fe["meldung"] as Label).text, "Speichern ohne Administratorrechte: Zugriff verweigert")
+	if mode == "shot":
+		await _os_bild(fos, "5_12_02_editor")
+	(fe["admin"] as Button).pressed.emit()
+	ed = fos.oberstes()
+	fe = ed.get_meta("felder")
+	check(f.admin_editor and "Administrator" in ed.titel_label.text, "Editor als Administrator")
+	(fe["text"] as TextEdit).text = neu_text
+	(fe["speichern"] as Button).pressed.emit()
+	check(f._behoben(), "Gespeichert: fs01 -> %s" % f._fs01())
+	ed.schliessen()
+	await get_tree().process_frame
+	var t4 := _cmd23(bs, fos, "ping fs01")
+	check("Antwort von 10.20.0.10" in t4 and f.test_ok, "ping fs01: Antwort von 10.20.0.10")
+	bs.verlassen()
+	if mode == "bronze":
+		f.save_doc({"fa": true, "test1": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Eintrag nur umgebogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt512("bronze")
+		_finish()
+		return
+	check(f._sauber(), "Keine fs01-Einträge mehr")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.12: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt512(r["medal"])
+	if mode == "shot":
+		await _shot("5_12_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt512(medal: String) -> void:
+	check(Auftraege.medaille("5.12") == medal, "Fortschritt gespeichert: 5.12 = %s (%s)" % [medal, Auftraege.medaille("5.12")])
+
 
 func _run56() -> void:
 	await wait(0.3)
