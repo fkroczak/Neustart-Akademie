@@ -71,6 +71,8 @@ var _treffer_titel: Label
 var _treffer: Array = []      ## [befehl, eintrag, Button]
 var _benutzer: Label
 var _power: PanelContainer
+var _power_knopf: Button      ## Ein/Aus in der Taskleiste
+var _power_leiste := false    ## Ein/Aus-Menü über die Taskleiste geöffnet
 var _winx: PanelContainer
 var _winx_knoepfe: Array = [] ## [Button, befehl]
 var _uhr: Label
@@ -181,7 +183,7 @@ func _taskleiste() -> void:
 	leiste.add_child(mitte)
 	for e in [["start", "Start", func(): start_umschalten()], ["suche", "Suchen", func(): start_umschalten(true, true)],
 			["ordner", "Explorer", func(): starten("explorer")], ["monitor", "Hardware-Monitor", func(): starten("hwmon")]]:
-		var b := _leisten_knopf(e[0], e[1])
+		var b := _start_knopf() if e[0] == "start" else _leisten_knopf(e[0], e[1])
 		b.set_meta("art", e[0])
 		b.pressed.connect(e[2])
 		mitte.add_child(b)
@@ -190,9 +192,16 @@ func _taskleiste() -> void:
 	# Infobereich rechts: Netzwerk, Lautsprecher, Uhr
 	var rechts := HBoxContainer.new()
 	rechts.add_theme_constant_override("separation", 10)
-	rechts.position = Vector2(BREITE - 190, 0)
-	rechts.size = Vector2(180, LEISTE)
+	rechts.position = Vector2(BREITE - 236, 0)
+	rechts.size = Vector2(226, LEISTE)
 	leiste.add_child(rechts)
+	# Ein/Aus direkt in der Taskleiste: Die Windows-Taste des echten Rechners öffnet
+	# dessen eigenes Startmenü, daher geht Herunterfahren auch ganz ohne Tastatur.
+	_power_knopf = _leisten_knopf("power", "Ein/Aus")
+	_power_knopf.custom_minimum_size = Vector2(36, 40)
+	_power_knopf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_power_knopf.pressed.connect(func(): power_umschalten(true))
+	rechts.add_child(_power_knopf)
 	_netz_symbol = FensterSymbol.neu("netz", 18)
 	_netz_symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rechts.add_child(_netz_symbol)
@@ -225,6 +234,37 @@ func _leisten_knopf(art: String, tipp: String) -> Button:
 	sym.position = Vector2(8, 8)
 	sym.size = Vector2(24, 24)
 	b.add_child(sym)
+	return b
+
+
+## Start-Schaltfläche mit Logo und Beschriftung „Start“. Linksklick: Startmenü,
+## Rechtsklick: Schnellmenü (wie Win+X bzw. Rechtsklick auf Start unter Windows).
+func _start_knopf() -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(84, 40)
+	b.tooltip_text = "Start (Rechtsklick: Schnellmenü)"
+	b.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color(1, 1, 1, 0.55), 6, Color(0.8, 0.83, 0.88)))
+	b.add_theme_stylebox_override("hover", FensterOSFenster.stil(Color(1, 1, 1, 0.9), 6, AKZENT))
+	b.add_theme_stylebox_override("pressed", FensterOSFenster.stil(Color(0.88, 0.92, 0.98), 6, AKZENT))
+	var sym := FensterSymbol.neu("start", 24, AKZENT)
+	sym.position = Vector2(8, 8)
+	sym.size = Vector2(24, 24)
+	sym.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(sym)
+	var l := Label.new()
+	l.text = "Start"
+	l.position = Vector2(38, 0)
+	l.size = Vector2(42, 40)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", TEXT)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+	b.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			winx_umschalten())
 	return b
 
 
@@ -261,11 +301,13 @@ func _startmenue() -> void:
 	_angeheftet.columns = 6
 	_angeheftet.add_theme_constant_override("h_separation", 6)
 	_angeheftet.add_theme_constant_override("v_separation", 10)
-	innen.add_child(_angeheftet)
+	# Feste Höhe mit Bildlauf: Das Startmenü bleibt so über der Taskleiste und die
+	# Ein/Aus-Schaltfläche unten sichtbar, auch wenn viele Apps angeheftet sind.
+	innen.add_child(_bildlauf(_angeheftet))
 	_treffer_titel = _ueberschrift("Beste Übereinstimmung", innen)
 	_treffer_box = VBoxContainer.new()
 	_treffer_box.add_theme_constant_override("separation", 2)
-	innen.add_child(_treffer_box)
+	innen.add_child(_bildlauf(_treffer_box))
 	var luecke := Control.new()
 	luecke.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(luecke)
@@ -292,11 +334,19 @@ func _startmenue() -> void:
 	fh.add_child(_benutzer)
 	var ein := _leisten_knopf("power", "Ein/Aus")
 	ein.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ein.pressed.connect(func(): power_offen = not power_offen; _aktualisieren())
+	ein.pressed.connect(func(): power_umschalten(false))
 	fh.add_child(ein)
 	var r := Control.new()
 	r.custom_minimum_size.x = 30
 	fh.add_child(r)
+
+
+func _bildlauf(inhalt: Control) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(544, 320)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.add_child(inhalt)
+	return sc
 
 
 func _ueberschrift(t: String, ziel: Control) -> Label:
@@ -410,6 +460,17 @@ func start_umschalten(auf: Variant = null, _suchen: bool = false) -> void:
 		_suche.grab_focus()
 
 
+## Ein/Aus-Menü (Abmelden, Herunterfahren, Neu starten) umschalten.
+## aus_leiste = über den Knopf in der Taskleiste, sonst über den Knopf im Startmenü.
+func power_umschalten(aus_leiste: bool) -> void:
+	var neu := not (power_offen and _power_leiste == aus_leiste)
+	if aus_leiste:
+		menues_schliessen()
+	power_offen = neu
+	_power_leiste = aus_leiste and neu
+	_aktualisieren()
+
+
 func winx_umschalten() -> void:
 	var neu := not winx_offen
 	menues_schliessen()
@@ -422,6 +483,7 @@ func menues_schliessen() -> void:
 	start_offen = false
 	winx_offen = false
 	power_offen = false
+	_power_leiste = false
 	_aktualisieren()
 
 
@@ -891,7 +953,8 @@ func _suche_aktualisieren() -> void:
 		c.queue_free()
 	_treffer.clear()
 	var t := _suche.text if _suche else ""
-	_angeheftet.visible = t == ""
+	_angeheftet.get_parent().visible = t == ""
+	_treffer_box.get_parent().visible = t != ""
 	_angeheftet_titel.visible = t == ""
 	_treffer_titel.visible = t != ""
 	if t == "":
@@ -947,7 +1010,13 @@ func _aktualisieren() -> void:
 	if _start == null or _leiste_mitte == null:
 		return
 	_start.visible = start_offen
-	_power.visible = start_offen and power_offen
+	_power.visible = power_offen and (start_offen or _power_leiste)
+	if _power.visible:
+		_power.reset_size()
+		if _power_leiste and _power_knopf != null:
+			_power.position = Vector2(minf(_power_knopf.global_position.x - 100, BREITE - _power.size.x - 8), HOEHE - LEISTE - _power.size.y - 6)
+		else:
+			_power.position = Vector2(BREITE / 2 + 140, HOEHE - LEISTE - 180)
 	_winx.visible = winx_offen
 	if _winx_knoepfe.size() > 0:
 		_winx.reset_size()
