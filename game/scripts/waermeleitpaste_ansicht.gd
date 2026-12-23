@@ -1,7 +1,8 @@
 class_name WaermeleitpasteAnsicht
 extends Control
 ## Minispiel Wärmeleitpaste als Vollbild-Overlay über dem HUD (Auftrag 1.5, Kühler am Gaming-PC abgenommen):
-## alte Paste mit Isopropanol abwischen, neue Paste mit Spritze, Spatel oder Vorlage auftragen,
+## alte Paste mit Isopropanol abwischen, neue Paste frei mit Spritze und Spatel auftragen (Seite „Muster testen“
+## vergleicht die bekannten Auftragsformen auf einer Test-CPU, ohne die echte zu verändern),
 ## Kühler aufsetzen und die vier Federschrauben in halben Umdrehungen anziehen. Draufsicht auf die CPU
 ## mit durchsichtigem Kühlerboden: hell = Kontakt, grau = Paste ohne Kontakt, rot = eingeschlossene Luft.
 ## Feld: 56 × 56 mm der Simulation (Waermeleitpaste), x nach rechts, y nach unten, Mitte = Mitte des Heatspreaders.
@@ -21,7 +22,12 @@ var schritt := REINIGEN
 var erreicht := REINIGEN
 var werkzeug := "ipa"        ## "ipa", "trocken", "spritze", "spatel"
 var nass := 0.0              ## Isopropanol im Tuch (0 … 1)
-var menge := 0.2             ## g je Vorlage
+var menge := 0.2             ## g je Muster auf der Seite „Muster testen“
+var modus_auftrag := "frei"  ## "frei" oder "test" (Muster testen)
+var schicht := 0.05          ## Schichtdicke, die der Spatel liegen lässt (mm)
+var vergleich: Array = []    ## Ergebnisse von Waermeleitpaste.muster_testen(), Reihenfolge wie MUSTER
+var vergleich_menge := 0.0
+var auswahl := ""            ## gewähltes Muster im Vergleich, wird im Feld gezeigt
 var roentgen := true
 var chips := false
 var abdruck := false
@@ -40,6 +46,11 @@ var _ladung := 0.0
 var _live: Dictionary = {}
 var _takt := 0
 var _schmutz := true
+var _richtung := Vector2.RIGHT
+var _gruppe := -1
+var _laufend: Array = []
+var _minis: Dictionary = {}
+const SCHICHTEN := {"dünn": 0.03, "mittel": 0.05, "dick": 0.1}
 
 
 ## Overlay für den PC öffnen. start = Schritt, mit dem es beginnt.
@@ -102,6 +113,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _gruppe >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_gruppe)
+		_gruppe = -1
 	if Game.hud and Game.hud.minispiel == self:
 		Game.hud.minispiel = null
 		Game.hud._update_mouse()
@@ -114,6 +128,16 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _gruppe >= 0 and WorkerThreadPool.is_group_task_completed(_gruppe):
+		WorkerThreadPool.wait_for_group_task_completion(_gruppe)
+		_gruppe = -1
+		vergleich = _laufend
+		_laufend = []
+		_minis.clear()
+		Game.fall.log_event("Auftragsmuster verglichen (%.2f g): %s" % [vergleich_menge, ", ".join(vergleich.map(func(r): return "%s %d %%" % [Waermeleitpaste.MUSTER[r.art], roundi(r.qualitaet)]))])
+		if auswahl == "":
+			auswahl = "x"
+		_aufbauen()
 	var neu := false
 	if schritt == AUFTRAGEN and _drueckt and werkzeug == "spritze" and _im_feld(_maus):
 		sim.deponieren(_maus.x, _maus.y, 40.0 * delta)
@@ -170,6 +194,45 @@ func schritt_waehlen(k: int) -> void:
 func muster(art: String) -> void:
 	sim.muster_auftragen(art, menge)
 	_geaendert()
+
+
+## Auftragen: "frei" (eigene CPU) oder "test" (Muster testen, Test-CPU).
+func auftrag_modus(m: String) -> void:
+	modus_auftrag = m
+	_drueckt = false
+	_aufbauen()
+
+
+## Alle Muster mit der eingestellten Menge auf Test-CPUs pressen (im Hintergrund, je Muster ein Thread).
+func vergleich_starten() -> void:
+	if _gruppe >= 0:
+		return
+	Waermeleitpaste._masken()
+	vergleich_menge = menge
+	_laufend.resize(Waermeleitpaste.MUSTER.size())
+	_gruppe = WorkerThreadPool.add_group_task(_vergleich_eins, _laufend.size(), -1, false, "Wärmeleitpaste vergleichen")
+	Game.add_time(60)
+	_aufbauen()
+
+
+func _vergleich_eins(k: int) -> void:
+	_laufend[k] = Waermeleitpaste.muster_testen(Waermeleitpaste.MUSTER.keys()[k], vergleich_menge)
+
+
+func vergleich_laeuft() -> bool:
+	return _gruppe >= 0
+
+
+func muster_zeigen(art: String) -> void:
+	auswahl = art
+	_aufbauen()
+
+
+func _vergleich_von(art: String) -> Dictionary:
+	for r in vergleich:
+		if r.art == art:
+			return r
+	return {}
 
 
 func schraube(k: int, delta: int = 1) -> void:
@@ -267,31 +330,57 @@ func _aufbauen() -> void:
 			_panel.add_child(_knopf("Weiter: Paste auftragen", schritt_waehlen.bind(AUFTRAGEN), true, true))
 		AUFTRAGEN:
 			_panel.add_child(_text("Paste auftragen", 28))
-			_panel.add_child(_text("Für diesen Deckel (40 × 40 mm) reichen etwa 0,15 bis 0,25 g. Spritze: gedrückt halten. Spatel: ziehen zum Verstreichen. Oder eine Vorlage mit der eingestellten Menge.", 17, C_TEXT_LEISE))
-			_panel.add_child(_reihe([_knopf("Spritze", _werkzeug.bind("spritze"), true, werkzeug == "spritze"), _knopf("Spatel", _werkzeug.bind("spatel"), true, werkzeug == "spatel")]))
-			var mr := HBoxContainer.new()
-			var ml := _text("Menge je Vorlage: %.2f g" % menge, 17)
-			ml.custom_minimum_size = Vector2(250, 0)
-			var sl := HSlider.new()
-			sl.min_value = 0.05
-			sl.max_value = 0.5
-			sl.step = 0.01
-			sl.value = menge
-			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sl.value_changed.connect(func(v: float):
-				menge = v
-				ml.text = "Menge je Vorlage: %.2f g" % v)
-			mr.add_child(ml)
-			mr.add_child(sl)
-			_panel.add_child(mr)
-			var arten: Array = Waermeleitpaste.MUSTER.keys()
-			_panel.add_child(_reihe(arten.slice(0, 4).map(func(a): return _knopf(Waermeleitpaste.MUSTER[a], muster.bind(a)))))
-			_panel.add_child(_reihe(arten.slice(4).map(func(a): return _knopf(Waermeleitpaste.MUSTER[a], muster.bind(a)))))
-			_live["menge"] = _wert("Aufgetragen")
-			_panel.add_child(_reihe([_knopf("Chips ausblenden" if chips else "Chips unter dem Deckel zeigen", _chips), _knopf("Paste abwischen", _abwischen)]))
-			var w := _knopf("Weiter: Kühler montieren", schritt_waehlen.bind(MONTIEREN), true, true)
-			_live["weiter"] = w
-			_panel.add_child(w)
+			var mt := _reihe([_knopf("Frei auftragen", auftrag_modus.bind("frei"), true, modus_auftrag == "frei"), _knopf("Muster testen (Info)", auftrag_modus.bind("test"), true, modus_auftrag == "test")])
+			_panel.add_child(mt)
+			if modus_auftrag == "frei":
+				_panel.add_child(_text("Ohne Vorgaben: Trag die Paste so auf, wie du es für richtig hältst. Spritze gedrückt halten gibt Paste ab. Mit dem Spatel ziehst du die Paste vor dir her und lässt eine Schicht der gewählten Dicke liegen. Für diesen Deckel (40 × 40 mm) reichen etwa 0,15 bis 0,25 g.", 17, C_TEXT_LEISE))
+				_panel.add_child(_reihe([_knopf("Spritze", _werkzeug.bind("spritze"), true, werkzeug == "spritze"), _knopf("Spatel", _werkzeug.bind("spatel"), true, werkzeug == "spatel")]))
+				if werkzeug == "spatel":
+					var sl_text := _text("Schicht:", 17)
+					sl_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+					var sr: Array = [sl_text]
+					for k in SCHICHTEN:
+						sr.append(_knopf("%s (%.2f mm)" % [k, SCHICHTEN[k]], _schicht.bind(SCHICHTEN[k]), true, is_equal_approx(schicht, SCHICHTEN[k])))
+					_panel.add_child(_reihe(sr))
+				_live["menge"] = _wert("Aufgetragen")
+				_panel.add_child(_reihe([_knopf("Chips ausblenden" if chips else "Chips unter dem Deckel zeigen", _chips), _knopf("Paste abwischen", _abwischen)]))
+				var w := _knopf("Weiter: Kühler montieren", schritt_waehlen.bind(MONTIEREN), true, true)
+				_live["weiter"] = w
+				_panel.add_child(w)
+			else:
+				_panel.add_child(_text("Die bekannten Muster auf einer Test-CPU: Jedes wird mit derselben Menge aufgetragen und der Kühler gleichmäßig angezogen. Deine CPU bleibt dabei unverändert. Klick auf ein Muster zeigt im Feld, wie es sich unter dem Kühler verteilt hat.", 17, C_TEXT_LEISE))
+				var mr := HBoxContainer.new()
+				var ml := _text("Menge je Muster: %.2f g" % menge, 17)
+				ml.custom_minimum_size = Vector2(250, 0)
+				var sl := HSlider.new()
+				sl.min_value = 0.05
+				sl.max_value = 0.5
+				sl.step = 0.01
+				sl.value = menge
+				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				sl.value_changed.connect(func(v: float):
+					menge = v
+					ml.text = "Menge je Muster: %.2f g" % v)
+				mr.add_child(ml)
+				mr.add_child(sl)
+				_panel.add_child(mr)
+				if vergleich_laeuft():
+					_panel.add_child(_knopf("Test läuft …", vergleich_starten, false))
+				else:
+					_panel.add_child(_knopf("Vergleich starten" if vergleich.is_empty() else "Vergleich neu starten (%.2f g)" % menge, vergleich_starten, true, vergleich.is_empty()))
+				if not vergleich.is_empty():
+					var gitter := GridContainer.new()
+					gitter.columns = 4
+					gitter.add_theme_constant_override("h_separation", 8)
+					gitter.add_theme_constant_override("v_separation", 8)
+					for r in vergleich:
+						gitter.add_child(_karte(r))
+					_panel.add_child(gitter)
+				var info_art := auswahl if auswahl != "" else "punkt"
+				var r2 := _vergleich_von(info_art)
+				_panel.add_child(_text("%s%s" % [Waermeleitpaste.MUSTER[info_art], "" if r2.is_empty() else " – Wärmeableitung %d %% · Luft %d mm² · in den Aussparungen %d mm³" % [roundi(r2.qualitaet), roundi(r2.luft), roundi(r2.aussparung)]], 18, C_KUPFER))
+				_panel.add_child(_text(Waermeleitpaste.MUSTER_INFO[info_art], 16))
+				_panel.add_child(_knopf("Zurück zu meiner CPU: frei auftragen", auftrag_modus.bind("frei"), true, true))
 		MONTIEREN:
 			_panel.add_child(_text("Kühler montieren", 28))
 			if not sim.aufgesetzt:
@@ -354,6 +443,48 @@ func _werte() -> void:
 		_live.chips.text = " / ".join(r.chips.map(func(v): return "%d" % roundi(v * 100))) + " %"
 		_live.luft.text = "%d mm²" % roundi(r.luft)
 		_live.fertig.disabled = not (sim.alle_fest() and not sim.aktiv)
+
+
+## Karte im Vergleich: Abdruck im Kleinformat, Name, Wärmeableitung.
+func _karte(r: Dictionary) -> Control:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = r.art == auswahl
+	b.custom_minimum_size = Vector2(196, 150)
+	b.pressed.connect(muster_zeigen.bind(r.art))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := TextureRect.new()
+	t.texture = _mini(r)
+	t.custom_minimum_size = Vector2(0, 92)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var farbe := Color(0.55, 0.85, 0.55) if r.qualitaet >= 94.0 else (C_KUPFER if r.qualitaet >= 72.0 else Color(0.95, 0.4, 0.3))
+	var l := _text("%s  %d %%" % [Waermeleitpaste.MUSTER[r.art], roundi(r.qualitaet)], 17, farbe)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	b.add_child(v)
+	return b
+
+
+func _mini(r: Dictionary) -> ImageTexture:
+	if not _minis.has(r.art):
+		var bild := Image.create(Waermeleitpaste.N, Waermeleitpaste.N, false, Image.FORMAT_RGBA8)
+		bild.fill(Color(0.76, 0.79, 0.81))
+		_bild_fuellen(bild, "montiert", r.sim)
+		var hs := Waermeleitpaste.N / 2 - 20
+		_minis[r.art] = ImageTexture.create_from_image(bild.get_region(Rect2i(hs, hs, 40, 40)))
+	return _minis[r.art]
+
+
+func _schicht(d: float) -> void:
+	schicht = d
+	_aufbauen()
 
 
 func _werkzeug(w: String) -> void:
@@ -440,7 +571,11 @@ func _feld_eingabe(e: InputEvent) -> void:
 					schraube(k, -1 if e.button_index == MOUSE_BUTTON_RIGHT else 1)
 			return
 		if e.button_index == MOUSE_BUTTON_LEFT:
-			_drueckt = e.pressed and schritt <= AUFTRAGEN
+			if not e.pressed and _drueckt and schritt == AUFTRAGEN and werkzeug == "spatel":
+				sim.spatel_absetzen(m, _ladung)
+				_ladung = 0.0
+				_werte()
+			_drueckt = e.pressed and schritt <= AUFTRAGEN and not (schritt == AUFTRAGEN and modus_auftrag == "test")
 			_letzt = m
 			_maus = m
 			_ladung = 0.0
@@ -458,7 +593,9 @@ func _feld_eingabe(e: InputEvent) -> void:
 					nass = maxf(0.0, nass - dist * 0.0016)
 				_werte()
 			elif schritt == AUFTRAGEN and werkzeug == "spatel":
-				_ladung = sim.spachteln(_letzt, m, _ladung)
+				if dist > 0.05:
+					_richtung = (m - _letzt) / dist
+				_ladung = sim.spachteln(_letzt, m, _ladung, schicht, Waermeleitpaste.SPATEL_BREITE)
 				_werte()
 			_letzt = m
 		_schmutz = true
@@ -504,7 +641,16 @@ func _zeichnen() -> void:
 	var verdeckt := schritt >= MONTIEREN and sim.aufgesetzt and not roentgen and not abdruck
 	if modus != "auftragen" and not verdeckt:
 		_feld.draw_rect(Rect2(0, 0, FELD, FELD), Color(0.03, 0.07, 0.09, 0.4))
-	if not verdeckt:
+	var test := schritt == AUFTRAGEN and modus_auftrag == "test"
+	if test:
+		var r := _vergleich_von(auswahl)
+		_feld.draw_rect(Rect2(0, 0, FELD, FELD), Color(0.03, 0.07, 0.09, 0.4))
+		if not r.is_empty():
+			_bild_fuellen(_bild, "montiert", r.sim)
+			_tex.update(_bild)
+			_feld.draw_texture_rect(_tex, Rect2(0, 0, FELD, FELD), false)
+		_feld.draw_string(f, Vector2(14, 34), "TEST-CPU – %s" % (Waermeleitpaste.MUSTER[auswahl] + ", Kühler angezogen" if not r.is_empty() else "noch kein Vergleich"), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85))
+	elif not verdeckt:
 		_bild_rechnen(modus)
 		_feld.draw_texture_rect(_tex, Rect2(0, 0, FELD, FELD), false)
 	if chips:
@@ -513,15 +659,25 @@ func _zeichnen() -> void:
 			_feld.draw_string(f, Vector2(_P(dd.x - dd.w / 2), _P(dd.y) + 6), dd.name, HORIZONTAL_ALIGNMENT_CENTER, dd.w * px, 15, Color(0.15, 0.35, 0.8))
 	if schritt >= MONTIEREN and sim.aufgesetzt and not abdruck:
 		_kuehler(verdeckt)
-	if schritt <= AUFTRAGEN and _im_feld(_maus):
-		var r := 3.5 if schritt == REINIGEN else (2.5 if werkzeug == "spatel" else 1.0)
-		_feld.draw_arc(Vector2(_P(_maus.x), _P(_maus.y)), r * px, 0, TAU, 32, Color(1, 1, 1, 0.75), 1.5)
+	if schritt <= AUFTRAGEN and _im_feld(_maus) and not test:
+		if schritt == AUFTRAGEN and werkzeug == "spatel":
+			var q := Vector2(-_richtung.y, _richtung.x) * Waermeleitpaste.SPATEL_BREITE / 2.0
+			_feld.draw_line(Vector2(_P(_maus.x - q.x), _P(_maus.y - q.y)), Vector2(_P(_maus.x + q.x), _P(_maus.y + q.y)), Color(1, 1, 1, 0.85), 3.0)
+		else:
+			var r := 3.5 if schritt == REINIGEN else 1.0
+			_feld.draw_arc(Vector2(_P(_maus.x), _P(_maus.y)), r * px, 0, TAU, 32, Color(1, 1, 1, 0.75), 1.5)
 	_querschnitt()
 
 
 func _bild_rechnen(modus: String) -> void:
+	_bild_fuellen(_bild, modus, sim)
+	_tex.update(_bild)
+
+
+## Pastenbild in bild zeichnen (eine Zelle = ein Pixel); fremde Simulation q für den Mustervergleich.
+func _bild_fuellen(bild: Image, modus: String, q: Waermeleitpaste) -> void:
 	var N := Waermeleitpaste.N
-	var h := sim.h
+	var h := q.h
 	for i in N * N:
 		var x := i % N
 		var y := i / N
@@ -530,7 +686,7 @@ func _bild_rechnen(modus: String) -> void:
 			sh = h[i - 1] - h[i + 1] + h[i - N] - h[i + N]
 		var c := Color(0, 0, 0, 0)
 		if modus == "auftragen":
-			var dd := sim.d[i]
+			var dd := q.d[i]
 			if dd > 0.01:
 				var n := 1.15 - 0.35 * dd
 				c = Color(0.41 * n, 0.38 * n, 0.33 * n, minf(1.0, dd * 1.1))
@@ -539,19 +695,21 @@ func _bild_rechnen(modus: String) -> void:
 				var v := (168.0 + clampf(sh * 60.0, -60.0, 70.0)) / 255.0
 				c = Color(lerpf(c.r, v, al), lerpf(c.g, v + 0.015, al), lerpf(c.b, v + 0.035, al), maxf(c.a, al))
 		else:
-			var con := sim.kontakt(i) and h[i] > 0.005
+			var con := q.kontakt(i) and h[i] > 0.005
 			if con and Waermeleitpaste.IHS[i]:
 				c = Color(0.88, 0.9, 0.91, 0.95)
 			elif h[i] > 0.004:
 				var v := (120.0 + clampf(sh * 60.0, -40.0, 50.0)) / 255.0
 				c = Color(v, v + 0.025, v + 0.055, minf(0.9, h[i] / 0.03))
-			if modus == "montiert" and sim.enc[i] and sim.aufgesetzt:
+			if modus == "montiert" and q.enc[i] and q.aufgesetzt:
 				c = Color(0.91, 0.24, 0.17, 0.7)
-			if modus != "abdruck" and sim.d[i] > 0.02 and Waermeleitpaste.IHS[i]:
-				var m := minf(1.0, sim.d[i])
+			if modus != "abdruck" and q.d[i] > 0.02 and Waermeleitpaste.IHS[i]:
+				var m := minf(1.0, q.d[i])
 				c = Color(lerpf(c.r, 0.39, m), lerpf(c.g, 0.36, m), lerpf(c.b, 0.31, m), maxf(c.a, m))
-		_bild.set_pixel(x, y, c)
-	_tex.update(_bild)
+		if bild == _bild:
+			bild.set_pixel(x, y, c)
+		else:
+			bild.set_pixel(x, y, bild.get_pixel(x, y).blend(c))
 
 
 func _kuehler(verdeckt: bool) -> void:
