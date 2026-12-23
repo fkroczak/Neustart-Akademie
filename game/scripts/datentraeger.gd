@@ -15,7 +15,11 @@ var esp_buchstabe := ""
 var volumes_gelistet := false
 var pc = null                  ## GamingPC
 var kabel := "ok"              ## "ok", "defekt", "ab", "neu"
-var system_hdd := false        ## System (C:) auf der HDD, kein NVMe (Auftrag 2.1)
+var system_hdd := false:       ## System (C:) auf der HDD, kein NVMe (Auftrag 2.1)
+	set(v):
+		system_hdd = v
+		if _hdd_etikett:   # Etikett passt zur gemeldeten Kapazität
+			_hdd_etikett.text = "KRONWERK DeskStore\n%s · 7200 U/min\nSATA 6Gb/s" % ("500 GB" if v else "2 TB")
 var smart_defekt := false      ## HDD mit wachsenden SMART-Fehlern
 var smart_gelesen := 0         ## wie oft die SMART-Werte ausgelesen wurden
 var hdd_da := true             ## HDD eingebaut und angeschlossen
@@ -29,6 +33,7 @@ var _sd: Clickable
 var ssd_geklont := false       ## vollständiger Klon des Systems auf der SSD
 var hdd_geloescht := false     ## HDD vom (leeren) Ziel überschrieben – Kundendaten verloren
 var _hdd: Clickable
+var _hdd_etikett: Label3D
 var _ssd_mesh: Node3D
 var _kabel_mesh: MeshInstance3D
 var _knick: MeshInstance3D
@@ -42,10 +47,25 @@ func baue(pc_, ix: float) -> Datentraeger:
 	hdd.display_name = "Festplatte 3,5\" (SATA)"
 	hdd.position = Vector3(0.02, 0.118, -0.12)
 	add_child(hdd)
-	Build.box(hdd, Vector3(0.1016, 0.0261, 0.147), Vector3.ZERO, Color(0.55, 0.57, 0.6))
-	Build.box(hdd, Vector3(0.09, 0.001, 0.12), Vector3(0, 0.0135, 0.005), Color(0.75, 0.76, 0.78))
-	var hl := Build.label(hdd, "SATA 6Gb/s", Vector3(0, 0.0142, 0.01), 24, Color(0.15, 0.15, 0.15), 0.00035)
-	hl.rotation_degrees.x = -90
+	# Aluguss-Rahmen, Deckel mit Etikett und Deckelschrauben, Elektronikplatine unten, Anschlüsse an der Stirnseite (+Z)
+	Build.box(hdd, Vector3(0.1016, 0.0221, 0.147), Vector3(0, -0.002, 0), Color(0.5, 0.52, 0.55))
+	Build.box(hdd, Vector3(0.1, 0.004, 0.145), Vector3(0, 0.011, 0), Color(0.68, 0.7, 0.72))   # Deckel
+	Build.box(hdd, Vector3(0.088, 0.0004, 0.105), Vector3(0, 0.0132, -0.008), Color(0.92, 0.92, 0.9))   # Etikett
+	_hdd_etikett = Build.label(hdd, "KRONWERK DeskStore\n2 TB · 7200 U/min\nSATA 6Gb/s", Vector3(0, 0.0136, -0.025), 22, Color(0.12, 0.12, 0.14), 0.00028)
+	_hdd_etikett.rotation_degrees.x = -90
+	for i in 7:
+		Build.box(hdd, Vector3(0.0012 if i % 2 else 0.0006, 0.0003, 0.02), Vector3(-0.025 + i * 0.002, 0.0136, 0.022), Color(0.1, 0.1, 0.1))   # Barcode
+	for i in 9:
+		Build.box(hdd, Vector3(0.0008 if i % 3 else 0.0014, 0.0003, 0.02), Vector3(0.008 + i * 0.0022, 0.0136, 0.022), Color(0.1, 0.1, 0.1))
+	for p in [Vector2(-0.046, -0.068), Vector2(0.046, -0.068), Vector2(-0.046, 0.068), Vector2(0.046, 0.068), Vector2(-0.046, 0.0), Vector2(0.046, 0.0)]:
+		Build.cylinder(hdd, 0.0022, 0.0008, Vector3(p.x, 0.0132, p.y), Color(0.3, 0.31, 0.33))   # Deckelschrauben
+	Build.cylinder(hdd, 0.006, 0.0006, Vector3(0.025, 0.0132, 0.055), Color(0.55, 0.56, 0.58))   # Spindellager-Deckel
+	Build.box(hdd, Vector3(0.09, 0.0016, 0.1), Vector3(0, -0.0138, 0.015), Color(0.08, 0.25, 0.14))   # Platine
+	Build.box(hdd, Vector3(0.022, 0.006, 0.004), Vector3(0.022, -0.006, 0.0735), Color(0.06, 0.06, 0.06))   # SATA-Strom (15-polig)
+	Build.box(hdd, Vector3(0.011, 0.006, 0.004), Vector3(-0.004, -0.006, 0.0735), Color(0.06, 0.06, 0.06))   # SATA-Daten (7-polig)
+	for sx in [-0.0508, 0.0508]:
+		for sz in [-0.045, 0.015, 0.06]:
+			Build.cylinder(hdd, 0.0016, 0.001, Vector3(sx, -0.006, sz), Color(0.15, 0.15, 0.16)).rotation_degrees.z = 90   # Seitliche Gewinde 6-32
 	Build.collider(hdd, Vector3(0.1, 0.028, 0.145))
 	hdd.prompt_cb = func(_p): return _hdd_prompt()
 	hdd.on_alt = func(_p): _hdd_ausbauen()
@@ -58,8 +78,10 @@ func baue(pc_, ix: float) -> Datentraeger:
 	Build.box(sl, Vector3(0.075, 0.002, 0.105), Vector3(0, -0.003, 0), Color(0.2, 0.2, 0.22))
 	_ssd_mesh = Node3D.new()
 	sl.add_child(_ssd_mesh)
-	Build.box(_ssd_mesh, Vector3(0.07, 0.007, 0.1), Vector3.ZERO, Color(0.2, 0.2, 0.22))
-	var sll := Build.label(_ssd_mesh, "SSD 500 GB", Vector3(0, 0.0038, 0), 24, Color(0.85, 0.85, 0.88), 0.00035)
+	Build.box(_ssd_mesh, Vector3(0.0699, 0.007, 0.1), Vector3.ZERO, Color(0.16, 0.16, 0.18))
+	Build.box(_ssd_mesh, Vector3(0.06, 0.0004, 0.075), Vector3(0, 0.0036, 0.005), Color(0.24, 0.24, 0.27))   # Etikett
+	Build.box(_ssd_mesh, Vector3(0.06, 0.0005, 0.004), Vector3(0, 0.0037, -0.03), Color(0.2, 0.55, 0.85))   # Farbstreifen
+	var sll := Build.label(_ssd_mesh, "KRONWERK SSD\n500 GB · SATA III", Vector3(0, 0.004, 0.008), 22, Color(0.88, 0.88, 0.9), 0.0003)
 	sll.rotation_degrees.x = -90
 	# Anschlüsse an der Stirnseite (7-polig Daten, 15-polig Strom)
 	Build.box(_ssd_mesh, Vector3(0.012, 0.005, 0.002), Vector3(-0.02, 0.0, -0.0505), Color(0.1, 0.1, 0.1))

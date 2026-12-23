@@ -2811,6 +2811,7 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 	await get_tree().process_frame
 	await _nah(cam, name + ("_innen" if alle else ""), t * Vector3(0.42, 0.33, -0.08), t * Vector3(-0.05, 0.24, 0.0))
 	if alle:
+		await _nah(cam, name + "_glasseite", t * Vector3(0.75, 0.32, 0.0), t * Vector3(0.0, 0.22, 0.0))
 		await _nah(cam, name + "_atx", t * Vector3(0.09, 0.34, -0.2), t * Vector3(-0.08, 0.3, -0.09))
 		await _nah(cam, name + "_eps", t * Vector3(0.1, 0.43, 0.06), t * Vector3(-0.08, 0.41, 0.17))
 		await _nah(cam, name + "_gpu", t * Vector3(0.12, 0.33, -0.17), t * Vector3(-0.02, 0.25, -0.07))
