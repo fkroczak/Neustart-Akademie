@@ -251,6 +251,7 @@ var audio: PcAudio = null   ## Sound und Mikrofonzugriff (6.6), null = alles in 
 var ip_fest := ""   ## feste IPv4-Adresse am Netzwerkadapter (leer = automatisch per DHCP), 5.5
 var dns_fest := ""  ## fest eingetragener DNS-Server (leer = automatisch per DHCP), 5.6
 var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); richtig ist die Firewall 10.20.0.1
+var suffix_fest: Variant = null   ## DNS-Suffix der Verbindung bei fester IPv4 (5.14); null = wie bisher, "" = keins (Kurznamen wie fs01 lösen nicht auf)
 var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer = empfohlen (native des Monitors), 6.9
 var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
 var uhr_versatz := 0   ## Abweichung der Systemuhr in Sekunden (ohne Zeitsynchronisierung, 4.23); Taskleiste und time /t

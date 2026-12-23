@@ -10,6 +10,10 @@ const HELL := Color(0.8, 0.8, 0.8)
 const MAX_ZEILEN := 400
 
 
+## Fenster der Eingabeaufforderung, in dem gerade ein Befehl läuft (für Fälle mit eigener Umgebung je Fenster, 3.22).
+static var fenster_aktuell: FensterOSFenster = null
+
+
 ## Fenster der Eingabeaufforderung bauen.
 static func oeffnen(os) -> FensterOSFenster:
 	var f := FensterOSFenster.new("Eingabeaufforderung", "konsole")
@@ -65,6 +69,8 @@ static func oeffnen(os) -> FensterOSFenster:
 		if zeilen.size() > MAX_ZEILEN:
 			ausgabe.text = "\n".join(zeilen.slice(zeilen.size() - MAX_ZEILEN))
 		rollen.set_deferred("scroll_vertical", 1000000))
+	if Game.fall and Game.fall.has_method("cmd_geoeffnet"):
+		Game.fall.cmd_geoeffnet(f)   # z. B. Umgebung des neuen Fensters (3.22)
 	return f
 
 
@@ -100,6 +106,7 @@ static func _pfad(os) -> String:
 
 ## Einen Befehl ausführen und die Ausgabe liefern ("\f" = Bildschirm löschen).
 static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) -> String:
+	fenster_aktuell = fenster
 	var z: Array = FensterBefehle.zerlegen(eingabe)
 	var prog: String = z[0]
 	var args: Array = z[1]
@@ -269,7 +276,9 @@ static func _ip_daten(pc) -> Dictionary:
 					# Adresskonflikt (5.5): Fenster OS verwirft die Adresse und nimmt eine APIPA-Adresse, wie Windows
 					return {"art": "apipa", "ip": "169.254.81.23", "maske": "255.255.0.0", "gateway": "", "dns": "", "vlan": 20, "duplikat": fest}
 				var gw: String = str(pc.get("gw_fest")) if pc.get("gw_fest") != null else "10.20.0.1"
-				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": gw, "dns": "10.20.0.1", "suffix": "", "vlan": 20}
+				var sf = pc.get("suffix_fest")
+				return {"art": "dhcp", "statisch": true, "ip": fest, "maske": "255.255.255.0", "gateway": gw, "dns": "10.20.0.1",
+					"suffix": str(sf) if sf != null else "", "kurz_aus": sf != null and str(sf) == "", "vlan": 20}
 			if Game.net.fremd_lease:
 				# Lease vom fremden DHCP-Server (Heimrouter, 5.9)
 				return {"art": "dhcp", "ip": "192.168.178.23", "maske": "255.255.255.0", "gateway": "192.168.178.1", "dns": "192.168.178.1", "suffix": "heimnetz", "vlan": 20, "fremd": true}
@@ -354,6 +363,9 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 		var da := dns_art(str(d["dns"]))
 		if da == "keiner" or (da == "extern" and _intern_name(z)):
 			return []
+	# Ohne DNS-Suffix hängt Fenster OS nichts an Kurznamen an: „fs01“ findet der DNS nicht, „fs01.werkstatt.local“ schon (5.14)
+	if d.get("kurz_aus", false) and not "." in z and not z.is_valid_ip_address():
+		return []
 	var dr: Drucker = Game.net.drucker if Game.net else null
 	if dr != null and (z in ["werkstatt-laser", "werkstatt-laser.werkstatt.local", Drucker.FEST] or z == dr.ip):
 		return [z if z.is_valid_ip_address() else Drucker.FEST, "drucker"]
