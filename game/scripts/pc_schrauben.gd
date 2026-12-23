@@ -19,10 +19,9 @@ var _esd: EsdLadung = null   ## Leiste der statischen Aufladung (HUD), wird einm
 
 func baue(pc_) -> PcSchrauben:
 	pc = pc_
-	var rz: float = pc.GD / 2 + 0.0035
 	var hinten := Basis.IDENTITY
-	for p in [Vector3(-0.092, 0.018, rz), Vector3(-0.092, 0.088, rz), Vector3(0.092, 0.018, rz), Vector3(0.092, 0.088, rz)]:
-		_neu("netzteil", "6-32 UNC", Transform3D(hinten, p))
+	for p in NetzteilModell.LOECHER:   # Lochbild nach ATX, eine Schraube versetzt
+		_neu("netzteil", "6-32 UNC", Transform3D(hinten, Vector3(p.x, 0.053 + p.y, pc.GD / 2)))
 	for i in [1, 2]:
 		_neu("gpu", "6-32 UNC", Transform3D(hinten, Vector3(0.008, 0.262 - i * pc.SLOT, pc.GD / 2 + 0.0025)))
 	var seite := Basis(Vector3.UP, PI / 2)   # +Z zeigt nach +X (Glasseite)
@@ -151,6 +150,8 @@ func panne(s: Schraube, was: String) -> void:
 
 func _bauteil_da(b: String) -> bool:
 	match b:
+		"netzteil":
+			return pc.netzteil.drin
 		"gpu":
 			return pc.gpu_da
 		"hdd":
