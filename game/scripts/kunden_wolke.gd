@@ -62,6 +62,8 @@ var raeume := {}
 ## Bedingter Zugriff: [{name, ausnahmen: [upn], status: "Nur Bericht" | "Ein" | "Aus"}]
 var ca: Array = []
 var ca_lizenz := false
+## Quarantäne und gesperrte Absender (4.37), sonst null
+var mailschutz: KundenMailschutz = null
 const CA_STATUS := ["Nur Bericht", "Ein", "Aus"]
 
 

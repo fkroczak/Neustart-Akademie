@@ -234,6 +234,8 @@ func _ready() -> void:
 		_run435.call_deferred()
 	elif Game.auftrag == "4.36":
 		_run436.call_deferred()
+	elif Game.auftrag == "4.37":
+		_run437.call_deferred()
 	else:
 		_run.call_deferred()
 
@@ -13869,6 +13871,124 @@ func _wwn430(wf: FensterOSFenster, sam: String) -> String:
 			wahl.select(i)
 	(z["auswerten"] as Button).pressed.emit()
 	return (z["ergebnis"] as Label).text
+
+
+# ---------------------------------------------------------------- Auftrag 4.37 „Rechnungen vom Lieferanten kommen nicht mehr an“
+
+## Quarantäne-Seite: Nachricht nr markieren und Knopf drücken; liefert die Felder nach dem Neuaufbau.
+func _q437(wf: FensterOSFenster, nr: int, knopf: String) -> Dictionary:
+	var fe: Dictionary = wf.get_meta("felder")
+	var t: Tree = fe["tabelle"]
+	t.get_root().get_child(nr).select(0)
+	(fe[knopf] as Button).pressed.emit()
+	return wf.get_meta("felder")
+
+
+func _sperre437(wf: FensterOSFenster, eintrag: String) -> void:
+	var fe: Dictionary = wf.get_meta("felder")
+	var gl: Tree = fe["sperrliste"]
+	for it in gl.get_root().get_children():
+		if it.get_text(0) == eintrag:
+			it.select(0)
+	(fe["entfernen"] as Button).pressed.emit()
+
+
+func _test437(wf: FensterOSFenster, von: String) -> String:
+	var fe: Dictionary = wf.get_meta("felder")
+	var wahl: OptionButton = fe["absender"]
+	for i in wahl.item_count:
+		if wahl.get_item_text(i) == von:
+			wahl.select(i)
+	(fe["testmail"] as Button).pressed.emit()
+	return (fe["test"] as Label).text
+
+
+func _run437() -> void:
+	await wait(0.3)
+	var f: Fall437 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var w: KundenWolke = Kundendomaene.aktiv.wolke
+	var m: KundenMailschutz = w.mailschutz
+	var echt := "rechnung@" + Fall437.ECHT
+	check(f is Fall437 and m != null and m.nachrichten.size() == 5 and m.sperre_fuer(echt) == Fall437.ECHT, "Auftrag 4.37: fünf Mails in Quarantäne, echte Domäne gesperrt")
+	for q in Fall437.FRAGEN_437:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("filter")
+		bs.verlassen()
+		f.save_doc({"fa": true, "filter": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert, Filter behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt437("keine")
+		_finish()
+		return
+	fos.druecken(KEY_R, true)
+	fos.tippen("admin.wolke365.de")
+	fos.druecken(KEY_ENTER)
+	var wf: FensterOSFenster = fos.oberstes()
+	check(wf != null and wf.id == "wolke", "Win+R > admin.wolke365.de: Wolke 365 Admin Center")
+	_wolke_seite46(wf, "Quarantäne")
+	var fe: Dictionary = wf.get_meta("felder")
+	check((fe["tabelle"] as Tree).get_root().get_child_count() == 5, "Quarantäne: fünf Nachrichten")
+	if mode == "bronze":
+		# Alles freigeben, was nach Henke aussieht – auch die Phishing-Mail
+		for i in [0, 1, 2, 4]:
+			_q437(wf, i, "freigeben")
+		check(f._alle_frei() and f.phish_frei and f.malus.size() == 1, "Phishing-Mail freigegeben: Abzug (%s)" % [f.malus])
+		check(m.testmail(echt, "s.lorenz@" + KundenWolke.MANDANT).contains("Quarantäne"), "Sperre noch aktiv: neue Rechnungen hängen wieder fest")
+		bs.verlassen()
+		f.save_doc({"fa": true, "freigabe": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Freigegeben, Ursache bleibt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt437("bronze")
+		_finish()
+		return
+	if gm:
+		fe = _q437(wf, 1, "kopf")
+		check(f.kopf_phish and (fe["ergebnis"] as Label).text.contains("spf=fail"), "Kopfzeilen der Phishing-Mail: spf=fail")
+		fe = _q437(wf, 0, "kopf")
+		check(f.kopf_echt and (fe["ergebnis"] as Label).text.contains("spf=pass"), "Kopfzeilen der echten Rechnung: spf=pass")
+		if mode == "shot":
+			_q437(wf, 1, "kopf")
+			await _os_bild(fos, "4_37_01_kopfzeilen")
+	check(_test437(wf, echt).contains("Quarantäne"), "Testmail vorher: Quarantäne")
+	_sperre437(wf, Fall437.ECHT)
+	check(f._entsperrt() and Fall437.SPAM in m.gesperrt, "Sperrliste: henke-buero.de entfernt, Spam-Domäne bleibt")
+	if gm:
+		fe = wf.get_meta("felder")
+		(fe["eingabe"] as LineEdit).text = Fall437.FALSCH
+		(fe["hinzufuegen"] as Button).pressed.emit()
+		check(f._falsch_gesperrt(), "Doppelgänger-Domäne gesperrt")
+	for i in [0, 2, 4]:
+		_q437(wf, i, "freigeben")
+	check(f._alle_frei() and not f.phish_frei and f.malus.is_empty(), "Drei echte Mails freigegeben, Phishing bleibt (%s)" % [f.malus])
+	var t := _test437(wf, echt)
+	check(f.test_ok and t.contains("zugestellt"), "Testmail nachher: %s" % t)
+	if mode == "shot":
+		await _os_bild(fos, "4_37_02_quarantaene")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": true, "sperre": true, "freigabe": true, "phish": gm, "test": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.37: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt437(r["medal"])
+	if mode == "shot":
+		await _shot("4_37_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt437(medal: String) -> void:
+	check(Auftraege.medaille("4.37") == medal, "Fortschritt gespeichert: 4.37 = %s (%s)" % [medal, Auftraege.medaille("4.37")])
 
 
 func _run430() -> void:
