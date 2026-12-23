@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.41":
+		_run441.call_deferred()
+	elif Game.auftrag == "3.21":
+		_run321.call_deferred()
 	elif Game.auftrag == "3.20":
 		_run320.call_deferred()
 	elif Game.auftrag == "3.19":
@@ -16821,3 +16825,168 @@ func _aus_an320(bs: Bildschirmmodus, fos: FensterOS, pc: OfficePC, wb: Workbench
 
 func _check_fortschritt320(medal: String) -> void:
 	check(Auftraege.medaille("3.20") == medal, "Fortschritt gespeichert: 3.20 = %s (%s)" % [medal, Auftraege.medaille("3.20")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.21 „Scan-Agent startet nicht mehr (Fehler 1068)“
+
+func _run321() -> void:
+	await wait(0.3)
+	var f: Fall321 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall321 and not f._behoben(), "Auftrag 3.21: Agent gestoppt")
+	for q in Fall321.FRAGEN_321:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("1  STOPPED" in await _cmd23(bs, fos, "sc query KronScanAgent"), "sc query: Agent gestoppt (auch nach dem Start)")
+	var t0: String = await _cmd23(bs, fos, "sc start KronScanAgent")
+	check("FEHLER 1068" in t0 and f.befund_1068, "sc start: FEHLER 1068")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_21_01_1068")
+	if mode == "keine":
+		f.ask_question("neu")
+		check("ERFOLG" in await _cmd23(bs, fos, "sc config KronScanAgent depend= /"), "Falle: Abhängigkeit entfernt")
+		check("START_PENDING" in await _cmd23(bs, fos, "sc start KronScanAgent"), "Agent startet ohne Abhängigkeit")
+		check(f.dep_entfernt and f.malus.size() == 2 and not f._behoben(), "Abhängigkeit weg: Abzug, nicht behoben")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Abhängigkeit entfernt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt321("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "sc qc KronScanAgent")
+		check("DEPENDENCIES       : WebClient" in t1 and f.befund_dep, "sc qc: abhängig von WebClient")
+		var t2: String = await _cmd23(bs, fos, "sc qc WebClient")
+		check("4   DISABLED" in t2, "sc qc WebClient: DISABLED")
+		if mode == "shot":
+			await _os_bild(fos, "3_21_02_qc")
+	check("FEHLER 1058" in await _cmd23(bs, fos, "sc start WebClient"), "Deaktivierter Dienst: FEHLER 1058")
+	check("FEHLER 87" in await _cmd23(bs, fos, "sc config WebClient start=demand x"), "Syntaxfehler: FEHLER 87")
+	check("ERFOLG" in await _cmd23(bs, fos, "sc config WebClient start= demand"), "WebClient auf Manuell")
+	if mode == "bronze":
+		check("erfolgreich gestartet" in await _cmd23(bs, fos, "net start KronScanAgent"), "net start: Agent läuft")
+		check(f._behoben() and not f.test_ok, "Behoben ohne Test")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test und Ticket: Bronze (%s)" % rb["medal"])
+		_check_fortschritt321("bronze")
+		_finish()
+		return
+	check("START_PENDING" in await _cmd23(bs, fos, "sc start KronScanAgent"), "sc start: Agent startet")
+	check(f.dienste["WebClient"]["laeuft"], "WebClient als Abhängigkeit mitgestartet")
+	var t3: String = await _cmd23(bs, fos, "sc query KronScanAgent")
+	check("4  RUNNING" in t3 and f.test_ok and f.malus.is_empty(), "Test: sc query – RUNNING")
+	if mode == "shot":
+		await _os_bild(fos, "3_21_03_running")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.21: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt321(r["medal"])
+	if mode == "shot":
+		await _shot("3_21_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt321(medal: String) -> void:
+	check(Auftraege.medaille("3.21") == medal, "Fortschritt gespeichert: 3.21 = %s (%s)" % [medal, Auftraege.medaille("3.21")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.41 „Versicherung verlangt: inaktive Konten sperren“
+
+func _run441() -> void:
+	await wait(0.3)
+	var f: Fall441 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var ps := "powershell Search-ADAccount -AccountInactive -TimeSpan 90 -UsersOnly"
+	check(f is Fall441 and d.finde("h.winter")["aktiviert"] and d.finde(Fall441.NOTFALL) != null, "Auftrag 4.41: inaktive Konten noch aktiv")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "sommer"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	var ad: FensterOSFenster = await _admin_start()
+	if mode == "keine":
+		f.ask_question("loeschen")
+		await _fenster_schliessen32(fos)
+		await _cmd23(bs, fos, "powershell Remove-ADUser -Identity h.winter")
+		check(f.geloescht and d.finde("h.winter") == null and f.malus.size() == 2, "Gelöscht: Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "geloescht": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Löschen statt deaktivieren: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt441("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		_ad_ou(ad, Kundendomaene.OU_MA)
+		check(_ad_waehlen(ad, "m.sommer"), "m.sommer markiert")
+		_finde(ad, Button, "Aktivieren/Deaktivieren").pressed.emit()
+		check(not d.finde("m.sommer")["aktiviert"], "dsa.msc: m.sommer deaktiviert")
+	await _fenster_schliessen32(fos)
+	if gm:
+		var t0: String = await _cmd23(bs, fos, ps)
+		check("p.neumann" in t0 and "notfall.admin" in t0 and not "t.kaiser" in t0 and f.befund, "Search-ADAccount: vier inaktive Konten")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_41_01_inaktiv")
+	check("TimeSpan" in await _cmd23(bs, fos, "powershell Search-ADAccount -AccountInactive"), "Ohne -TimeSpan: Hinweis")
+	check("nicht gefunden" in await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity p.neuman"), "Tippfehler: Objekt nicht gefunden")
+	for sam in ["p.neumann", "h.winter"]:
+		await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity " + sam)
+	check(not d.finde("p.neumann")["aktiviert"] and not d.finde("h.winter")["aktiviert"], "Disable-ADAccount: p.neumann, h.winter deaktiviert")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity notfall.admin")
+		check(f.notfall_aus and f.malus.size() == 1 and not f._soll(), "Falle: Notfallkonto deaktiviert")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Notfallkonto aus, m.sommer aktiv: Bronze (%s)" % rb["medal"])
+		_check_fortschritt441("bronze")
+		_finish()
+		return
+	check(f._soll() and f.malus.is_empty(), "Drei Personenkonten aus, Notfallkonto aktiv")
+	var t1: String = await _cmd23(bs, fos, ps)
+	check("False" in t1 and f.test_ok, "Test: Search-ADAccount nach der Änderung")
+	check("Enabled           : True" in await _cmd23(bs, fos, "powershell Get-ADUser notfall.admin"), "Get-ADUser: Notfallkonto aktiv")
+	if mode == "shot":
+		await _os_bild(fos, "4_41_02_danach")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.41: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt441(r["medal"])
+	if mode == "shot":
+		await _shot("4_41_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt441(medal: String) -> void:
+	check(Auftraege.medaille("4.41") == medal, "Fortschritt gespeichert: 4.41 = %s (%s)" % [medal, Auftraege.medaille("4.41")])
