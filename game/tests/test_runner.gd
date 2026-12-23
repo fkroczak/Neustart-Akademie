@@ -581,6 +581,25 @@ func _run() -> void:
 	bs.taste(KEY_ESCAPE, true)
 	bs.taste(KEY_ESCAPE, false)
 	check(not fos.winx_offen, "Esc schließt das Schnellmenü")
+	# Start-Knopf und Ein/Aus in der Taskleiste (ohne Windows-Taste bedienbar)
+	var start_knopf: Button = fos._leiste_mitte.get_child(0)
+	start_knopf.pressed.emit()
+	check(fos.start_offen, "Klick auf den Start-Knopf öffnet das Startmenü")
+	await get_tree().process_frame
+	check(fos._start.position.y + fos._start.size.y <= FensterOS.HOEHE - FensterOS.LEISTE, "Startmenü passt über die Taskleiste (unten %d)" % int(fos._start.position.y + fos._start.size.y))
+	start_knopf.pressed.emit()
+	check(not fos.start_offen, "Zweiter Klick auf Start schließt das Startmenü")
+	var rechts := InputEventMouseButton.new()
+	rechts.button_index = MOUSE_BUTTON_RIGHT
+	rechts.pressed = true
+	start_knopf.gui_input.emit(rechts)
+	check(fos.winx_offen, "Rechtsklick auf Start öffnet das Schnellmenü")
+	fos.menues_schliessen()
+	fos._power_knopf.pressed.emit()
+	check(fos.power_offen and fos._power.visible and not fos.start_offen, "Ein/Aus in der Taskleiste öffnet das Energiemenü")
+	check(fos._power.position.y + fos._power.size.y <= FensterOS.HOEHE - FensterOS.LEISTE, "Energiemenü steht über der Taskleiste")
+	fos._power_knopf.pressed.emit()
+	check(not fos._power.visible, "Zweiter Klick auf Ein/Aus schließt das Energiemenü")
 	bs.kuerzel(KEY_R)
 	check("run" in fos.offene_fenster(), "Win+R öffnet „Ausführen“")
 	bs.tippen("gibtsnicht")
@@ -1418,6 +1437,12 @@ func _screenshots() -> void:
 	await _os_bild(fos, "16i_os_start")
 	bsm.taste(KEY_ESCAPE, true)
 	bsm.taste(KEY_ESCAPE, false)
+	fos.power_umschalten(true)
+	await _os_bild(fos, "16j_os_ein_aus")
+	await wait(0.3)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("16k_bildschirm_ein_aus.png"))
+	fos.menues_schliessen()
 	Game.hud.bildschirm.verlassen()
 	# Hilfe (H) muss auch in kleinen Fenstern ganz aufs Bild passen
 	Game.hud.show_help(true)
