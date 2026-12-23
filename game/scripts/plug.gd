@@ -251,6 +251,8 @@ func get_inspect_text() -> String:
 	var t := label_text
 	if cable != null and cable.has_meta("aufdruck"):
 		t += "\nAufdruck am Kabel: " + str(cable.get_meta("aufdruck"))
+		if cable.has_meta("zustand"):
+			t += "\nZustand: " + str(cable.get_meta("zustand"))
 		if Game.fall and Game.fall.has_method("kabel_gelesen"):
 			Game.fall.kabel_gelesen(cable)
 	if state == "plugged":

@@ -432,6 +432,8 @@ func ist_gebaut(app: String) -> bool:
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.app != null
 	if app in ["intranet", "inetmgr"]:
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.web != null
+	if app == "srvfsrm":
+		return FensterAD.verfuegbar() and Kundendomaene.aktiv.kontingent != null
 	if app == "registrar":
 		return FensterAD.verfuegbar() and Kundendomaene.aktiv.maildns != null
 	if app == "ablage":

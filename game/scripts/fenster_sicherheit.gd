@@ -56,18 +56,31 @@ static func oeffnen(os) -> FensterOSFenster:
 ## Abschnitt „Autostart-Apps“ für den Task-Manager.
 static func autostart_bereich(os, v: VBoxContainer) -> void:
 	var a = _adware(os)
-	var zeilen: Array = a.autostart if a != null else [["Kronwerk Tools", "Kronwerk", "Aktiviert", "Niedrig"]]
+	var fall_liste: bool = Game.fall != null and Game.fall.has_method("autostart_apps")
+	var zeilen: Array = [["Kronwerk Tools", "Kronwerk", "Aktiviert", "Niedrig"]]
+	if fall_liste:
+		zeilen = Game.fall.autostart_apps()
+	elif a != null:
+		zeilen = a.autostart
 	v.add_child(FensterKonsolen._label("Autostart-Apps", 14, AKZENT))
 	var t := FensterKonsolen._tabelle(["Name", "Herausgeber", "Status", "Startauswirkung"], zeilen, [260, 200, 120, 140])
-	t.custom_minimum_size = Vector2(0, 110)
-	var aus := FensterOSFenster.knopf("Deaktivieren")
-	aus.pressed.connect(func():
+	t.custom_minimum_size = Vector2(0, 110 if zeilen.size() <= 4 else 230)
+	var setzen := func(an: bool):
 		var it := t.get_selected()
 		if it == null:
 			return
 		Game.add_time(5)
-		it.set_text(2, "Deaktiviert")
-		if a != null:
-			a.autostart_deaktivieren(it.get_text(0)))
+		it.set_text(2, "Aktiviert" if an else "Deaktiviert")
+		if fall_liste:
+			Game.fall.autostart_setzen(it.get_text(0), an)
+		elif a != null and not an:
+			a.autostart_deaktivieren(it.get_text(0))
+	var aus := FensterOSFenster.knopf("Deaktivieren")
+	aus.pressed.connect(setzen.bind(false))
+	var knoepfe: Array = [aus]
+	if fall_liste:
+		var an := FensterOSFenster.knopf("Aktivieren")
+		an.pressed.connect(setzen.bind(true))
+		knoepfe.append(an)
 	v.add_child(t)
-	v.add_child(FensterKonsolen._knopfleiste([aus]))
+	v.add_child(FensterKonsolen._knopfleiste(knoepfe))

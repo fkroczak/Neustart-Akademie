@@ -366,9 +366,37 @@ static func _ziel(ziel: String, d: Dictionary) -> Array:
 	return []
 
 
+const HOSTS_PFAD := "C:\\Windows\\System32\\drivers\\etc\\hosts"
+const HOSTS_STANDARD := "# Hosts-Datei von Fenster OS\n#\n# Ordnet Hostnamen IP-Adressen zu. Einträge hier gehen dem DNS vor.\n# Jede Zeile: IP-Adresse, mindestens ein Leerzeichen, Hostname.\n# Kommentare beginnen mit #.\n#\n# localhost wird vom DNS selbst aufgelöst.\n#    127.0.0.1       localhost\n#    ::1             localhost\n"
+
+
+static func hosts_text(pc) -> String:
+	var h: String = str(pc.get("hosts_datei")) if pc != null and pc.get("hosts_datei") != null else ""
+	return h if h != "" else HOSTS_STANDARD
+
+
+## IP-Adresse aus der Hosts-Datei für einen Namen, sonst "" (5.12).
+static func hosts_ip(pc, name: String) -> String:
+	var n := name.to_lower()
+	for zeile in hosts_text(pc).split("\n"):
+		var z := zeile.get_slice("#", 0).strip_edges().replace("\t", " ")
+		if z == "":
+			continue
+		var teile := Array(z.split(" ", false))
+		if teile.size() >= 2 and str(teile[0]).is_valid_ip_address():
+			for t in teile.slice(1):
+				if str(t).to_lower() == n:
+					return str(teile[0])
+	return ""
+
+
 static func ping(pc, ziel: String) -> String:
 	var d := ip_daten(pc)
 	var r := _ziel(ziel, d)
+	var h := hosts_ip(pc, ziel) if not ziel.is_valid_ip_address() else ""
+	if h != "":
+		# Hosts-Datei geht dem DNS vor (5.12); eine alte Adresse antwortet nicht mehr
+		r = [h, "server" if h == "10.20.0.10" else ("alt" if h.begins_with("10.") else "internet")]
 	if not ziel.is_valid_ip_address() and Game.fall and Game.fall.has_method("ping_name"):
 		Game.fall.ping_name(ziel.to_lower(), not r.is_empty(), r[1] if not r.is_empty() else "")
 	if r.is_empty():
@@ -400,6 +428,8 @@ static func ping(pc, ziel: String) -> String:
 			erreichbar = int(d.get("vlan", 0)) == 20 and Game.net.drucker.erreichbar(ip)
 		"server":
 			erreichbar = int(d.get("vlan", 0)) == 20   # Gäste-VLAN darf nicht auf den Werkstatt-Server
+		"alt":
+			erreichbar = false   # Adresse aus der Hosts-Datei: der alte Server ist abgeschaltet
 		"internet":
 			erreichbar = Game.net.uplink_ok()
 			zeit = "=12ms"

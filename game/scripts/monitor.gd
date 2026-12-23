@@ -230,11 +230,23 @@ func refresh(pc) -> void:
 						st = "nosignal"
 					"erweitert":
 						st = "erweitert"
+	# Kabel mit Wackelkontakt (6.13, Cable-Meta "wackel"): alle 30 s Spielzeit gut 3 s kein Signal
+	if src != null and st != "nosignal" and _aussetzer(src[0]):
+		st = "nosignal"
 	if st == "desktop" and Game.net:
 		inp += "|" + Game.net.status_short(pc)
 	artefakte = art and st in ["post", "bios", "boot", "desktop"]
 	unschaerfe = pc.bild_unschaerfe(src[1], self) if st == "desktop" and pc != null and pc.has_method("bild_unschaerfe") else []
 	_set_screen(st, inp)
+
+
+func _aussetzer(p: Port) -> bool:
+	if p.plug == null or p.plug.cable == null or not p.plug.cable.has_meta("wackel") or Game.fall == null:
+		return false
+	var aus := fmod(Game.fall.game_time, 30.0) < 3.2
+	if aus and Game.fall.has_method("bild_aussetzer"):
+		Game.fall.bild_aussetzer(p.plug.cable)
+	return aus
 
 
 ## Native Auflösung des Panels: nur sie wird ohne Skalierung (scharf) dargestellt.

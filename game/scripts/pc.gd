@@ -254,6 +254,7 @@ var gw_fest := "10.20.0.1"   ## Standardgateway bei fester IPv4-Adresse (5.8); r
 var aufloesung := ""   ## eingestellte Bildschirmauflösung in Fenster OS, leer = empfohlen (native des Monitors), 6.9
 var vga_schatten := false   ## analoges VGA-Signal über ein schlechtes Kabel: Geisterbild (6.9)
 var uhr_versatz := 0   ## Abweichung der Systemuhr in Sekunden (ohne Zeitsynchronisierung, 4.23); Taskleiste und time /t
+var hosts_datei := ""   ## Inhalt der Hosts-Datei, leer = Standard ohne Einträge (5.12); Einträge gehen vor DNS
 
 
 ## Was ein Monitor bei laufendem Desktop zeigt: "haupt" (Desktop), "erweitert" (zweiter Teil des Desktops), "aus".

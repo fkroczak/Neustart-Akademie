@@ -62,6 +62,8 @@ var raeume := {}
 ## Bedingter Zugriff: [{name, ausnahmen: [upn], status: "Nur Bericht" | "Ein" | "Aus"}]
 var ca: Array = []
 var ca_lizenz := false
+## Quarantäne und gesperrte Absender (4.37), sonst null
+var mailschutz: KundenMailschutz = null
 const CA_STATUS := ["Nur Bericht", "Ein", "Aus"]
 
 
@@ -160,6 +162,36 @@ func zugriff_setzen(postfach: String, upn: String, voll: bool, senden: bool) -> 
 			l.erase(u)
 	Game.add_time(Peripherie.eingabe_zeit(20))
 	_log("Postfachberechtigung", u, "%s: Vollzugriff %s, Senden als %s" % [postfach, "ja" if voll else "nein", "ja" if senden else "nein"])
+
+
+## Gesendete Elemente eines freigegebenen Postfachs (4.35): Ab Werk landet eine Mail, die als (oder im Auftrag von)
+## dem Postfach gesendet wurde, nur in den Gesendeten Elementen des Absenders. Mit den Schaltern liegt zusätzlich
+## eine Kopie in den Gesendeten Elementen des freigegebenen Postfachs.
+func gesendet_kopie(postfach: String, als: bool, auftrag: bool) -> void:
+	var p: Dictionary = freigegeben[postfach]
+	p["kopie_als"] = als
+	p["kopie_auftrag"] = auftrag
+	Game.add_time(Peripherie.eingabe_zeit(20))
+	_log("Gesendete Elemente", p["adresse"], "Kopie bei „Senden als“: %s, bei „Senden im Auftrag“: %s" % ["ja" if als else "nein", "ja" if auftrag else "nein"])
+
+
+## Testmail eines Mitglieds als freigegebenes Postfach (4.35). Ohne „Senden als“ weist der Server ab (550 5.7.60).
+func testmail_als(postfach: String, upn: String) -> String:
+	var p: Dictionary = freigegeben[postfach]
+	var u := upn.to_lower()
+	if not "@" in u:
+		u += "@" + MANDANT
+	Game.add_time(Peripherie.eingabe_zeit(40))
+	var r: String
+	if not u in p["senden_als"]:
+		r = "Unzustellbar: 550 5.7.60 SMTP; Client does not have permissions to send as this sender.\n%s darf nicht als %s senden (Berechtigung „Senden als“ fehlt)." % [u, p["adresse"]]
+	else:
+		r = "Zugestellt an testpostfach@extern-test.de, Absender %s.\nKopie in „Gesendete Elemente“: %s" % [p["adresse"], u.get_slice("@", 0)]
+		r += (" und %s" % p["adresse"]) if p.get("kopie_als", false) else (" (nicht im Postfach %s)" % p["adresse"])
+	_log("Testmail als", p["adresse"], "von %s: %s" % [u, r.get_slice("\n", 0)])
+	if Game.fall and Game.fall.has_method("testmail_als"):
+		Game.fall.testmail_als(postfach, u, r)
+	return r
 
 
 ## MFA: „App“ (registriert), „neu“ (Registrierung bei der nächsten Anmeldung), „aus“ (ausgenommen, unsicher).

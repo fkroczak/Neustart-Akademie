@@ -59,6 +59,7 @@ var gpos: Dictionary = {}
 var app: KundenAppServer = null  ## Anwendungsserver SRV-APP01 (Auftrag 4.13), sonst null
 var dateien: KundenDateien = null  ## Freigabe \\SRV-DC01\Ablage mit Schattenkopien (Auftrag 4.15), sonst null
 var web: KundenWeb = null  ## Intranet auf SRV-APP01 mit HTTPS-Zertifikat (Auftrag 4.24), sonst null
+var kontingent: KundenKontingent = null  ## Kontingente des Ressourcen-Managers auf SRV-DC01 (Auftrag 4.34), sonst null
 var maildns: KundenMailDns = null  ## öffentliche Zone der Zweitdomäne berg-partner.de beim Registrar (Auftrag 4.33), sonst null
 
 
