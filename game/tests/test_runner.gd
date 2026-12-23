@@ -216,6 +216,8 @@ func _ready() -> void:
 		_run611.call_deferred()
 	elif Game.auftrag == "6.12":
 		_run612.call_deferred()
+	elif Game.auftrag == "6.13":
+		_run613.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -13980,6 +13982,94 @@ func _check_fortschritt428(medal: String) -> void:
 
 
 # ---------------------------------------------------------------- Auftrag 6.12 „Bildschirm dunkel, aber der PC läuft“
+
+# ---------------------------------------------------------------- Auftrag 6.13 „Bildschirm wird immer wieder kurz schwarz“
+
+## Spielzeit vorspulen, bis der Monitor im gewünschten Zustand ist (Aussetzer alle 30 s).
+func _bis_signal613(m: Monitor, pc: OfficePC, schwarz: bool) -> bool:
+	for i in 40:
+		Game.fall.add_time(1.0)
+		m.refresh(pc)
+		if m.shown.begins_with("nosignal") == schwarz:
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _run613() -> void:
+	await wait(0.3)
+	var f: Fall613 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var m: Monitor = wb.monitor
+	var pc: OfficePC = Game.pc
+	var kk: Cable = f.kundenkabel
+	check(f is Fall613 and kk != null and kk.has_meta("wackel") and kk.plug_a.port == pc.port("dp"), "Auftrag 6.13: Kundenkabel mit Wackelkontakt am DP-Ausgang")
+	for q in Fall613.FRAGEN_613:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC startet bis zum Desktop")
+	await wait(1.0)
+	if mode == "keine":
+		f.ask_question("monitor")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan, Treiber behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt613("keine")
+		_finish()
+		return
+	if mode == "shot":
+		Game.speed = 1.0   # Aufnahme mitten im Aussetzer
+	check(await _bis_signal613(m, pc, true) and f.aussetzer_kunde, "Aussetzer mit dem Kundenkabel: „Kein Signal“")
+	if mode == "shot":
+		await _shot_monitor612("6_13_01_aussetzer")
+		Game.speed = Game.FAST
+	check(await _bis_signal613(m, pc, false) and m.shows_desktop(), "Nach gut 3 s wieder Bild")
+	if gm:
+		var t: String = kk.plug_a.get_inspect_text()
+		check("geknickt" in t and f.kabel_geprueft, "Nahansicht: Kabel am Stecker geknickt")
+	kk.plug_a.pull_out(null)
+	kk.plug_b.pull_out(null)
+	var dp: Cable = wb.cables["dp"]
+	check(pc.port("dp").try_insert(dp.plug_a) and m.port_by_type("dp").try_insert(dp.plug_b), "DP-Kabel der Werkbank angeschlossen")
+	check(f._behoben(), "Monitor am Werkstattkabel")
+	if mode == "bronze":
+		pc.request_shutdown()
+		check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Gegenprobe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt613("bronze")
+		_finish()
+		return
+	var schwarz := false
+	for i in 130:
+		f.add_time(1.0)
+		m.refresh(pc)
+		schwarz = schwarz or m.shown.begins_with("nosignal")
+		await get_tree().process_frame
+	check(not schwarz and f._gegenprobe(), "Gegenprobe: zwei Minuten ohne Aussetzer (%d s)" % int(f.stabil))
+	pc.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt613(r["medal"])
+	if mode == "shot":
+		await _shot("6_13_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt613(medal: String) -> void:
+	check(Auftraege.medaille("6.13") == medal, "Fortschritt gespeichert: 6.13 = %s (%s)" % [medal, Auftraege.medaille("6.13")])
+
 
 func _run612() -> void:
 	await wait(0.3)
