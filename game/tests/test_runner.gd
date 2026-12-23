@@ -1771,7 +1771,10 @@ func _run13() -> void:
 		await _shot13_innen()
 	elif mode == "gold":
 		await _pc_hinlegen_test(pc)
-	pc.eps_einrasten()
+	if gm:
+		await _check_stecker_fein(f, pc)
+	else:
+		pc.eps_einrasten()
 	check(pc.eps_sitzt, "EPS-Stecker eingerastet")
 	if mode == "bronze":
 		pc.press_power()
@@ -1923,6 +1926,79 @@ func _pc_hinlegen_test(pc: GamingPC) -> void:
 
 # ---------------------------------------------------------------- Auftrag 1.4
 
+## Feinarbeit an den Stromsteckern (1.3 gold/shot): EPS aus der Schräglage eindrücken, dann EPS, ATX und
+## 12V-2x6 je einmal mit Rastnase abziehen und richtig herum wieder aufsetzen. Zeit danach zurückgesetzt.
+func _check_stecker_fein(f: Fall1, pc: GamingPC) -> void:
+	var se: SteckerAnsicht = pc.stecker_ansicht["eps"]
+	check(pc.stecker_ansicht.size() == 3 and se.zustand() == "halb", "Stecker-Feinarbeit: EPS steht schief (aufgesetzt)")
+	check((pc._eps_mesh.get_parent() as Clickable).supports_hold and "halten: Feinarbeit" in (pc._eps_mesh.get_parent() as Clickable).get_prompt(null), "EPS: [E] halten öffnet die Feinarbeit")
+	var fa := se.nahansicht()
+	await wait(0.2)
+	check(fa != null and Feinarbeit.aktiv() == fa, "Stecker-Feinarbeit geöffnet")
+	if mode == "shot":
+		await _shot("1_3_10_eps_fein")
+	check(se.stecker_e() and pc.eps_sitzt and se.zustand() == "fest", "EPS bis zum Klick eingedrückt")
+	fa.schliessen()
+	await wait(0.1)
+	var zeit: float = f.game_time
+	for n in ["eps", "atx", "gpu"]:
+		var sa: SteckerAnsicht = pc.stecker_ansicht[n]
+		var fn := sa.nahansicht()
+		await wait(0.15)
+		check(sa.zustand() == "fest", "%s steckt" % n)
+		check(not sa.stecker_e() and sa.zustand() == "fest", "%s: ohne Rastnase lässt er sich nicht abziehen" % n)
+		check(sa.rastnase() and sa.stecker_e() and sa.zustand() == "ab", "%s: Rastnase gedrückt, abgezogen" % n)
+		check(not sa.stecker_e() and sa.zustand() == "ab", "%s: verdreht passt er nicht (Codierung)" % n)
+		if mode == "shot" and n == "atx":
+			await wait(0.2)
+			await _shot("1_3_11_atx_ab")
+		check(sa.umdrehen() and sa.stecker_e() and sa.zustand() == "halb", "%s: richtig herum aufgesetzt, noch nicht eingerastet" % n)
+		if mode == "shot" and n == "gpu":
+			await wait(0.2)
+			await _shot("1_3_12_gpu_halb")
+		check(sa.stecker_e() and sa.zustand() == "fest", "%s: bis zum Klick eingedrückt" % n)
+		fn.schliessen()
+		await wait(0.1)
+	check(pc.verkabelung.offen().is_empty(), "Alle Stromstecker stecken wieder")
+	f.game_time = zeit
+
+
+## Feinarbeit an den DIMM-Steckplätzen: loser Riegel B2 an der offenen Klammer eindrücken; mit `zyklus`
+## zusätzlich A2 aus- und verdreht wieder einsetzen, nur ein Ende drücken (= lose), dann das zweite.
+func _check_ram_fein(pc: GamingPC, zyklus: bool) -> void:
+	var ra: RamAnsicht = pc.ram_ansicht
+	check(ra != null and ra.opener.collision_layer & 1 != 0, "RAM-Feinarbeit: Zugang über die DIMM-Leiste")
+	var fa := ra.nahansicht()
+	await wait(0.2)
+	check(fa != null and Feinarbeit.aktiv() == fa and Game.player.camera.fov < 50.0, "RAM-Feinarbeit geöffnet (Kamera nah)")
+	check(ra.klammer_offen["B2:oben"] and not ra.klammer_offen["B2:unten"], "B2: obere Halteklammer offen, untere zu")
+	check("schief" in ra.fein_status(), "Status: B2 steht schief")
+	if mode == "shot":
+		await _shot("1_4_10_ram_fein")
+	check(not ra.druecken("B2", "unten") and pc.ram_lose == ["B2"], "Unteres Ende sitzt schon – drücken ändert nichts")
+	check(ra.druecken("B2", "oben") and pc.ram_lose.is_empty() and not ra.klammer_offen["B2:oben"], "B2 oben eingedrückt: Klammer klickt, Riegel sitzt")
+	if zyklus:
+		ra.klammer("A2", "oben")
+		check(pc.ram_lose.has("A2") and pc.ram_zustand["A2"] == "ok", "Eine Klammer offen: Riegel A2 hebt sich an einem Ende")
+		ra.klammer("A2", "unten")
+		check(ra.aufgesetzt.has("A2") and pc.ram_zustand["A2"] == "ab" and not pc.ram_lose.has("A2"), "Beide Klammern offen: Auswerfer hebt A2 aus")
+		check(ra.herausnehmen("A2") and pc.ram_ablage.size() == 1, "A2 herausgenommen und auf die Matte gelegt")
+		check(not ra.ansetzen("A1") and ra.hand == "", "Ohne Riegel in der Hand kein Ansetzen")
+		check(ra.nehmen("ablage") and not ra.ansetzen("A1") and ra.hand == "ok", "A1 lehnt ab: laut Handbuch A2 und B2")
+		check(ra.ansetzen("A2") and ra.aufgesetzt["A2"]["verdreht"], "Riegel verdreht aufgesetzt (Kerbe trifft den Steg nicht)")
+		check(not ra.druecken("A2", "oben") and ra.aufgesetzt.has("A2"), "Verdrehter Riegel lässt sich nicht eindrücken")
+		ra.umdrehen("A2")
+		check(ra.druecken("A2", "unten") and pc.ram_lose.has("A2") and pc.ram_zustand["A2"] == "ok", "Nur unten gedrückt: Riegel steht schief, Klammer oben offen")
+		if mode == "shot":
+			await wait(0.2)
+			await _shot("1_4_11_ram_schief")
+		check(ra.druecken("A2", "oben") and pc.ram_lose.is_empty(), "Oben nachgedrückt: A2 eingerastet")
+		check(not ra.klammer_offen["A2:oben"] and not ra.klammer_offen["A2:unten"], "Beide Halteklammern von A2 zu")
+	fa.schliessen()
+	await wait(0.2)
+	check(Feinarbeit.aktiv() == null and Game.player.camera.fov > 60.0, "RAM-Feinarbeit geschlossen, Kamera zurück")
+
+
 func _run14() -> void:
 	await wait(0.3)
 	var f: Fall14 = Game.fall
@@ -1981,7 +2057,10 @@ func _run14() -> void:
 		await _shot14_ram()
 	pc.ram_einrasten("A2")
 	check(pc.ram_lose == ["B2"], "A2 sitzt bereits fest")
-	pc.ram_einrasten("B2")
+	if mode == "bronze":
+		pc.ram_einrasten("B2")
+	else:
+		await _check_ram_fein(pc, mode == "silber" or mode == "shot")
 	check(pc.ram_lose.is_empty(), "Riegel in B2 eingerastet")
 	if mode == "bronze":
 		pc.press_power()
@@ -2135,6 +2214,8 @@ func _run15() -> void:
 			esd.umschalten()
 	if mode == "silber" or mode == "shot":
 		await _sockel15(f, pc)
+	if gm:
+		await _cpu_fein15(f, pc, esd)
 	check(pc.paste_minispiel() == null and not Game.hud.is_modal(), "Ohne Isopropanol öffnet das Minispiel nicht")
 	f.werkzeug_nehmen("Isopropanol 99,9 %")
 	f.werkzeug_nehmen("Wärmeleitpaste")
@@ -2223,14 +2304,46 @@ func _paste_minispiel15(pc: GamingPC) -> void:
 				s.wischen(x, y, 1.0, true)
 	a._boden()
 	check(s.rueckstand() < 0.02 and s.boden_sauber, "Mit Isopropanol sauber (%.1f %%), Kühlerboden abgewischt" % (s.rueckstand() * 100))
+	a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+	check(a.modus_auftrag == "frei", "Auftragen beginnt im freien Modus ohne Vorlagen")
+	a.auftrag_modus("test")
+	a.menge = 0.2
+	a.vergleich_starten()
+	check(a.vergleich_laeuft(), "Mustervergleich läuft im Hintergrund")
+	var bis := Time.get_ticks_msec() + 90000
+	while a.vergleich_laeuft() and Time.get_ticks_msec() < bis:
+		await get_tree().process_frame
+	var q := {}
+	for r in a.vergleich:
+		q[r.art] = r.qualitaet
+	check(q.size() == Waermeleitpaste.MUSTER.size(), "Alle %d Muster getestet" % q.size())
+	check(q.get("ring", 100.0) < 86.0 and q.get("x", 0.0) >= 94.0 and q.get("punkt", 0.0) >= 86.0, "Vergleich: X %d %%, Punkt %d %%, Ring %d %%" % [roundi(q.get("x", 0.0)), roundi(q.get("punkt", 0.0)), roundi(q.get("ring", 0.0))])
+	check(s.volumen() < 0.01, "Mustertest lässt die eigene CPU unverändert")
 	if mode == "shot":
-		a.muster("x")
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		a.muster_zeigen("ring")
 		await wait(0.3)
-		await _shot("1_5_05_paste_x")
-		a._abwischen()
-	else:
-		a.schritt_waehlen(WaermeleitpasteAnsicht.AUFTRAGEN)
+		await _shot("1_5_05_muster_test")
+	a.auftrag_modus("frei")
+	a._werkzeug("spatel")
+	a._schicht(0.05)
+	s.deponieren(0, -14, 85.0, 1.5)
+	var ladung := 0.0
+	for y in range(-17, 18, 4):
+		ladung = s.spachteln(Vector2(-19, y - 3), Vector2(-19, y + 1), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+		ladung = s.spachteln(Vector2(-19, y), Vector2(19, y), ladung, a.schicht, Waermeleitpaste.SPATEL_BREITE)
+	s.spatel_absetzen(Vector2(0, 18), ladung)
+	var bedeckt := 0
+	for i in s.h.size():
+		if Waermeleitpaste.IHS[i] and s.h[i] > 0.03:
+			bedeckt += 1
+	check(float(bedeckt) / Waermeleitpaste.IHS_N > 0.8 and absf(s.volumen() - 85.0) < 1.0, "Spatel verteilt frei: %d %% des Deckels, Menge bleibt %d mm³" % [roundi(100.0 * bedeckt / Waermeleitpaste.IHS_N), roundi(s.volumen())])
+	if mode == "shot":
+		a._maus = Vector2(6, 2)
+		a._werte()
+		a._schmutz = true
+		await wait(0.3)
+		await _shot("1_5_05_frei_spatel")
+	a._abwischen()
 	a.menge = 0.2
 	a.muster("x")
 	check(absf(s.gramm() - 0.2) < 0.005, "X mit 0,2 g aufgetragen (%.3f g)" % s.gramm())
@@ -2650,6 +2763,59 @@ func _shot_verkabelung(pc: GamingPC, name: String, alle: bool) -> void:
 
 
 ## CPU aus- und einbauen, verbogene Sockel-Pins prüfen und richten (1.5 silber). Zeit zählt nicht zur Richtzeit.
+## Feinarbeit am CPU-Sockel (1.5 gold/shot): Hebel, Rahmen, CPU heraus, verdreht einlegen (Pins verbiegen),
+## Lupe und Pinzette, richtig ausgerichtet einlegen. Zeit und Schadenskasse danach zurückgesetzt.
+func _cpu_fein15(f: Fall15, pc: GamingPC, esd: EsdArmband) -> void:
+	var zeit: float = f.game_time
+	aim(Vector3(0.0, 0, 2.75), Vector3(0, 1, 3.6))
+	await wait(0.1)
+	if not EsdArmband.angelegt:
+		esd.umschalten()
+	Schadenskasse.zuruecksetzen()
+	var ca: CpuAnsicht = pc.cpu_ansicht
+	var so: CpuSockel = pc.sockel
+	check(ca.opener.collision_layer == 1, "Kühler ab: Zugang zur Sockel-Feinarbeit")
+	var fa := ca.nahansicht()
+	await wait(0.2)
+	check(fa != null and Feinarbeit.aktiv() == fa, "CPU-Feinarbeit geöffnet")
+	check(not ca.rahmen() and not ca.rahmen_offen, "Rahmen hängt am Hebel: erst Hebel lösen")
+	check(ca.hebel() and ca.rahmen() and ca.hebel_offen and ca.rahmen_offen, "Hebel gelöst, Rahmen geöffnet")
+	check(not ca.hebel() and ca.hebel_offen, "Hebel schließt nicht bei offenem Rahmen")
+	if mode == "shot":
+		await _shot("1_5_10_cpu_fein_offen")
+	check(ca.herausnehmen() and not pc.cpu_da and f.werkzeug.has("CPU (ausgebaut)"), "CPU an den Kanten herausgenommen")
+	check(ca.einlegen() and ca.lose and ca.lage != 0, "CPU eingelegt, aber verdreht (Dreieck nicht auf Dreieck)")
+	if mode == "shot":
+		await wait(0.2)
+		await _shot("1_5_11_cpu_verdreht")
+	ca.rahmen()
+	ca.hebel()
+	check(pc.cpu_da and so.pins_verbogen and Schadenskasse.summe() == 189, "Verdreht angedrückt: Pins verbogen, Schaden gemeldet")
+	ca.hebel()
+	ca.rahmen()
+	ca.herausnehmen()
+	f.werkzeug["Lupe"] = true
+	f.werkzeug["Pinzette"] = true
+	fa.werkzeug_waehlen("lupe")
+	ca._mitte_e()
+	check(so.gesehen, "Lupe in der Feinarbeit: verbogene Pins gesehen")
+	fa.werkzeug_waehlen("pinzette")
+	ca._mitte_e()
+	check(not so.pins_verbogen, "Pinzette in der Feinarbeit: Pins gerichtet")
+	fa.werkzeug_waehlen("hand")
+	ca.hand_lage = 1
+	ca.einlegen()
+	while ca.lage != 0:
+		ca.drehen()
+	ca.rahmen()
+	check(ca.hebel() and pc.cpu_da and not so.pins_verbogen and not ca.lose, "Dreieck auf Dreieck, Rahmen und Hebel zu: CPU sitzt")
+	check(not ca.hebel_offen and not ca.rahmen_offen, "Hebel im Haken, Rahmen zu")
+	fa.schliessen()
+	await wait(0.1)
+	Schadenskasse.zuruecksetzen()
+	f.game_time = zeit
+
+
 func _sockel15(f: Fall15, pc: GamingPC) -> void:
 	var zeit: float = f.game_time
 	Schadenskasse.zuruecksetzen()

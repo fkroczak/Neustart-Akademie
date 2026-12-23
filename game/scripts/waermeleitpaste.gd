@@ -15,6 +15,7 @@ const CA := C * C
 const PLATE := 22.0          ## halbe Kantenlänge des Kühlerbodens in mm
 const BLT := 0.03            ## Restschicht in mm, wenn alle Schrauben fest sind
 const DICHTE := 2.6          ## g/cm³ = mg/mm³
+const SPATEL_BREITE := 8.0   ## Klingenbreite des Spatels in mm
 const STUFEN := 8            ## halbe Umdrehungen je Federschraube bis fest
 const SCHRAUBEN := [Vector2(-25, -25), Vector2(25, -25), Vector2(25, 25), Vector2(-25, 25)]
 const DIES := [
@@ -24,6 +25,16 @@ const DIES := [
 ]
 const NOTCHES := [Vector2(-10, -1), Vector2(10, -1), Vector2(-10, 1), Vector2(10, 1)]   ## x-Mitte, Seite (oben/unten)
 const MUSTER := {"punkt": "Punkt", "fuenf": "Fünf Punkte", "linie": "Linie", "x": "X", "kreuz": "Kreuz +", "ring": "Ring", "flaeche": "Verstrichen"}
+## Kurzinfo je Muster für die Seite „Muster testen“
+const MUSTER_INFO := {
+	"punkt": "Ein erbsengroßer Punkt in der Mitte. Der Anpressdruck schiebt die Paste gleichmäßig nach außen, die Luft entweicht zum Rand. Einfach und fast immer gut – bei großen Deckeln bleiben die Ecken eher frei.",
+	"fuenf": "Ein Punkt in der Mitte und vier kleine darum. Deckt große Deckel bis in die Ecken ab. Sind die Punkte zu klein, bleiben zwischen ihnen Lücken.",
+	"linie": "Eine Linie längs über den Deckel. Passt zu länglichen Chips. Quer zur Linie muss die Paste weit fließen, die Ränder bleiben bei wenig Menge frei.",
+	"x": "Ein X von Ecke zu Ecke. Verteilt sich bis in die Ecken, die Luft kann zwischen den Armen nach außen entweichen. Bei AM5 mit mehreren Chips eine sehr gute Wahl.",
+	"kreuz": "Ein Plus aus zwei Linien. Ähnlich wie das X, die Ecken bleiben aber leichter frei.",
+	"ring": "Ein Kreis aus Paste. Beim Andrücken schließt der Ring die Luft in der Mitte ein – sie kann nicht entweichen und isoliert genau über den Chips. Nicht machen.",
+	"flaeche": "Vorher dünn mit dem Spatel verstrichen. Deckt sicher alles ab, braucht aber Übung: Riefen und zu dicke Stellen schließen beim Aufsetzen feine Luftblasen ein.",
+}
 
 static var IHS := PackedByteArray()
 static var NOTCH := PackedByteArray()
@@ -212,24 +223,41 @@ func absacken(runden: int) -> void:
 						h[j] += dd * 0.2
 
 
-## Spatel: trägt Paste über einer dünnen Schicht ab und legt sie dort ab, wo zu wenig ist.
-func spachteln(a: Vector2, b: Vector2, ladung: float) -> float:
+## Spatel: Klinge (breite mm quer zur Zugrichtung) schiebt Paste über der Schichtdicke vor sich her
+## und lässt dahinter eine Schicht der Dicke dicke (mm) liegen. Rückgabe: Paste an der Klinge (mm³).
+func spachteln(a: Vector2, b: Vector2, ladung: float, dicke: float = 0.06, breite: float = 6.0) -> float:
 	var L := a.distance_to(b)
-	var schritte := maxi(1, int(ceil(L / 0.5)))
-	var last := [ladung]
+	if L < 1e-4:
+		return ladung
+	var richtung := (b - a) / L
+	var quer := Vector2(-richtung.y, richtung.x)
+	var schritte := maxi(1, int(ceil(L / (C * 0.5))))
+	var last := ladung
 	for k in range(1, schritte + 1):
 		var p := a.lerp(b, float(k) / schritte)
-		_zellen(p.x, p.y, 2.5, func(i: int, w: float):
-			var lev := 0.06
-			if h[i] > lev:
-				var t := (h[i] - lev) * 0.6 * w
-				h[i] -= t
-				last[0] += t * CA
-			elif last[0] > 0.0:
-				var t := minf((lev - h[i]) * w, last[0] / CA * 0.08)
+		var zellen: Array = []
+		_zellen(p.x, p.y, breite / 2.0 + C, func(i: int, _w: float):
+			var r := Vector2(mm(i % N), mm(i / N)) - p
+			if absf(r.dot(quer)) <= breite / 2.0 and absf(r.dot(richtung)) <= C * 0.75:
+				zellen.append(i))
+		for i in zellen:
+			if h[i] > dicke:
+				last += (h[i] - dicke) * CA
+				h[i] = dicke
+		for i in zellen:
+			if last <= 0.0:
+				break
+			if h[i] < dicke:
+				var t := minf(dicke - h[i], last / CA)
 				h[i] += t
-				last[0] -= t * CA)
-	return last[0]
+				last -= t * CA
+	return last
+
+
+## Was noch an der Klinge hängt, bleibt beim Absetzen als Wulst an der Stelle p liegen.
+func spatel_absetzen(p: Vector2, ladung: float) -> void:
+	if ladung > 0.0:
+		deponieren(p.x, p.y, ladung, 1.2)
 
 
 func muster_auftragen(art: String, gramm_wert: float) -> void:
@@ -438,6 +466,31 @@ func ueber_kreuz_anziehen() -> void:
 	for t in 200:
 		if not schritt(6):
 			break
+
+
+## Schneller Vergleich: alle vier Schrauben gleichzeitig in halben Umdrehungen (für „Muster testen“).
+func vergleich_anziehen() -> void:
+	aufsetzen()
+	for r in STUFEN:
+		for k in 4:
+			schraube(k, 1)
+		for t in 60:
+			if not schritt(8):
+				break
+	for t in 200:
+		if not schritt(8):
+			break
+
+
+## Ein Muster auf sauberem Deckel testen: Menge in g, Ergebnis wie auswerten() plus "sim".
+static func muster_testen(art: String, gramm_wert: float) -> Dictionary:
+	var s := Waermeleitpaste.new()
+	s.muster_auftragen(art, gramm_wert)
+	s.vergleich_anziehen()
+	var r := s.auswerten()
+	r["sim"] = s
+	r["art"] = art
+	return r
 
 
 ## Bewertung: Chips zählen am meisten (quadratisch, halb bedeckt = Hitzenest), dazu Deckelfläche,

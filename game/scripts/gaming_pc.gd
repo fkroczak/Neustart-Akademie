@@ -55,6 +55,10 @@ var ram_zustand := {"A2": "ok", "B2": "ok"}
 var ram_ablage: Array = []     ## ausgebaute Riegel (Zustände), liegen auf der ESD-Matte
 var _ram_neu_benutzt := false
 var _riegel: Dictionary = {}
+var ram_ansicht: RamAnsicht = null   ## Feinarbeit an den DIMM-Steckplätzen
+var _atx_clk: Clickable = null
+var stecker_ansicht: Dictionary = {}   ## "atx"/"eps"/"gpu" -> SteckerAnsicht (Feinarbeit am Stecker)
+var cpu_ansicht: CpuAnsicht = null   ## Feinarbeit am CPU-Sockel (Hebel, Rahmen, Ausrichtung)
 var _ram_piep := false
 var _vga_piep := false
 ## Zusatzstrom der Grafikkarte (12V-2x6, Auftrag 2.5)
@@ -383,6 +387,8 @@ func _g_side() -> void:
 		riegel.on_alt = func(_p): _ram_r(slot_name)
 		riegel.inspect_cb = func(): return ("DIMM-Steckplatz %s – leer. Mit einem Riegel gehört er laut Handbuch in A2." % slot_name) if ram_zustand[slot_name] == "ab" else "Arbeitsspeicher DDR5, 16 GB, Steckplatz %s%s.\nDie Kerbe sitzt bei DDR5 fast mittig – DDR4 passt nicht hinein.\nZustand: %s\nOb ein Riegel Fehler hat, sieht man ihm nicht an: MemTest86+ und Ausschlussverfahren." % [slot_name, " (neu)" if ram_zustand[slot_name] == "neu" else "", "eingerastet, beide Halteklammern zu" if not ram_lose.has(slot_name) else "NICHT eingerastet – obere Halteklammer offen, Riegel steht schief im Slot"]
 		_riegel[sn] = riegel
+	ram_ansicht = RamAnsicht.new().setup(self)
+	interior.add_child(ram_ansicht)
 	# Grafikkarte: Platine liegt waagerecht, Kühler mit drei Lüftern zeigt nach unten
 	var gy := 0.262 - 1.5 * SLOT
 	var gpu := Node3D.new()
@@ -408,6 +414,12 @@ func _g_side() -> void:
 	interior.add_child(verkabelung)
 	verkabelung.baue(self, ix)
 	verkabelung.uebernehmen(_eps_mesh.get_parent(), gpu_strom.stecker_clickable())
+	var stecker_clk := {"atx": _atx_clk, "eps": _eps_mesh.get_parent(), "gpu": gpu_strom.stecker_clickable()}
+	for n in stecker_clk:
+		var sa := SteckerAnsicht.new().setup(self, n)
+		interior.add_child(sa)
+		sa.anhaengen(stecker_clk[n])
+		stecker_ansicht[n] = sa
 	# Netzteil-Abdeckung unten und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.1, GD - 0.008), Vector3(0, 0.054, 0), Color(0.09, 0.09, 0.1))
 	var plbl := Build.label(interior, "AERION", Vector3(GW / 2 - 0.005, 0.06, 0.0), 40, Color(0.5, 0.5, 0.55), 0.0005)
@@ -447,6 +459,7 @@ func _g_stecker(ix: float) -> void:
 	interior.add_child(netzteil)
 	netzteil.baue(self, ix)
 	netzteil.atx_stecker(atx, atx_mesh)
+	_atx_clk = atx
 	# NVMe-SSD und SATA-Festplatte mit Datenkabel (Auftrag 1.8)
 	speicher = Datentraeger.new()
 	interior.add_child(speicher)
@@ -487,6 +500,8 @@ func _g_kuehlung(ix: float) -> void:
 	sockel = CpuSockel.new()
 	interior.add_child(sockel)
 	sockel.baue(self, cpu.position + Vector3(-0.001, 0, 0))
+	cpu_ansicht = CpuAnsicht.new().setup(self)
+	interior.add_child(cpu_ansicht)
 	cpu.prompt_cb = func(_p): return _cpu_prompt()
 	cpu.on_interact = func(_p): paste_minispiel()
 	cpu.on_alt = func(_p):
