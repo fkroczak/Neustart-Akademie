@@ -95,6 +95,10 @@ static func lohn(richtzeit_min: float, medal: String) -> int:
 static func abrechnen(fall: Fall1, r: Dictionary) -> int:
 	var medal: String = r["medal"]
 	var l := lohn(fall.richtzeit() / 60.0, medal)
+	# Größere Laufkunden zahlen mehr (Ruf), Folgeangebote bringen mehr (Skill Beratung)
+	if fall is FallTages:
+		l = roundi(l * Ruf.lohn_faktor(int(fall.auftrag.get("stufe", 0))))
+	l = roundi(l * Skills.lohn_faktor())
 	if not fall is FallTages:
 		Auftraege.eintragen(fall.auftrag_id(), medal)
 	Tagesauftraege.einzahlen(l)

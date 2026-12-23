@@ -124,7 +124,7 @@ func _taste_e() -> void:
 				Game.msg("Dafür brauchst du einen neuen 120-mm-Lüfter – Schublade „Lüfter & Kühlung“.")
 				return
 			set_zustand("neu_lose")
-			Game.add_time(90)
+			Game.add_time(90, "schrauben")
 			Game.fall.log_event("Neuen 120-mm-PWM-Lüfter aufgeclipst (Luftrichtung zum Kühler)")
 			Game.msg("Neuer Lüfter mit den Drahtklammern am Kühler befestigt, Pfeil zeigt in die Lamellen. Jetzt das Kabel anstecken.")
 		"neu_lose", "cha_fan":
@@ -140,7 +140,7 @@ func _taste_r() -> void:
 				return
 			var war_defekt := zustand == "defekt"
 			set_zustand("ab")
-			Game.add_time(60)
+			Game.add_time(60, "schrauben")
 			Game.fall.log_event("CPU-Lüfter abgeclipst, Kabel von CPU_FAN abgezogen%s" % (" (Lager defekt)" if war_defekt else ""))
 			Game.msg("Kabel von CPU_FAN abgezogen, Drahtklammern gelöst, Lüfter abgenommen.%s" % (
 				" Das Lager hat deutlich Spiel – der Rotor wackelt." if war_defekt else ""))

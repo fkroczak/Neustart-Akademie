@@ -162,7 +162,7 @@ func cpu_einsetzen() -> void:
 		return
 	cpu = true
 	pc.cpu_eingesetzt(true)
-	Game.add_time(90)
+	Game.add_time(90, "schrauben")
 	if Game.fall:
 		Game.fall.log_event("CPU eingesetzt (Pin-1-Dreieck ausgerichtet, Hebel geschlossen)")
 	Game.msg("Hebel geöffnet, CPU an den Kanten gefasst, Dreieck auf Dreieck gelegt – ohne Druck. Andruckrahmen zu, Hebel eingerastet, Schutzkappe ab.")
@@ -191,7 +191,7 @@ func nvme_einsetzen() -> void:
 		return
 	nvme = true
 	pc.speicher.nvme_da = true
-	Game.add_time(60)
+	Game.add_time(60, "schrauben")
 	if Game.fall:
 		Game.fall.log_event("NVMe-SSD in M2_1 eingesetzt und verschraubt")
 	Game.msg("SSD schräg in M2_1 gesteckt, flach gedrückt und mit der M.2-Schraube gesichert.")
@@ -206,7 +206,7 @@ func gpu_einsetzen() -> void:
 		return
 	gpu = true
 	pc.gpu_eingebaut(true)
-	Game.add_time(150)
+	Game.add_time(150, "schrauben")
 	if Game.fall:
 		Game.fall.log_event("Grafikkarte in PCIe-x16 eingesetzt, an der Slotblende verschraubt")
 	Game.msg("Zwei Slotblenden entfernt, Karte gerade in den oberen PCIe-x16-Steckplatz gedrückt – Klick. Verschraubt. Der 12V-2x6 ist noch offen.")
@@ -217,7 +217,7 @@ func frontpanel_stecken() -> void:
 	if frontpanel or not _offen("fpanel"):
 		return
 	frontpanel = true
-	Game.add_time(45)
+	Game.add_time(45, "schrauben")
 	if Game.fall:
 		Game.fall.log_event("Frontpanel-Stecker an F_PANEL gesteckt")
 	Game.msg("Frontpanel-Sammelstecker an F_PANEL – Power-SW, Reset, Power-LED und HDD-LED laut Handbuch.")

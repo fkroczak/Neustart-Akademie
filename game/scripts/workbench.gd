@@ -26,6 +26,7 @@ var _eingabe := {}   ## "tastatur"/"maus" -> {dev, end, modell, form}
 var kabeltester: Kabeltester   ## Kabeltester auf der Matte (main.gd)
 var bootstick: Clickable   ## aktiver Boot-Stick in der Schublade „Peripherie“
 var _peripherie_lade: Drawer
+var _werkzeug_wand: Node3D   ## untere Reihe der Lochwand: gekaufte Werkzeuge (Werkzeuge)
 
 
 func setup(no_: int, monitor_def: Array) -> Workbench:
@@ -235,6 +236,10 @@ func _wall() -> void:
 		Build.cylinder(self, 0.06, 0.03, Vector3(0.35 + i * 0.16, pb_y + 0.18, D / 2 - 0.03), [Color(0.15, 0.35, 0.8), Color(0.9, 0.8, 0.1), Color(0.15, 0.15, 0.15)][i], true)
 	var crimp := Build.box(self, Vector3(0.05, 0.18, 0.015), Vector3(0.82, pb_y + 0.1, D / 2 - 0.025), Color(0.2, 0.2, 0.25))
 	crimp.rotation_degrees.z = 12
+	_werkzeug_wand = Node3D.new()
+	_werkzeug_wand.position = Vector3(0, pb_y - 0.04, D / 2 - 0.012)
+	add_child(_werkzeug_wand)
+	werkzeuge_zeigen()
 	var plate := Build.label(self, "%d" % no, Vector3(0.88, pb_y + 0.3, D / 2 - 0.013), 160, Color(0.3, 0.42, 0.58), 0.0012)
 	plate.rotation_degrees.y = 180
 	# Fachboden mit Lichtleiste darunter
@@ -453,3 +458,23 @@ func _spawn(kind: String, conn_a: String, lbl_a: String, col: Color, cable_col: 
 		c.plug_a.take(player)
 	Game.msg("%s entnommen." % ("Patchkabel" if kind == "patch" else "Kaltgerätekabel"))
 	return c
+
+
+## Hängt die gekauften Werkzeuge (Werkzeuge.KATALOG) in die untere Reihe der Lochwand.
+func werkzeuge_zeigen() -> void:
+	for c in _werkzeug_wand.get_children():
+		c.queue_free()
+	for i in Werkzeuge.KATALOG.size():
+		var w: Dictionary = Werkzeuge.KATALOG[i]
+		if not Werkzeuge.gekauft(w["id"]):
+			continue
+		var c := Clickable.new()
+		c.display_name = w["name"]
+		c.position = Vector3(-0.72 + i * 0.3, 0, 0)
+		_werkzeug_wand.add_child(c)
+		Werkzeuge.modell(c, w["id"])
+		Build.collider(c, Vector3(0.1, 0.24, 0.06), Vector3(0, -0.11, -0.03))
+		c.inspect_text = "%s\n%s\nWirkung: %s" % [w["name"], w["info"], w["effekt"]]
+		var name_: String = w["name"]
+		c.prompt_cb = func(_p): return "%s – [F] ansehen" % name_
+		c.on_interact = func(_p): Game.msg("%s hängt griffbereit an der Lochwand und wirkt von selbst." % name_)

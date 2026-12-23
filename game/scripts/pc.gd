@@ -487,10 +487,14 @@ func toggle_psu() -> void:
 
 
 func toggle_side() -> void:
+	if not side_open and has_power() and Skills.hat("elektro"):
+		# Skill Elektrosicherheit: erst stromlos machen, dann öffnen
+		Game.msg("Halt: Der PC hängt noch am Netz. Erst den Netzstecker ziehen, dann das Seitenteil öffnen.")
+		return
 	side_open = not side_open
 	side_mesh.visible = not side_open
 	interior.visible = side_open
-	Game.add_time(60 if side_open else 45)
+	Game.add_time(60 if side_open else 45, "schrauben")
 	if side_open:
 		Game.fall.on_case_opened()
 	else:

@@ -21,6 +21,9 @@ var menue_buttons: Dictionary = {}
 var tages_liste: VBoxContainer
 var tages_buttons: Array = []
 var kasse_label: Label
+var laufbahn_label: Label
+## Skillbaum über dem Menü (für Tests zugänglich)
+var skillbaum: Skillbaum
 var maus_regler: HSlider
 var laut_regler: HSlider
 var vollbild_box: CheckBox
@@ -116,13 +119,24 @@ func zeige(n: String) -> void:
 
 
 func _seite_start(sv: VBoxContainer) -> void:
-	var sp := Control.new()
-	sp.custom_minimum_size.y = 60
-	sv.add_child(sp)
+	# Laufbahn: Stufe, Ruf und Kasse
+	var lauf := HBoxContainer.new()
+	lauf.alignment = BoxContainer.ALIGNMENT_CENTER
+	lauf.add_theme_constant_override("separation", 14)
+	lauf.custom_minimum_size.y = 44
+	sv.add_child(lauf)
+	laufbahn_label = _label("Stufe %d  ·  %d XP  ·  Ruf" % [Skills.stufe(), Skills.xp()], 19, lauf, HUD.C_TEXT)
+	laufbahn_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var st := SterneAnzeige.new(Ruf.sterne(), 22)
+	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lauf.add_child(st)
+	var k := _label("·  Werkstattkasse %d €" % Tagesauftraege.kasse(), 19, lauf, HUD.C_TEXT)
+	k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for e in [["spielen", "Spiel starten", "Aufträge der Reihe nach spielen"],
 			["frei", "Freies Spiel", "Laufende Kundschaft aus allen bestandenen Aufträgen"],
 			["tages", "Tagesaufträge", "Drei Laufkunden, jeden Tag neu"],
 			["praktikum", "Praktikum", "Begleitende Aufgaben zur Praktikumsmappe"],
+			["skillbaum", "Skillbaum und Ruf", "Skillpunkte ausgeben, Ruf und Kundschaft ansehen (im Spiel: [K])"],
 			["einstellungen", "Einstellungen", "Maus, Lautstärke, Vollbild, Grafik"],
 			["beenden", "Beenden", ""]]:
 		var b := _button(e[1], sv)
@@ -138,6 +152,8 @@ func _seite_start(sv: VBoxContainer) -> void:
 		menue_buttons["frei"].text = "Freies Spiel (ab Bronze in 1.1)"
 	menue_buttons["tages"].pressed.connect(zeige.bind("tages"))
 	menue_buttons["praktikum"].pressed.connect(praktikum_oeffnen)
+	menue_buttons["skillbaum"].pressed.connect(skillbaum_oeffnen)
+	_skillbaum_text()
 	menue_buttons["einstellungen"].pressed.connect(zeige.bind("einstellungen"))
 	menue_buttons["beenden"].pressed.connect(func(): get_tree().quit())
 	var fill := Control.new()
@@ -397,6 +413,22 @@ func praktikum_oeffnen() -> void:
 	pm.beim_schliessen = func(): praktikum_screen = null
 	add_child(pm)
 	praktikum_screen = pm
+
+
+func skillbaum_oeffnen() -> void:
+	if skillbaum == null:
+		skillbaum = Skillbaum.new()
+		root.add_child(skillbaum)
+		skillbaum.geschlossen.connect(func():
+			_seiten["start"].get_parent().get_parent().visible = true
+			_skillbaum_text())
+	_seiten["start"].get_parent().get_parent().visible = false
+	skillbaum.oeffnen()
+
+
+func _skillbaum_text() -> void:
+	var f := Skills.punkte_frei()
+	menue_buttons["skillbaum"].text = "Skillbaum und Ruf" + ("  (%d Skillpunkt%s frei)" % [f, "" if f == 1 else "e"] if f > 0 else "")
 
 
 func _reset() -> void:

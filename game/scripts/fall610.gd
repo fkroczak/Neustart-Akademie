@@ -108,7 +108,7 @@ func fehler_einbauen(pc: OfficePC, c13: Plug) -> void:
 
 func accept_device() -> void:
 	ticket_created = true
-	add_time(Peripherie.eingabe_zeit(60))
+	Game.add_time(Peripherie.eingabe_zeit(60), "ticket")
 	last_line = "Danke! Der PC steht an Werkbank 3, mit meinem Kabel."
 	log_event("Gerät angenommen, Ticket angelegt")
 	Game.hud.close_dialog()

@@ -10,10 +10,13 @@ extends RefCounted
 const ANZAHL := 3
 ## Werkstattlohn je Minute Richtzeit (Spielwährung €)
 const LOHN_JE_MINUTE := 1.5
+## Name, Art, Kundenstufe (Ruf.STUFEN): Kunden einer Stufe kommen erst ab deren Sternen.
 const KUNDEN := [
-	["Frau Petersen", "Privatkundin"], ["Herr Yilmaz", "Kleinbetrieb"], ["Frau Nowak", "Arztpraxis"],
-	["Herr Brandt", "Privatkunde"], ["Frau Okafor", "Steuerbüro"], ["Herr Lindqvist", "Privatkunde"],
-	["Frau Schulte", "Schule"], ["Herr Costa", "Handwerksbetrieb"], ["Frau Wagner", "Privatkundin"],
+	["Frau Petersen", "Privatkundin", 0], ["Herr Yilmaz", "Kleinbetrieb", 1], ["Frau Nowak", "Arztpraxis", 2],
+	["Herr Brandt", "Privatkunde", 0], ["Frau Okafor", "Steuerbüro", 3], ["Herr Lindqvist", "Privatkunde", 0],
+	["Frau Schulte", "Schule", 2], ["Herr Costa", "Handwerksbetrieb", 1], ["Frau Wagner", "Privatkundin", 0],
+	["Herr Demir", "Anwaltskanzlei", 3], ["Frau Albers", "Firmenkunde (Wartungsvertrag)", 4],
+	["Herr Krüger", "Firmenkunde (Wartungsvertrag)", 4],
 ]
 const GERAETE := ["Office-PC", "Büro-PC", "Mini-Tower"]
 const ANSCHLUSS_GERAET := {"alt": "älterer Büro-PC (VGA/DVI)", "usbc": "neuer PC (nur USB-C)"}
@@ -39,8 +42,10 @@ static func medaille(t: Dictionary) -> String:
 
 
 ## Lohn für den nächsten Durchgang: voll beim ersten Erledigen, danach die Hälfte.
+## Mit dem Skill Beratung & Angebot kommen 10 % für Folgeangebote dazu.
 static func lohn_fuer(t: Dictionary) -> int:
-	return int(t["lohn"]) if medaille(t) in ["", "keine"] else int(t["lohn"]) / 2
+	var l := int(t["lohn"]) if medaille(t) in ["", "keine"] else int(t["lohn"]) / 2
+	return roundi(l * Skills.lohn_faktor())
 
 
 static func kasse() -> int:
@@ -90,22 +95,33 @@ static func fuer_tag(datum: String) -> Array:
 		return []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("tagesauftrag-" + datum)
-	var namen := range(KUNDEN.size())
+	var namen := kunden_index()
 	var r := []
 	for i in ANZAHL:
 		r.append(zufallskunde(rng, datum, i + 1, namen))
 	return r
 
 
+## Indizes in KUNDEN, die beim aktuellen Ruf kommen (Kundenstufe bis Ruf.kundenstufe()).
+static func kunden_index() -> Array:
+	var r := []
+	for i in KUNDEN.size():
+		if int(KUNDEN[i][2]) <= Ruf.kundenstufe():
+			r.append(i)
+	return r
+
+
 ## Ein Zufallskunde mit ein oder zwei bekannten Fehlern (auch fürs freie Spiel).
-## namen: noch freie Indizes in KUNDEN (wird verbraucht); leer = beliebiger Kunde.
+## namen: noch freie Indizes in KUNDEN (wird verbraucht); leer = beliebiger Kunde, der beim Ruf kommt.
+## Kanzleien und Firmenkunden (Stufe ab 3) bringen zwei Fehler mit und zahlen mehr (Ruf.lohn_faktor()).
 static func zufallskunde(rng: RandomNumberGenerator, datum: String, nr: int, namen: Array = []) -> Dictionary:
 	var p := pool()
 	if namen.is_empty():
-		namen.append_array(range(KUNDEN.size()))
+		namen.append_array(kunden_index())
 	var k: Array = KUNDEN[namen.pop_at(rng.randi_range(0, namen.size() - 1))]
+	var stufe: int = k[2]
 	var fehler := []
-	var anzahl := 1 if p.size() < 2 or rng.randf() < 0.5 else 2
+	var anzahl := 1 if p.size() < 2 or (stufe < 3 and rng.randf() < 0.5) else 2
 	var frei := p.duplicate()
 	for j in anzahl:
 		fehler.append(frei.pop_at(rng.randi_range(0, frei.size() - 1)))
@@ -121,12 +137,12 @@ static func zufallskunde(rng: RandomNumberGenerator, datum: String, nr: int, nam
 		"datum": datum,
 		"nr": nr,
 		"anschluss": anschluss,
-		"kunde": k[0], "art": k[1],
+		"kunde": k[0], "art": k[1], "stufe": stufe,
 		"geraet": geraet,
 		"titel": fehler[0]["titel"],
 		"fehler": fehler.map(func(f): return f["id"]),
 		"richtzeit": minuten,
-		"lohn": roundi(minuten * LOHN_JE_MINUTE),
+		"lohn": roundi(minuten * LOHN_JE_MINUTE * Ruf.lohn_faktor(stufe)),
 	}
 
 
