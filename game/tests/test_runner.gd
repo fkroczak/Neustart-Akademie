@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.43":
+		_run443.call_deferred()
+	elif Game.auftrag == "5.15":
+		_run515.call_deferred()
 	elif Game.auftrag == "4.42":
 		_run442.call_deferred()
 	elif Game.auftrag == "3.23":
@@ -17481,3 +17485,185 @@ func _run442() -> void:
 
 func _check_fortschritt442(medal: String) -> void:
 	check(Auftraege.medaille("4.42") == medal, "Fortschritt gespeichert: 4.42 = %s (%s)" % [medal, Auftraege.medaille("4.42")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.15 „Etiketten-Ordner von außen nicht erreichbar“
+
+func _run515() -> void:
+	await wait(0.3)
+	var f: Fall515 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall515 and f.profil == "Public" and f.firewall_an, "Auftrag 5.15: Profil Öffentlich, Firewall an")
+	for q in Fall515.FRAGEN_515:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Etiketten-PC startet bis zum Desktop")
+	await wait(1.5)
+	check(f.werkstatt_pc_optionen().size() == 1, "Werkstatt-PC bietet die Gegenprobe an")
+	f.gegenprobe()
+	check(f.befund_aussen and not f.test_ok, "Gegenprobe: 0x80070035")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot("5_15_01_gegenprobe")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("firewall_aus")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt515("keine")
+		_finish()
+		return
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if gm:
+		check("Etiketten" in await _cmd23(bs, fos, "net share") and f.befund_share, "net share: Etiketten freigegeben")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-NetConnectionProfile")
+	check("NetworkCategory  : Public" in t0 and f.befund_profil, "Get-NetConnectionProfile: Public")
+	if mode == "shot":
+		await _os_bild(fos, "5_15_02_profil")
+	if mode == "bronze":
+		check("Ok." in await _cmd23(bs, fos, "netsh advfirewall set allprofiles state off") and f.fw_aus and not f.firewall_an, "Falle: Firewall aus")
+		bs.verlassen()
+		f.gegenprobe()
+		Game.hud.close_dialog()
+		check(f.erreichbar() and not f.test_ok, "Ohne Firewall erreichbar, aber kein gültiger Test")
+		f.save_doc({"fa": true, "fw": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Firewall aus: Bronze (%s)" % rb["medal"])
+		_check_fortschritt515("bronze")
+		_finish()
+		return
+	check("InterfaceAlias" in await _cmd23(bs, fos, "powershell Set-NetConnectionProfile -InterfaceAlias WLAN -NetworkCategory Private"), "Falscher Adaptername: Fehler")
+	check("DomainAuthenticated" in await _cmd23(bs, fos, "powershell Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory DomainAuthenticated"), "DomainAuthenticated lässt sich nicht setzen")
+	await _cmd23(bs, fos, "powershell Set-NetConnectionProfile -InterfaceAlias Ethernet -NetworkCategory Private")
+	check(f._behoben() and f.malus.is_empty(), "Profil Privat, Firewall an")
+	var t1: String = await _cmd23(bs, fos, "netsh advfirewall show currentprofile")
+	check("privat" in t1 and "EIN" in t1, "Firewall: privates Profil, EIN")
+	if mode == "shot":
+		await _os_bild(fos, "5_15_03_privat")
+	bs.verlassen()
+	f.gegenprobe()
+	check(f.test_ok, "Gegenprobe: Ordner öffnet")
+	if mode == "shot":
+		await _shot("5_15_04_offen")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.15: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt515(r["medal"])
+	if mode == "shot":
+		await _shot("5_15_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt515(medal: String) -> void:
+	check(Auftraege.medaille("5.15") == medal, "Fortschritt gespeichert: 5.15 = %s (%s)" % [medal, Auftraege.medaille("5.15")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.43 „Neuer Empfangs-PC soll in die Domäne“
+
+func _run443() -> void:
+	await wait(0.3)
+	var f: Fall443 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall443 and f.dns == Fall443.DNS_ROUTER and not f.beigetreten, "Auftrag 4.43: Arbeitsgruppe, DNS = Router")
+	for q in Fall443.FRAGEN_443:
+		if (gm and not q.get("falle", false)) or q["id"] == "name":
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var join := "powershell Add-Computer -DomainName kanzlei-berg.local -NewName PC-EMPFANG-02 -OUPath \"OU=Computer,DC=kanzlei-berg,DC=local\" -Credential kanzlei-berg\\admin"
+	if mode == "keine":
+		f.ask_question("hosts")
+		var tk: String = await _cmd23(bs, fos, join)
+		check("nicht kontaktiert" in tk and f.dc_fehler and not f.beitritt_offen, "Mit Router-DNS: Domäne nicht erreichbar")
+		bs.verlassen()
+		f.save_doc({"fa": true, "hosts": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht beigetreten: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt443("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "nslookup kanzlei-berg.local")
+		check("Non-existent domain" in t0 and f.befund_ns, "nslookup über den Router: Non-existent domain")
+		check("192.168.50.1}" in await _cmd23(bs, fos, "powershell Get-DnsClientServerAddress") and f.befund_dns, "DNS-Server 192.168.50.1")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_43_01_dns")
+		check("nicht kontaktiert" in await _cmd23(bs, fos, join), "Add-Computer mit Router-DNS scheitert")
+	await _cmd23(bs, fos, "powershell Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses 192.168.50.10")
+	check(f.dns == Fall443.DNS_DC, "DNS-Server auf dem DC")
+	check("192.168.50.10" in await _cmd23(bs, fos, "nslookup kanzlei-berg.local"), "nslookup über den DC: Antwort")
+	if gm:
+		check("lokales Konto" in await _cmd23(bs, fos, "powershell Add-Computer -DomainName kanzlei-berg.local -Credential admin"), "Lokaler Admin als Anmeldedaten: abgelehnt")
+	var cmd := join if mode != "bronze" else "powershell Add-Computer -DomainName kanzlei-berg.local -Credential kanzlei-berg\\admin"
+	var t1: String = await _cmd23(bs, fos, cmd)
+	check("Neustart" in t1 and f.beitritt_offen and not f.beigetreten, "Add-Computer: Neustart steht aus")
+	if mode == "shot":
+		await _os_bild(fos, "4_43_02_beitritt")
+	fos.ausfuehren("shutdown /r /t 0")
+	var w := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and w < 20.0:
+		await get_tree().process_frame
+		w += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	if not bs.aktiv:
+		f.on_monitor_click(Game.benches[1].monitor)
+	await _fenster_schliessen32(fos)
+	check(f.beigetreten, "Nach dem Neustart Mitglied der Domäne")
+	if mode == "bronze":
+		check(f.name_pc == Fall443.NAME_ALT and f.ou == "Computers", "Alter Name, Standardcontainer")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Name/OU/Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt443("bronze")
+		_finish()
+		return
+	check(f.name_pc == Fall443.NAME_SOLL and f.ou == "Computer", "PC-EMPFANG-02 in der OU Computer")
+	check("PC-EMPFANG-02" in await _cmd23(bs, fos, "hostname"), "hostname: PC-EMPFANG-02")
+	check("NERR_Success" in await _cmd23(bs, fos, "nltest /sc_verify:kanzlei-berg.local") and f.geprueft, "nltest /sc_verify: NERR_Success")
+	await _fenster_schliessen32(fos)
+	fos.abmelden()
+	await wait(0.2)
+	check(f.angemeldet and "s.lorenz" in str(Game.pc.os_benutzer), "Frau Lorenz an der Domäne angemeldet")
+	if mode == "shot":
+		await _os_bild(fos, "4_43_03_angemeldet")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "dns": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.43: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt443(r["medal"])
+	if mode == "shot":
+		await _shot("4_43_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt443(medal: String) -> void:
+	check(Auftraege.medaille("4.43") == medal, "Fortschritt gespeichert: 4.43 = %s (%s)" % [medal, Auftraege.medaille("4.43")])
