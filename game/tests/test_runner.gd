@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.22":
+		_run322.call_deferred()
+	elif Game.auftrag == "5.14":
+		_run514.call_deferred()
 	elif Game.auftrag == "4.41":
 		_run441.call_deferred()
 	elif Game.auftrag == "3.21":
@@ -17095,3 +17099,169 @@ func _run441() -> void:
 
 func _check_fortschritt441(medal: String) -> void:
 	check(Auftraege.medaille("4.41") == medal, "Fortschritt gespeichert: 4.41 = %s (%s)" % [medal, Auftraege.medaille("4.41")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.14 „fs01 nur mit vollem Namen erreichbar“
+
+func _run514() -> void:
+	await wait(0.3)
+	var f: Fall514 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall514 and pc.ip_fest == Fall514.FEST_IP and pc.suffix_fest == "", "Auftrag 5.14: feste IP ohne DNS-Suffix")
+	for q in Fall514.FRAGEN_514:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Etiketten-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "ping fs01")
+	check("nicht finden" in t0 and f.befund_kurz, "ping fs01: Host nicht gefunden")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_14_01_ping")
+	check("Antwort von 10.20.0.10" in await _cmd23(bs, fos, "ping fs01.werkstatt.local") and f.befund_fqdn, "ping fs01.werkstatt.local: Antwort")
+	check("Antwort von 10.20.0.10" in await _cmd23(bs, fos, "ping 10.20.0.10"), "ping 10.20.0.10: Antwort")
+	if mode == "keine":
+		f.ask_question("ip_pfad")
+		bs.verlassen()
+		f.save_doc({"fa": true, "dhcp": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert, DHCP behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt514("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		pc.ip_fest = ""
+		f.ip_geaendert("")
+		check("Antwort von 10.20.0.10" in await _cmd23(bs, fos, "ping fs01"), "Mit DHCP: fs01 antwortet")
+		check(f.dhcp_an and f.malus.size() == 1 and not f._behoben(), "DHCP statt Suffix: Abzug (Lizenz)")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Auf DHCP umgestellt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt514("bronze")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "ipconfig /all")
+		check("DHCP aktiviert. . . . . . . . . . : Nein" in t1 and f.befund_ipconfig, "ipconfig /all: feste IP, Suffix leer")
+		if mode == "shot":
+			await _os_bild(fos, "5_14_02_ipconfig")
+	check("InterfaceAlias" in await _cmd23(bs, fos, "powershell Set-DnsClient -InterfaceAlias WLAN -ConnectionSpecificSuffix werkstatt.local"), "Falscher Adapter: Fehler")
+	await _cmd23(bs, fos, "powershell Set-DnsClient -InterfaceAlias Ethernet -ConnectionSpecificSuffix werkstatt.local")
+	check(f._behoben() and pc.ip_fest == Fall514.FEST_IP, "Suffix gesetzt, feste IP bleibt")
+	check("werkstatt.local" in await _cmd23(bs, fos, "powershell Get-DnsClient"), "Get-DnsClient: Suffix werkstatt.local")
+	var t2: String = await _cmd23(bs, fos, "ping fs01")
+	check("Antwort von 10.20.0.10" in t2 and f.test_ok and f.malus.is_empty(), "Test: ping fs01 antwortet")
+	if mode == "shot":
+		await _os_bild(fos, "5_14_03_ping_ok")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.14: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt514(r["medal"])
+	if mode == "shot":
+		await _shot("5_14_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt514(medal: String) -> void:
+	check(Auftraege.medaille("5.14") == medal, "Fortschritt gespeichert: 5.14 = %s (%s)" % [medal, Auftraege.medaille("5.14")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.22 „ping und ipconfig ‚nicht gefunden‘ nach Update“
+
+func _run322() -> void:
+	await wait(0.3)
+	var f: Fall322 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var fix := "C:\\Windows\\System32\\setx.exe /M PATH \"%s;%s\"" % [Fall322.SYSTEM, Fall322.KRON]
+	check(f is Fall322 and not f._behoben(), "Auftrag 3.22: PATH nur KronDiag")
+	for q in Fall322.FRAGEN_322:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "kron"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "ipconfig")
+	check("nicht gefunden werden" in t0, "ipconfig: nicht gefunden")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_22_01_nicht_gefunden")
+	check("Diagnose bereit" in await _cmd23(bs, fos, "krondiag"), "krondiag läuft")
+	if mode == "keine":
+		f.ask_question("neu")
+		check("nicht gefunden werden" in await _cmd23(bs, fos, "setx /M PATH C:\\Windows\\system32"), "setx ohne Pfad: nicht gefunden")
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts behoben, Neuinstallation behauptet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt322("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "echo %PATH%")
+		check(Fall322.KRON in t1 and f.befund_path, "echo %PATH%: nur KronDiag")
+		var t2: String = await _cmd23(bs, fos, "C:\\Windows\\System32\\ping.exe fs01")
+		check("Antwort von 10.20.0.10" in t2 and f.befund_voll, "Voller Pfad: ping läuft")
+		if mode == "shot":
+			await _os_bild(fos, "3_22_02_voller_pfad")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "set PATH=C:\\Windows\\system32;C:\\Windows")
+		check("IPv4-Adresse" in await _cmd23(bs, fos, "ipconfig") and f.nur_set and not f._behoben(), "set: im Fenster geht ipconfig, dauerhaft nicht")
+		await _cmd23(bs, fos, "setx /M PATH \"C:\\Windows\\system32;C:\\Windows\"")
+		check(f._behoben() and f.kron_weg and f.malus.size() == 1, "setx ohne KronDiag: behoben, Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "KronDiag-Ordner weg: Bronze (%s)" % rb["medal"])
+		_check_fortschritt322("bronze")
+		_finish()
+		return
+	var t3: String = await _cmd23(bs, fos, fix)
+	check("ERFOLGREICH" in t3 and f._behoben() and not f.kron_weg, "setx /M mit vollem Pfad: PATH repariert")
+	check("nicht gefunden werden" in await _cmd23(bs, fos, "ping fs01"), "Altes Fenster: ping noch nicht gefunden")
+	await _cmd23(bs, fos, "exit")
+	await wait(0.3)
+	check("Antwort von 10.20.0.10" in await _cmd23(bs, fos, "ping fs01") and f.test_ping, "Neues Fenster: ping fs01")
+	if mode == "shot":
+		await _os_bild(fos, "3_22_03_neues_fenster")
+	check("Diagnose bereit" in await _cmd23(bs, fos, "krondiag") and f.test_kron and f.malus.is_empty(), "Neues Fenster: krondiag")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt322(r["medal"])
+	if mode == "shot":
+		await _shot("3_22_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt322(medal: String) -> void:
+	check(Auftraege.medaille("3.22") == medal, "Fortschritt gespeichert: 3.22 = %s (%s)" % [medal, Auftraege.medaille("3.22")])
