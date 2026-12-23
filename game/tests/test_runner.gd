@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.28":
+		_run328.call_deferred()
+	elif Game.auftrag == "5.16":
+		_run516.call_deferred()
 	elif Game.auftrag == "4.47":
 		_run447.call_deferred()
 	elif Game.auftrag == "4.46":
@@ -18378,3 +18382,172 @@ func _run447() -> void:
 
 func _check_fortschritt447(medal: String) -> void:
 	check(Auftraege.medaille("4.47") == medal, "Fortschritt gespeichert: 4.47 = %s (%s)" % [medal, Auftraege.medaille("4.47")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.16 „Archiv-NAS vom neuen PC aus nicht erreichbar“
+
+func _run516() -> void:
+	await wait(0.3)
+	var f: Fall516 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var nu := "net use A: \\\\nas-archiv\\archiv"
+	check(f is Fall516 and f.nas_smb == "SMB1" and not f.smb1_client, "Auftrag 5.16: NAS nur SMB1")
+	for q in Fall516.FRAGEN_516:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, nu)
+	check("SMB1-Protokoll" in t0 and f.befund_meldung and not f.verbunden, "net use: SMB1 erforderlich")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_16_01_smb1")
+	if mode == "keine":
+		f.ask_question("smb1")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt516("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "powershell Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol")
+	check("Disabled" in t1 and f.befund_feature, "SMB1Protocol Disabled")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Enable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol")
+		check("erfolgreich" in await _cmd23(bs, fos, nu) and f.smb1_client, "Falle: SMB1-Client – verbunden")
+		check("1.5" in await _cmd23(bs, fos, "powershell Get-SmbConnection") and not f.test_ok, "Dialekt 1.5, kein Test")
+		bs.verlassen()
+		f.save_doc({"fa": true, "smb1": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "SMB1 aktiviert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt516("bronze")
+		_finish()
+		return
+	bs.verlassen()
+	var opts: Array = f.werkstatt_pc_optionen()
+	opts[0][1].call()
+	check("nur SMB1" in Game.hud.dialog_text.text, "NAS-Weboberfläche: nur SMB1")
+	if mode == "shot":
+		await _shot("5_16_02_nas")
+	f._nas_setzen("SMB2-3")
+	check(f._behoben(), "NAS: SMB2 und SMB3")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await wait(0.5)
+	check("erfolgreich" in await _cmd23(bs, fos, nu) and f.verbunden, "net use A: verbunden")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-SmbConnection")
+	check("3.0.2" in t2 and f.test_ok, "Get-SmbConnection: 3.0.2")
+	if mode == "shot":
+		await _os_bild(fos, "5_16_03_dialekt")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.16: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt516(r["medal"])
+	if mode == "shot":
+		await _shot("5_16_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt516(medal: String) -> void:
+	check(Auftraege.medaille("5.16") == medal, "Fortschritt gespeichert: 5.16 = %s (%s)" % [medal, Auftraege.medaille("5.16")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.28 „Rechnung.pdf aus der Mail öffnet nicht“
+
+func _run328() -> void:
+	await wait(0.3)
+	var f: Fall328 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var datei := "C:\\Users\\jonas\\Downloads\\Rechnung_Dezember.pdf.exe"
+	var key := "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced"
+	check(f is Fall328 and f.datei_da and not f.ext_sichtbar, "Auftrag 3.28: Datei da, Endungen ausgeblendet")
+	for q in Fall328.FRAGEN_328:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "dir C:\\Users\\jonas\\Downloads")
+	check("Rechnung_Dezember.pdf.exe" in t0 and f.befund_dir, "dir: .pdf.exe")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_28_01_dir")
+	if mode == "keine":
+		await _cmd23(bs, fos, "start " + datei)
+		check(f.geoeffnet, "Falle: Datei ausgeführt")
+		var tk: String = await _cmd23(bs, fos, "fsscan " + datei)
+		check(not f._behoben(), "Ausgeführt: nicht behebbar")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Ausgeführt: keine Medaille (%s) %s" % [r0["medal"], tk.left(20)])
+		_check_fortschritt328("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "del " + datei)
+		check(not f.datei_da and not f._behoben(), "Nur gelöscht")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur gelöscht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt328("bronze")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "reg query " + key + " /v HideFileExt")
+	check("0x1" in t1 and f.befund_reg, "HideFileExt 0x1")
+	await _cmd23(bs, fos, "reg add " + key + " /v HideFileExt /t REG_DWORD /d 0 /f")
+	check(f.ext_sichtbar, "Dateiendungen sichtbar")
+	var t2: String = await _cmd23(bs, fos, "fsscan " + datei)
+	check("Quarantäne" in t2 and not f.datei_da and f.gescannt, "fsscan: Quarantäne")
+	if mode == "shot":
+		await _os_bild(fos, "3_28_02_fsscan")
+	var t3: String = await _cmd23(bs, fos, "fsscan /voll")
+	check("Keine Bedrohungen" in t3 and f.voll_ok, "fsscan /voll: sauber")
+	if mode == "shot":
+		await _os_bild(fos, "3_28_03_voll")
+		Engine.time_scale = 4.0
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.28: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt328(r["medal"])
+	if mode == "shot":
+		await _shot("3_28_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt328(medal: String) -> void:
+	check(Auftraege.medaille("3.28") == medal, "Fortschritt gespeichert: 3.28 = %s (%s)" % [medal, Auftraege.medaille("3.28")])
