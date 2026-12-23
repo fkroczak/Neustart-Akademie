@@ -739,7 +739,7 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	_finde(aw, Button, "Deinstallieren").pressed.emit()
 	check(fos.programme.size() == vorher - 1, "Programme und Features: Deinstallieren entfernt den Eintrag")
 	check(fos.ereignisse.size() >= 1 and fos.ereignisse[0][2] == "Kernel-General", "Ereignisanzeige hat Systemereignisse")
-	for i in 30:
+	for i in 80:
 		if fos.oberstes() == null:
 			break
 		fos.oberstes().schliessen()
