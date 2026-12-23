@@ -227,6 +227,8 @@ func _ready() -> void:
 		_run613.call_deferred()
 	elif Game.auftrag == "6.14":
 		_run614.call_deferred()
+	elif Game.auftrag == "5.13":
+		_run513.call_deferred()
 	elif Game.auftrag == "4.26":
 		_run426.call_deferred()
 	elif Game.auftrag == "4.27":
@@ -11367,6 +11369,100 @@ func _check_fortschritt413(medal: String) -> void:
 # ---------------------------------------------------------------- Auftrag 5.6 „Keine Webseite, aber Ping auf IP geht“
 
 # ---------------------------------------------------------------- Auftrag 5.12 „Nur dieser PC findet fs01 nicht“
+
+# ---------------------------------------------------------------- Auftrag 5.13 „Ping geht, aber keine Webseite lädt“
+
+func _run_ok513(fos: FensterOS, befehl: String) -> FensterOSFenster:
+	await _fenster_schliessen32(fos)
+	fos.druecken(KEY_R, true)
+	fos.tippen(befehl)
+	fos.druecken(KEY_ENTER)
+	await get_tree().process_frame
+	return fos.oberstes()
+
+
+func _run513() -> void:
+	await wait(0.3)
+	var f: Fall513 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[1]
+	var pc: OfficePC = Game.pc
+	check(f is Fall513 and pc.proxy_an and pc.proxy_adr == Fall513.ALT, "Auftrag 5.13: Proxy der Filiale Nord eingetragen")
+	for q in Fall513.FRAGEN_513:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "PC auf Werkbank 2 startet")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	await wait(0.4)
+	var br := await _run_ok513(fos, "www.teilekontor.de")
+	check(br != null and br.id == "weitblick" and br.get_meta("felder")["fehler"] == "ERR_PROXY_CONNECTION_FAILED" and f.browser_fehler,
+		"Browser: ERR_PROXY_CONNECTION_FAILED")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_01_browser")
+	await _fenster_schliessen32(fos)
+	var t0 := _cmd23(bs, fos, "nslookup www.teilekontor.de")
+	check("Name:" in t0 and f.ns_ok, "nslookup: Name aufgelöst")
+	var t1 := _cmd23(bs, fos, "ping www.teilekontor.de")
+	check("Antwort von 203.0.113.10" in t1 and f.ping_ok, "ping www.teilekontor.de: Antwort")
+	var t2 := _cmd23(bs, fos, "netsh winhttp reset proxy")
+	check("Direkter Zugriff" in t2 and f.winhttp and pc.proxy_an, "netsh winhttp reset proxy ändert den Browser-Proxy nicht")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_02_cmd")
+	if mode == "keine":
+		f.ask_question("reset")
+		bs.verlassen()
+		f.save_doc({"fa": true, "winhttp": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur WinHTTP zurückgesetzt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt513("keine")
+		_finish()
+		return
+	var io := await _run_ok513(fos, "inetcpl.cpl")
+	check(io != null and io.id == "inetcpl" and f.proxy_gesehen, "inetcpl.cpl: LAN-Einstellungen mit Proxy")
+	var fe: Dictionary = io.get_meta("felder")
+	check((fe["adresse"] as LineEdit).text == "10.40.0.8" and (fe["port"] as LineEdit).text == "3128", "Proxyadresse und Port angezeigt")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_03_lan")
+	(fe["proxy"] as CheckBox).button_pressed = false
+	if mode != "bronze":
+		(fe["auto"] as CheckBox).button_pressed = true
+	(fe["ok"] as Button).pressed.emit()
+	check(not pc.proxy_an and pc.proxy_adr == Fall513.ALT, "Proxy aus (Adresse bleibt stehen)")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt513("bronze")
+		_finish()
+		return
+	br = await _run_ok513(fos, "https://www.teilekontor.de")
+	check(br != null and br.get_meta("felder")["fehler"] == "" and f.test_ok, "Test: Seite lädt")
+	if mode == "shot":
+		await _os_bild(fos, "5_13_04_seite")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.13: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt513(r["medal"])
+	if mode == "shot":
+		await _shot("5_13_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt513(medal: String) -> void:
+	check(Auftraege.medaille("5.13") == medal, "Fortschritt gespeichert: 5.13 = %s (%s)" % [medal, Auftraege.medaille("5.13")])
+
 
 func _run512() -> void:
 	await wait(0.3)
