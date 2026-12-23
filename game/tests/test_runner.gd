@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.45":
+		_run445.call_deferred()
+	elif Game.auftrag == "3.26":
+		_run326.call_deferred()
 	elif Game.auftrag == "3.25":
 		_run325.call_deferred()
 	elif Game.auftrag == "4.44":
@@ -17934,3 +17938,180 @@ func _run325() -> void:
 
 func _check_fortschritt325(medal: String) -> void:
 	check(Auftraege.medaille("3.25") == medal, "Fortschritt gespeichert: 3.25 = %s (%s)" % [medal, Auftraege.medaille("3.25")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.26 „Remotedesktop auf den Diagnose-PC geht nicht“
+
+func _run326() -> void:
+	await wait(0.3)
+	var f: Fall326 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var key := "\"HKLM\\System\\CurrentControlSet\\Control\\Terminal Server\""
+	check(f is Fall326 and not f.rdp_an and not f.fw_regel, "Auftrag 3.26: Remotedesktop aus")
+	for q in Fall326.FRAGEN_326:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Diagnose-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.gegenprobe()
+	check(f.befund_aussen and "nicht aktiviert" in Game.hud.dialog_text.text, "Gegenprobe: keine Verbindung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot("3_26_01_gegenprobe")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("admin")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingerichtet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt326("keine")
+		_finish()
+		return
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	if gm:
+		check("0x1" in await _cmd23(bs, fos, "reg query " + key + " /v fDenyTSConnections") and f.befund_reg, "reg query: fDenyTSConnections 0x1")
+	check("erfolgreich" in await _cmd23(bs, fos, "reg add " + key + " /v fDenyTSConnections /t REG_DWORD /d 0 /f") and f.rdp_an, "reg add: Remotedesktop an")
+	if gm:
+		check("Aktiviert:                            Nein" in await _cmd23(bs, fos, "netsh advfirewall firewall show rule name=\"Remotedesktop - Benutzermodus (TCP eingehend)\""), "Firewall-Regel deaktiviert")
+		if mode == "shot":
+			await _os_bild(fos, "3_26_02_firewall")
+	bs.verlassen()
+	f.gegenprobe()
+	check(not f._erreichbar() and "nicht aktiviert" in Game.hud.dialog_text.text, "Nur Registrierung: Firewall blockt weiter")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	check("3 Regel(n)" in await _cmd23(bs, fos, "netsh advfirewall firewall set rule group=\"Remotedesktop\" new enable=yes") and f.fw_regel, "Regelgruppe Remotedesktop aktiviert")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "net localgroup Administratoren schroeder /add")
+		check(f.admin_falle and not f._behoben(), "Falle: schroeder als Administrator")
+		bs.verlassen()
+		f.gegenprobe()
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "admin": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Als Admin: Bronze (%s)" % rb["medal"])
+		_check_fortschritt326("bronze")
+		_finish()
+		return
+	if gm:
+		var tg: String = await _cmd23(bs, fos, "net localgroup Remotedesktopbenutzer")
+		check(not "schroeder" in tg and f.befund_gruppe, "Remotedesktopbenutzer: schroeder fehlt")
+		bs.verlassen()
+		f.gegenprobe()
+		check("nicht zur Remoteanmeldung berechtigt" in Game.hud.dialog_text.text, "Gegenprobe: Konto nicht berechtigt")
+		Game.hud.close_dialog()
+		f.on_monitor_click(wb.monitor)
+	check("erfolgreich" in await _cmd23(bs, fos, "net localgroup Remotedesktopbenutzer schroeder /add") and f._behoben() and f.malus.is_empty(), "schroeder in Remotedesktopbenutzer")
+	if mode == "shot":
+		await _cmd23(bs, fos, "net localgroup Remotedesktopbenutzer")
+		await _os_bild(fos, "3_26_03_gruppe")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.gegenprobe()
+	check(f.test_ok, "Gegenprobe: verbunden als schroeder")
+	if mode == "shot":
+		await _shot("3_26_04_verbunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.26: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt326(r["medal"])
+	if mode == "shot":
+		await _shot("3_26_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt326(medal: String) -> void:
+	check(Auftraege.medaille("3.26") == medal, "Fortschritt gespeichert: 3.26 = %s (%s)" % [medal, Auftraege.medaille("3.26")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.45 „Aushilfe nur am Empfangs-PC“
+
+func _run445() -> void:
+	await wait(0.3)
+	var f: Fall445 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall445 and f.stationen == "", "Auftrag 4.45: n.kurz ohne Einschränkung")
+	for q in Fall445.FRAGEN_445:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		f.ask_question("teilen")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts eingeschränkt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt445("keine")
+		_finish()
+		return
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "net user n.kurz /domain")
+		check("Arbeitsstationen zugelassen     Alle" in t0 and f.befund, "net user: Arbeitsstationen Alle")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_45_01_vorher")
+		check("gestartet" in await _cmd23(bs, fos, "runas /user:kanzlei-berg\\n.kurz cmd"), "runas vorher: Anmeldung möglich")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Set-ADUser n.kurz -LogonWorkstations pc-empfang-01.kanzlei-berg.local")
+		bs.verlassen()
+		f.anmeldung_empfang()
+		check(f.empfang_fehler and not f.empfang_ok and not f._behoben(), "FQDN: Anmeldung am Empfang abgewiesen")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "FQDN: Bronze (%s)" % rb["medal"])
+		_check_fortschritt445("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Set-ADUser n.kurz -LogonWorkstations PC-EMPFANG-01")
+	check(f._behoben(), "LogonWorkstations PC-EMPFANG-01")
+	var tg445: String = await _cmd23(bs, fos, "powershell Get-ADUser n.kurz -Properties LogonWorkstations")
+	check("PC-EMPFANG-01" in tg445, "Get-ADUser zeigt PC-EMPFANG-01: " + tg445.right(200))
+	var t1: String = await _cmd23(bs, fos, "runas /user:kanzlei-berg\\n.kurz cmd")
+	check("1329" in t1 and f.runas_gesperrt, "runas am Admin-PC: 1329")
+	if mode == "shot":
+		await _os_bild(fos, "4_45_02_runas")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.anmeldung_empfang()
+	check(f.empfang_ok, "Anmeldung am Empfang erfolgreich")
+	if mode == "shot":
+		await _shot("4_45_03_empfang")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.45: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt445(r["medal"])
+	if mode == "shot":
+		await _shot("4_45_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt445(medal: String) -> void:
+	check(Auftraege.medaille("4.45") == medal, "Fortschritt gespeichert: 4.45 = %s (%s)" % [medal, Auftraege.medaille("4.45")])
