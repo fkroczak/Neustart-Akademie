@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.49":
+		_run449.call_deferred()
+	elif Game.auftrag == "4.48":
+		_run448.call_deferred()
 	elif Game.auftrag == "3.28":
 		_run328.call_deferred()
 	elif Game.auftrag == "5.16":
@@ -18551,3 +18555,177 @@ func _run328() -> void:
 
 func _check_fortschritt328(medal: String) -> void:
 	check(Auftraege.medaille("3.28") == medal, "Fortschritt gespeichert: 3.28 = %s (%s)" % [medal, Auftraege.medaille("3.28")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.48 „Projektordner Neubau – Rechte nach Konzept“
+
+func _run448() -> void:
+	await wait(0.3)
+	var f: Fall448 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var ord := "icacls \\\\srv-dc01\\projekte\\neubau"
+	check(f is Fall448 and not f.darf("t.kaiser"), "Auftrag 4.48: Team ohne Zugriff")
+	for q in Fall448.FRAGEN_448:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "powershell Get-ADGroup GG_Projekt_Neubau")
+		check("GroupScope        : Global" in t0 and f.befund_gg, "GG ist global")
+		var t1: String = await _cmd23(bs, fos, ord)
+		check("Domänen-Admins" in t1 and f.befund_acl, "icacls: nur Admins")
+	if mode == "keine":
+		f.ask_question("direkt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts vergeben: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt448("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, ord + " /grant \"KANZLEI-BERG\\GG_Projekt_Neubau:(OI)(CI)M\"")
+		check(f.darf("t.kaiser") and not f._agdlp(), "Globale Gruppe direkt: Zugriff, aber kein AGDLP")
+		bs.verlassen()
+		f.talk_customer()
+		f.test_kaiser_datei()
+		check("Klappt" in f.last_line and not f.test_kaiser, "Herr Kaiser kann schreiben")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Direkt an GG: Bronze (%s)" % rb["medal"])
+		_check_fortschritt448("bronze")
+		_finish()
+		return
+	var t2: String = await _cmd23(bs, fos, ord + " /grant \"KANZLEI-BERG\\DL_Neubau_Aendern:(OI)(CI)M\"")
+	check("Zuordnung" in t2 and f.acl.is_empty(), "DL fehlt noch: icacls lehnt ab")
+	await _cmd23(bs, fos, "powershell New-ADGroup -Name DL_Neubau_Aendern -GroupScope DomainLocal -GroupCategory Security")
+	check(f.dl_scope == "DomainLocal", "DL_Neubau_Aendern lokal angelegt")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember DL_Neubau_Aendern -Members GG_Projekt_Neubau")
+	check("gg_projekt_neubau" in f.dl_mitglieder, "GG in DL verschachtelt")
+	await _cmd23(bs, fos, ord + " /grant \"KANZLEI-BERG\\DL_Neubau_Aendern:(OI)(CI)M\"")
+	check(f._agdlp(), "AGDLP vollständig")
+	var t3: String = await _cmd23(bs, fos, "powershell Get-ADGroupMember DL_Neubau_Aendern -Recursive")
+	check("t.kaiser" in t3 and "m.vogt" in t3, "Rekursiv: Team in DL")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_48_01_mitglieder")
+		await _cmd23(bs, fos, ord)
+		await _os_bild(fos, "4_48_02_icacls")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.test_kaiser_datei()
+	check(f.test_kaiser, "Herr Kaiser schreibt")
+	f.test_lorenz_ordner()
+	check(f.test_lorenz, "Frau Lorenz abgewiesen")
+	if mode == "shot":
+		await _shot("4_48_03_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.48: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt448(r["medal"])
+	if mode == "shot":
+		await _shot("4_48_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt448(medal: String) -> void:
+	check(Auftraege.medaille("4.48") == medal, "Fortschritt gespeichert: 4.48 = %s (%s)" % [medal, Auftraege.medaille("4.48")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.49 „Scans vom Kopierer kommen nicht mehr an“
+
+func _run449() -> void:
+	await wait(0.3)
+	var f: Fall449 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall449 and f.abgelaufen and not f.scan_geht(), "Auftrag 4.49: Kennwort abgelaufen, Scan geht nicht")
+	for q in Fall449.FRAGEN_449:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.protokoll()
+	check("Anmeldung am Server fehlgeschlagen" in f.last_line and f.befund_protokoll, "Scan-Protokoll: Anmeldung fehlgeschlagen")
+	if mode == "shot":
+		await _shot("4_49_01_protokoll")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("lorenz")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt449("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.talk_customer()
+		f.kopierer_lorenz()
+		f.testscan()
+		check("liegt im Ordner" in f.last_line and not f._behoben(), "Konto Lorenz: scannt, aber Falle")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "lorenz": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Konto Lorenz: Bronze (%s)" % rb["medal"])
+		_check_fortschritt449("bronze")
+		_finish()
+		return
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "powershell Get-ADUser svc.scan -Properties PasswordExpired,PasswordLastSet,PasswordNeverExpires")
+	check("PasswordExpired      : True" in t0 and f.befund_ad, "PasswordExpired True")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_49_02_abgelaufen")
+	var t1: String = await _cmd23(bs, fos, "powershell Set-ADAccountPassword svc.scan -Reset -NewPassword (ConvertTo-SecureString \"kurz1\" -AsPlainText -Force)")
+	check("Anforderungen" in t1 and f.abgelaufen, "Zu kurzes Kennwort abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-ADAccountPassword svc.scan -Reset -NewPassword (ConvertTo-SecureString \"Kopierer-Scan-2026!\" -AsPlainText -Force)")
+	check(not f.abgelaufen and f.kennwort != "", "Neues Kennwort gesetzt")
+	await _cmd23(bs, fos, "powershell Set-ADUser svc.scan -PasswordNeverExpires $true")
+	check(f.nie_ablaufen, "PasswordNeverExpires")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-ADUser svc.scan -Properties PasswordExpired,PasswordLastSet,PasswordNeverExpires")
+	check("PasswordNeverExpires : True" in t2, "Get-ADUser zeigt NeverExpires")
+	if mode == "shot":
+		await _os_bild(fos, "4_49_03_neu")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testscan()
+	check(not f.test_ok, "Vor dem Eintragen: Scan scheitert")
+	f.kopierer_eintragen()
+	f.testscan()
+	check(f.test_ok and f._behoben(), "Testscan im Ordner")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.49: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt449(r["medal"])
+	if mode == "shot":
+		await _shot("4_49_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt449(medal: String) -> void:
+	check(Auftraege.medaille("4.49") == medal, "Fortschritt gespeichert: 4.49 = %s (%s)" % [medal, Auftraege.medaille("4.49")])
