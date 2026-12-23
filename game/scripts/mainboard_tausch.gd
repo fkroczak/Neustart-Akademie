@@ -63,7 +63,7 @@ func baue(p: GamingPC) -> void:
 	_platine = Node3D.new()
 	_platine.name = "Platine"
 	pc.interior.add_child(_platine)
-	var teile: Array = [pc._cpu, pc.sockel, pc.cmos, pc.nic, pc.front_usb] + pc._riegel.values()
+	var teile: Array = [pc._cpu, pc.sockel, pc.cmos, pc.nic, pc.front_usb, pc.board_optik] + pc._riegel.values()
 	for c in pc.interior.get_children():
 		if c == self or c == _platine:
 			continue

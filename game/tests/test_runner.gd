@@ -2926,6 +2926,9 @@ func _shot_rauch(pc: GamingPC) -> void:
 	var t: Transform3D = pc.interior.global_transform
 	await wait(2.0)
 	await _nah(cam, "1_7_14_rauch", t * Vector3(0.45, 0.3, -0.05), t * Vector3(0.0, 0.12, 0.08))
+	if pc.netzteil._rauch:   # Rauch nicht in die folgenden Aufnahmen tragen
+		pc.netzteil._rauch.queue_free()
+		pc.netzteil._rauch = null
 	cam.current = false
 	cam.queue_free()
 	Game.hud.root.visible = true
