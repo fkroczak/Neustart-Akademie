@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.30":
+		_run330.call_deferred()
+	elif Game.auftrag == "5.18":
+		_run518.call_deferred()
 	elif Game.auftrag == "3.29":
 		_run329.call_deferred()
 	elif Game.auftrag == "5.17":
@@ -18908,3 +18912,166 @@ func _run329() -> void:
 
 func _check_fortschritt329(medal: String) -> void:
 	check(Auftraege.medaille("3.29") == medal, "Fortschritt gespeichert: 3.29 = %s (%s)" % [medal, Auftraege.medaille("3.29")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.18 „Große Dateien kommen nie auf dem Server an“
+
+func _run518() -> void:
+	await wait(0.3)
+	var f: Fall518 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var kopie := "copy C:\\Werkstatt\\Teilekatalog.zip \\\\fs01\\daten"
+	check(f is Fall518 and f.mtu() == 9000 and not f.passt(), "Auftrag 5.18: Jumbo Packet aktiv, MTU 9000")
+	for q in Fall518.FRAGEN_518:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("0 Datei(en) kopiert" in await _cmd23(bs, fos, kopie) and not f.kopie_ok, "Kopie bricht ab (Fehler 64)")
+	check("Antwort von 10.20.0.10: Bytes=1472" in await _cmd23(bs, fos, "ping fs01 -f -l 1472"), "ping -f -l 1472: Antwort")
+	var t0: String = await _cmd23(bs, fos, "ping fs01 -f -l 8000")
+	check("Zeitüberschreitung" in t0 and f.befund_ping, "ping -f -l 8000: Zeitüberschreitung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_18_01_ping")
+	if gm:
+		check("9000" in await _cmd23(bs, fos, "netsh interface ipv4 show subinterfaces"), "netsh: MTU 9000")
+		var t1: String = await _cmd23(bs, fos, "powershell Get-NetAdapterAdvancedProperty -Name Ethernet")
+		check("9014 Bytes" in t1 and f.befund_nic, "Adapter: Jumbo Packet 9014 Bytes")
+		if mode == "shot":
+			await _os_bild(fos, "5_18_02_adapter")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("switch")
+		f.save_doc({"fa": true, "switch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt518("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		check("OK." in await _cmd23(bs, fos, "netsh interface ipv4 set subinterface \"Ethernet\" mtu=1500 store=persistent"), "netsh: MTU 1500")
+		check(f.passt() and not f._behoben(), "Notlösung: MTU passt, Jumbo bleibt")
+		check("1 Datei(en) kopiert" in await _cmd23(bs, fos, kopie) and f.kopie_ok, "Kopie läuft mit netsh-MTU")
+		bs.verlassen()
+		f.save_doc({"fa": true, "netsh": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Notlösung netsh: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt518("bronze")
+		_finish()
+		return
+	check("Netzwerkadapter wird neu gestartet" in await _cmd23(bs, fos, "powershell Set-NetAdapterAdvancedProperty -Name Ethernet -DisplayName \"Jumbo Packet\" -DisplayValue \"Disabled\""), "Jumbo Packet deaktiviert")
+	check(f._behoben() and f.mtu() == 1500, "MTU 1500")
+	check("Paket müsste fragmentiert werden" in await _cmd23(bs, fos, "ping fs01 -f -l 8000"), "Jetzt lokal: müsste fragmentiert werden")
+	await _cmd23(bs, fos, "ping fs01 -f -l 1472")
+	check(f.ping_ok, "ping -f -l 1472 nach der Änderung")
+	var t2: String = await _cmd23(bs, fos, kopie)
+	check("1 Datei(en) kopiert" in t2 and f.kopie_ok, "Kopie erfolgreich")
+	if mode == "shot":
+		await _os_bild(fos, "5_18_03_kopie")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.18: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt518(r["medal"])
+	if mode == "shot":
+		await _shot("5_18_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt518(medal: String) -> void:
+	check(Auftraege.medaille("5.18") == medal, "Fortschritt gespeichert: 5.18 = %s (%s)" % [medal, Auftraege.medaille("5.18")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.30 „Kein Internet mehr, seit das VPN-Programm weg ist“
+
+func _run330() -> void:
+	await wait(0.3)
+	var f: Fall330 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var iwr := "powershell Invoke-WebRequest https://www.teilekontor.de"
+	check(f is Fall330 and f.lsp_rest, "Auftrag 3.30: LSP-Rest im Winsock-Katalog")
+	for q in Fall330.FRAGEN_330:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, iwr)
+	check("10106" in t0 and f.befund_fehler, "Invoke-WebRequest: Fehler 10106")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_30_01_fehler")
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "netsh winsock show catalog")
+		check("TunnelFix Layered Service Provider" in t1 and f.befund_katalog, "Katalog: TunnelFix-LSP")
+		if mode == "shot":
+			await _os_bild(fos, "3_30_02_katalog")
+	if mode == "keine":
+		check("OK!" in await _cmd23(bs, fos, "netsh int ip reset"), "netsh int ip reset")
+		bs.verlassen()
+		f.ask_question("vpn")
+		f.save_doc({"fa": true, "vpn": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur TCP/IP-Reset: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt330("keine")
+		_finish()
+		return
+	check("erfolgreich zurückgesetzt" in await _cmd23(bs, fos, "netsh winsock reset"), "netsh winsock reset")
+	check("10106" in await _cmd23(bs, fos, iwr) and f.lsp_rest, "Ohne Neustart: weiter Fehler 10106")
+	await _neustart316(bs, fos)
+	check(not f.lsp_rest, "Nach dem Neustart: Katalog sauber")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt330("bronze")
+		_finish()
+		return
+	check("StatusCode        : 200" in await _cmd23(bs, fos, iwr) and f.web_ok, "Webseite lädt")
+	var t2: String = await _cmd23(bs, fos, "nslookup www.teilekontor.de")
+	check("203.0.113.10" in t2 and f.ns_ok, "nslookup antwortet")
+	if mode == "shot":
+		await _os_bild(fos, "3_30_03_test")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.30: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt330(r["medal"])
+	if mode == "shot":
+		await _shot("3_30_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt330(medal: String) -> void:
+	check(Auftraege.medaille("3.30") == medal, "Fortschritt gespeichert: 3.30 = %s (%s)" % [medal, Auftraege.medaille("3.30")])
