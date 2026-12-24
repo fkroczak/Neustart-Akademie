@@ -311,6 +311,10 @@ func _ready() -> void:
 		_run340.call_deferred()
 	elif Game.auftrag == "4.63":
 		_run463.call_deferred()
+	elif Game.auftrag == "5.30":
+		_run530.call_deferred()
+	elif Game.auftrag == "6.21":
+		_run621.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22250,6 +22254,166 @@ func _run463() -> void:
 
 func _check_fortschritt463(medal: String) -> void:
 	check(Auftraege.medaille("4.63") == medal, "Fortschritt gespeichert: 4.63 = %s (%s)" % [medal, Auftraege.medaille("4.63")])
+
+
+func _run530() -> void:
+	await wait(0.3)
+	var f: Fall530 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall530 and f.ifaces == ["LAN"] and not f._namen_gehen(), "Auftrag 5.30: Unbound nur auf LAN")
+	for q in Fall530.FRAGEN_530:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.handy_info()
+	check(f.befund_handy and "10.30.0.1" in f.last_line, "Handy: DNS 10.30.0.1")
+	f.handy_ping()
+	check(f.befund_ip and "nicht aufgelöst" in f.last_line, "Ping auf IP geht, Name nicht")
+	if mode == "shot":
+		await _shot("5_30_01_handy")
+	f.handy_web()
+	check("DNS_PROBE" in f.last_line, "Browser: DNS-Fehler")
+	Game.hud.close_dialog()
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Firewall" in str(opt[0][0]), "Stehpult: Firewall-Seite")
+	f.firewall()
+	if gm:
+		f.protokoll()
+		check(f.befund_log, "Live-Protokoll gelesen")
+	if mode == "bronze":
+		f.dhcp()
+		f._dhcp_dns("8.8.8.8")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.handy_neu()
+		f.handy_web()
+		check("lädt" in f.last_line and not f.test_ok, "8.8.8.8: Seite lädt, aber kein sauberer Test")
+		f.handy_filter()
+		check("Pop-ups" in f.last_line, "Filter umgangen")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "dhcp": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Öffentlicher DNS: Bronze (%s)" % rb["medal"])
+		_check_fortschritt530("bronze")
+		_finish()
+		return
+	f.unbound()
+	check(f.befund_unbound, "Unbound-Schnittstellen gelesen")
+	if mode == "keine":
+		f._iface("WAN")
+		f._anwenden()
+		check(f.offen_wan and f.malus.size() == 1 and not f._namen_gehen(), "Falle: WAN statt GAST")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "WAN: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt530("keine")
+		_finish()
+		return
+	f._iface("GAST")
+	check(not f._namen_gehen(), "Ohne Anwenden noch kein DNS")
+	f._anwenden()
+	check(f.ifaces.has("GAST") and f._namen_gehen(), "GAST angewendet")
+	if mode == "shot":
+		await _shot("5_30_02_unbound")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.handy_web()
+	check(f.test_ok, "Webseite lädt über die Firewall")
+	f.handy_filter()
+	check("gesperrt" in f.last_line, "Filter greift")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.30: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt530(r["medal"])
+	if mode == "shot":
+		await _shot("5_30_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt530(medal: String) -> void:
+	check(Auftraege.medaille("5.30") == medal, "Fortschritt gespeichert: 5.30 = %s (%s)" % [medal, Auftraege.medaille("5.30")])
+
+
+func _run621() -> void:
+	await wait(0.3)
+	var f: Fall621 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall621 and f.ort == "hinten_usb3" and f.platte_dran and not f.stoerung(), "Auftrag 6.21: Empfänger neben der USB-3-Platte")
+	for q in Fall621.FRAGEN_621:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.rueckseite()
+	f.maus_test()
+	check(f.befund_ruhe and "sauber" in f.last_line, "Ohne Kopie: Maus sauber")
+	f.kopie_umschalten()
+	f.maus_test()
+	check(f.befund_kopie and f.stoerung() and "hakt" in f.last_line, "Mit Kopie: Aussetzer")
+	if mode == "shot":
+		await _shot("6_21_01_aussetzer")
+	f.batterie()
+	f.maus_test()
+	check(f.stoerung(), "Neue Batterie hilft nicht")
+	if mode == "keine":
+		f.umstecken("hinten_usb3_2")
+		f.maus_test()
+		check(f.stoerung() and not f.test_ok, "Nachbarport hinten: weiter Aussetzer")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nachbarport: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt621("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.platte_ab()
+		f.maus_test()
+		check(not f.stoerung() and not f.test_ok, "Platte ab: Maus ruhig, aber keine Sicherung")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Platte abgezogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt621("bronze")
+		_finish()
+		return
+	f.umstecken("verlaengerung")
+	check(f._behoben() and f.kopie, "Empfänger auf dem Tisch, Kopie läuft")
+	f.maus_test()
+	check(f.test_ok, "Maus bei laufender Sicherung sauber")
+	if mode == "shot":
+		await _shot("6_21_02_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.21: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt621(r["medal"])
+	if mode == "shot":
+		await _shot("6_21_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt621(medal: String) -> void:
+	check(Auftraege.medaille("6.21") == medal, "Fortschritt gespeichert: 6.21 = %s (%s)" % [medal, Auftraege.medaille("6.21")])
 
 
 func _run529() -> void:
