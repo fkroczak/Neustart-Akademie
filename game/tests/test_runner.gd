@@ -325,6 +325,10 @@ func _ready() -> void:
 		_run530.call_deferred()
 	elif Game.auftrag == "6.21":
 		_run621.call_deferred()
+	elif Game.auftrag == "5.31":
+		_run531.call_deferred()
+	elif Game.auftrag == "6.22":
+		_run622.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22615,6 +22619,161 @@ func _neustart341(bs: Bildschirmmodus, fos: FensterOS) -> void:
 
 func _check_fortschritt341(medal: String) -> void:
 	check(Auftraege.medaille("3.41") == medal, "Fortschritt gespeichert: 3.41 = %s (%s)" % [medal, Auftraege.medaille("3.41")])
+
+
+func _run531() -> void:
+	await wait(0.3)
+	var f: Fall531 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall531 and not f._durch(20) and f._durch(40), "Auftrag 5.31: Trunk ohne VLAN 20")
+	for q in Fall531.FRAGEN_531:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.lager_pc()
+	check("169.254" in f.last_line, "Lager-PC: APIPA")
+	Game.hud.close_dialog()
+	f.switch_konsole()
+	f._trunk()
+	check(f.befund_trunk and "30,40" in Game.hud.dialog_text.text, "show interfaces trunk: 30,40")
+	if mode == "shot":
+		await _shot("5_31_01_trunk")
+	if mode == "keine":
+		f._nur20()
+		f._speichern()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.lager_rest()
+		check(f.ersetzt and f.malus.size() == 1 and "weg" in f.last_line, "Falle: Liste ersetzt, Terminal weg")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Liste ersetzt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt531("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._alle()
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "allowed vlan all, ungespeichert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt531("bronze")
+		_finish()
+		return
+	f._add20()
+	check(f.erlaubt == [20, 30, 40] and f._ungespeichert(), "VLAN 20 ergänzt, noch nicht gespeichert")
+	f._speichern()
+	check(f._behoben(), "Gespeichert")
+	if mode == "shot":
+		await _shot("5_31_02_add")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.lager_pc()
+	f.lager_rest()
+	check(f.test_ok and f.pc_renew, "Test: Lager-PC, Terminal und WLAN")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.31: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt531(r["medal"])
+	if mode == "shot":
+		await _shot("5_31_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt531(medal: String) -> void:
+	check(Auftraege.medaille("5.31") == medal, "Fortschritt gespeichert: 5.31 = %s (%s)" % [medal, Auftraege.medaille("5.31")])
+
+
+func _run622() -> void:
+	await wait(0.3)
+	var f: Fall622 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall622 and f.kalib == 150 and f.format == "100x150", "Auftrag 6.22: alte Etikettenlänge")
+	for q in Fall622.FRAGEN_622:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.testdruck()
+	check("leeres" in f.last_line, "Testdruck: über die Lücke, leeres Etikett")
+	f.rolle()
+	f.konfig_etikett()
+	check(f.befund_rolle and "150 mm" in f.last_line, "Konfigurationsetikett: 150 mm")
+	if mode == "shot":
+		await _shot("6_22_01_konfig")
+	Game.hud.close_dialog()
+	f.treiber()
+	check(f.befund_treiber, "Treiber: 100 × 150 mm")
+	if mode == "keine":
+		f._endlos_umschalten()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.testdruck()
+		check(f.endlos and f.malus.size() == 1 and "Lücken" in f.last_line, "Falle: Endlos")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Endlos: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt622("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._anpassen_umschalten()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.kalibrieren()
+		f.testdruck()
+		f.scannen()
+		check(f._ergebnis() == "klein" and not f.test_ok, "Angepasst: Barcode zu klein")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Skaliert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt622("bronze")
+		_finish()
+		return
+	f._format_setzen("100x50")
+	if mode == "shot":
+		await _shot("6_22_02_treiber")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.testdruck()
+	check(not f._behoben() and "leeres" in f.last_line, "Nur Format: läuft weiter über die Lücke")
+	f.kalibrieren()
+	f.testdruck()
+	f.scannen()
+	check(f._behoben() and f.test_ok, "Kalibriert: Etikett passt, Barcode gelesen")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt622(r["medal"])
+	if mode == "shot":
+		await _shot("6_22_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt622(medal: String) -> void:
+	check(Auftraege.medaille("6.22") == medal, "Fortschritt gespeichert: 6.22 = %s (%s)" % [medal, Auftraege.medaille("6.22")])
 
 
 func _run529() -> void:
