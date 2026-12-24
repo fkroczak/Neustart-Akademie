@@ -245,6 +245,8 @@ func _ready() -> void:
 		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
 		_run332.call_deferred()
+	elif Game.auftrag == "6.16":
+		_run616.call_deferred()
 	elif Game.auftrag == "5.21":
 		_run521.call_deferred()
 	elif Game.auftrag == "5.20":
@@ -19915,3 +19917,84 @@ func _run521() -> void:
 
 func _check_fortschritt521(medal: String) -> void:
 	check(Auftraege.medaille("5.21") == medal, "Fortschritt gespeichert: 5.21 = %s (%s)" % [medal, Auftraege.medaille("5.21")])
+
+
+func _run616() -> void:
+	await wait(0.3)
+	var f: Fall616 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall616 and not f._druckt(), "Auftrag 6.16: Format Letter")
+	for q in Fall616.FRAGEN_616:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.anzeige()
+	check("Letter" in f.last_line and f.befund_anzeige, "Druckeranzeige: Letter")
+	if mode == "shot":
+		await _shot("6_16_01_anzeige")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt616("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.talk_customer()
+		f._ignorieren()
+		f.testdruck()
+		check(f._druckt() and "abgeschnitten" in f.last_line and not f.druck_ok, "Ignorieren: druckt, Rand fehlt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "ignor": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Papierformat ignoriert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt616("bronze")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Werkstatt-Laser" in await _cmd23(bs, fos, "powershell Get-Printer"), "Get-Printer")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-PrintConfiguration -PrinterName \"Werkstatt-Laser\"")
+	check("Letter" in t0 and f.befund_cfg, "PaperSize Letter")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_16_02_letter")
+	check("ungültig" in await _cmd23(bs, fos, "powershell Set-PrintConfiguration -PrinterName \"Werkstatt-Laser\" -PaperSize DIN-A4"), "Falscher Wert: ungültig")
+	await _cmd23(bs, fos, "powershell Set-PrintConfiguration -PrinterName \"Werkstatt-Laser\" -PaperSize A4")
+	check(f._behoben(), "PaperSize A4")
+	check("A4" in await _cmd23(bs, fos, "powershell Get-PrintConfiguration -PrinterName \"Werkstatt-Laser\""), "Erneut gelesen: A4")
+	if mode == "shot":
+		await _os_bild(fos, "6_16_03_a4")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testdruck()
+	check(f.druck_ok and "Bankverbindung" in f.last_line, "Rechnung auf A4")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.16: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt616(r["medal"])
+	if mode == "shot":
+		await _shot("6_16_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt616(medal: String) -> void:
+	check(Auftraege.medaille("6.16") == medal, "Fortschritt gespeichert: 6.16 = %s (%s)" % [medal, Auftraege.medaille("6.16")])
