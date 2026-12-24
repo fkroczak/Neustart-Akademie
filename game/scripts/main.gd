@@ -187,6 +187,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall330.new()
 		"3.31":
 			return Fall331.new()
+		"3.32":
+			return Fall332.new()
 		"4.1":
 			return Fall41.new()
 		"4.2":
@@ -267,6 +269,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall518.new()
 		"5.19":
 			return Fall519.new()
+		"5.20":
+			return Fall520.new()
 		"5.4":
 			return Fall54.new()
 		"6.1":
@@ -386,6 +390,9 @@ func _menu() -> void:
 	cam.current = true
 	add_child(Hauptmenue.new())
 	Verdichter.szene(self)
+	# Startbildschirm nur beim ersten Menü nach dem Programmstart, nicht in Tests
+	if mode == "" and not Splashscreen.gezeigt:
+		add_child(Splashscreen.new())
 	_add_runner()
 
 
