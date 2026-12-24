@@ -66,6 +66,7 @@ func baue(pc_, ix: float) -> Datentraeger:
 	for sx in [-0.0508, 0.0508]:
 		for sz in [-0.045, 0.015, 0.06]:
 			Build.cylinder(hdd, 0.0016, 0.001, Vector3(sx, -0.006, sz), Color(0.15, 0.15, 0.16)).rotation_degrees.z = 90   # Seitliche Gewinde 6-32
+	MeshBau.verschmelzen(hdd)
 	Build.collider(hdd, Vector3(0.1, 0.028, 0.145))
 	hdd.prompt_cb = func(_p): return _hdd_prompt()
 	hdd.on_alt = func(_p): _hdd_ausbauen()
@@ -108,14 +109,14 @@ func baue(pc_, ix: float) -> Datentraeger:
 	# SATA-Datenkabel (rot, flach) von der Platte zum Port SATA1 am unteren Mainboardrand
 	var k := Clickable.new()
 	k.display_name = "SATA-Datenkabel"
-	k.position = Vector3((ix + 0.02) / 2.0, 0.135, -0.07)
+	k.position = Vector3((ix + 0.02) / 2.0, 0.155, -0.06)
 	add_child(k)
 	# Kabel und Stecker zeichnet NetzteilKabel; diese Kästen bleiben als unsichtbare Platzhalter
 	_kabel_mesh = Build.box(k, Vector3(0.09, 0.0015, 0.008), Vector3.ZERO, Color(0.75, 0.1, 0.1))
 	_knick = Build.box(k, Vector3(0.012, 0.006, 0.009), Vector3(0.01, 0.003, 0), Color(0.6, 0.08, 0.08))
 	_kabel_mesh.visible = false
 	_knick.visible = false
-	Build.collider(k, Vector3(0.09, 0.02, 0.03))
+	Build.collider(k, Vector3(0.09, 0.034, 0.03))
 	k.prompt_cb = func(_p): return _prompt()
 	k.on_interact = func(_p): _taste_e()
 	k.on_alt = func(_p): _taste_r()
