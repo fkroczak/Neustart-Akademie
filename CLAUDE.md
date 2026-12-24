@@ -17,6 +17,7 @@ game/                  Godot-Projekt (project.godot)
 | `game.gd` | Autoload `Game`: globale Referenzen, Eingabebelegung, `msg()`, `add_time()`, Zeitraffer, Auflageflächen für Kabel |
 | `main.gd` | baut Raum, Möbel, Geräte, Kabel per Code auf; ohne gewählten Auftrag nur Kulisse + Hauptmenü |
 | `auftraege.gd`, `hauptmenue.gd` | Auftragskatalog und gespeicherter Fortschritt (`user://fortschritt.cfg`, Freischaltung ab Bronze im Vorgänger); Hauptmenü: Startseite (Spiel starten, Freies Spiel, Tagesaufträge, Einstellungen) und Auftragsbuch |
+| `spiel_logo.gd`, `splashscreen.gd` | Logo per `_draw()` (Chip mit Pins, Neustart-Ring nach IEC 60417-5009, Betriebs-LED, Wortmarke mit Leiterbahn; `quer` für den Menükopf, `fortschritt` für den Aufbau); Startbildschirm vor dem ersten Hauptmenü (`Splashscreen.gezeigt`, nicht in Tests), Taste/Klick überspringt; Godot-Bootbild aus, gleiche Grundfarbe in `project.godot` |
 | `einstellungen.gd`, `tagesauftraege.gd` | Einstellungen (`user://einstellungen.cfg`: Maus, Lautstärke, Vollbild, Detailstufe); drei Tagesaufträge je Kalendertag aus `Fehlerkatalog.bekannte()` |
 | `fehlerkatalog.gd` | alle Fehler als Datensätze (Bereich, Stufe, Ursache, Signal, Prüfweg, Status); `bekannte()` = Pool für Zufallskunden, `pruefen()` für Tests |
 | `fall_tages.gd` | Tagesauftrag (erbt `Fall1`): Laufkunde mit Fehlern aus `Game.tagesauftrag`, Lohn in die Werkstattkasse |

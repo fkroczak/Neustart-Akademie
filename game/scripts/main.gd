@@ -388,6 +388,9 @@ func _menu() -> void:
 	cam.look_at(Vector3(-0.6, 1.0, 3.0))
 	cam.current = true
 	add_child(Hauptmenue.new())
+	# Startbildschirm nur beim ersten Menü nach dem Programmstart, nicht in Tests
+	if mode == "" and not Splashscreen.gezeigt:
+		add_child(Splashscreen.new())
 	_add_runner()
 
 

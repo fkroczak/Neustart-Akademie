@@ -877,6 +877,29 @@ func _menu_test() -> void:
 			Auftraege.zuruecksetzen()
 			var m := _menu()
 			check(m != null, "Hauptmenü angezeigt")
+			check(m.logo != null and m.logo.size.x > 200, "Hauptmenü zeigt das Logo")
+			# Startbildschirm: in Tests nicht automatisch, hier gezielt aufbauen und durchlaufen
+			check(not Splashscreen.gezeigt, "Kein Startbildschirm im Testmodus")
+			Engine.time_scale = 1.0
+			var sp := Splashscreen.new()
+			add_child(sp)
+			await wait(0.4)
+			await _shot("00a_splash_aufbau")
+			check(sp.logo.fortschritt > 0.0 and sp.logo.fortschritt < 1.0, "Logo baut sich auf (%.2f)" % sp.logo.fortschritt)
+			var sp_ende := [false]
+			sp.fertig.connect(func(): sp_ende[0] = true)
+			var tk := InputEventKey.new()
+			tk.keycode = KEY_SPACE
+			tk.pressed = true
+			sp._input(tk)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			check(sp.logo.fortschritt >= 1.0 and not sp_ende[0], "Erste Taste: Logo sofort fertig")
+			await wait(0.3)
+			await _shot("00b_splash")
+			await wait(Splashscreen.DAUER + 1.0)
+			check(sp_ende[0] and not is_instance_valid(sp), "Startbildschirm blendet aus und gibt das Menü frei")
+			Engine.time_scale = 4.0
 			m._fill()
 			await get_tree().process_frame
 			check(m.start_buttons.size() == Auftraege.KATALOG.size(), "Alle Aufträge gelistet (%d)" % m.start_buttons.size())
