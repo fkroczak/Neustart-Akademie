@@ -245,6 +245,8 @@ func _ready() -> void:
 		_run333.call_deferred()
 	elif Game.auftrag == "4.53":
 		_run453.call_deferred()
+	elif Game.auftrag == "4.54":
+		_run454.call_deferred()
 	elif Game.auftrag == "4.52":
 		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
@@ -20357,3 +20359,90 @@ func _run522() -> void:
 
 func _check_fortschritt522(medal: String) -> void:
 	check(Auftraege.medaille("5.22") == medal, "Fortschritt gespeichert: 5.22 = %s (%s)" % [medal, Auftraege.medaille("5.22")])
+
+
+func _run454() -> void:
+	await wait(0.3)
+	var f: Fall454 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var csv := "C:\\Admin\\azubis_2027.csv"
+	var kw := "(ConvertTo-SecureString \"Start-2027-Kanzlei\" -AsPlainText -Force)"
+	var pfad := "-Path \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\""
+	var neu := "powershell Import-Csv %s -Delimiter \";\" | ForEach-Object { New-ADUser -Name \"$($_.Vorname) $($_.Nachname)\" -GivenName $_.Vorname -Surname $_.Nachname -SamAccountName ($_.Vorname.Substring(0,1)+\".\"+$_.Nachname).ToLower() %s -AccountPassword %s -Enabled $true -ChangePasswordAtLogon $true }" % [csv, pfad, kw]
+	check(f is Fall454 and d.finde("p.hahn") != null and d.finde("b.fischer") == null, "Auftrag 4.54: p.hahn vorhanden, Azubis fehlen")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		check("Name“ darf nicht leer" in await _cmd23(bs, fos, neu.replace(" -Delimiter \";\"", "")), "Ohne -Delimiter: Name leer")
+		check(d.finde("b.fischer") == null, "Nichts angelegt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts angelegt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt454("keine")
+		_finish()
+		return
+	check("Clara;Yilmaz" in await _cmd23(bs, fos, "type " + csv), "type: Semikolon")
+	check("Vorname;Nachname;Abteilung" in await _cmd23(bs, fos, "powershell Import-Csv " + csv), "Ohne -Delimiter: eine Spalte")
+	var t0: String = await _cmd23(bs, fos, "powershell Import-Csv %s -Delimiter \";\"" % csv)
+	check("Yilmaz" in t0 and f.befund_csv, "Import-Csv -Delimiter: drei Zeilen")
+	if gm:
+		var tw: String = await _cmd23(bs, fos, neu.replace("$true }", "$true -WhatIf }"))
+		check("WhatIf" in tw and "bereits vorhanden" in tw and f.whatif and d.finde("b.fischer") == null, "Probelauf -WhatIf: nichts angelegt, p.hahn gemeldet")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_54_01_whatif")
+	if mode == "bronze":
+		var tb: String = await _cmd23(bs, fos, neu.replace(pfad + " ", ""))
+		check("bereits vorhanden" in tb and d.finde("b.fischer")["ou"] == "Users", "Ohne -Path: Container Users")
+		await _cmd23(bs, fos, "powershell New-ADUser -Name x -GivenName paula -Surname hahn -SamAccountName pa.hahn -AccountPassword %s -Enabled $true" % kw)
+		check(f._angelegt() == 3 and not f._soll(), "Drei Konten, aber falscher Ort/ohne Gruppen")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Konten im Container Users ohne Gruppen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt454("bronze")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, neu)
+	check("bereits vorhanden (p.hahn)" in t1 and f.befund_doppelt, "p.hahn bereits vorhanden")
+	check(d.finde("b.fischer")["ou"] == Kundendomaene.OU_MA and d.finde("c.yilmaz")["aendern"], "b.fischer, c.yilmaz in OU Mitarbeiter")
+	if mode == "shot":
+		await _os_bild(fos, "4_54_02_import")
+	check("Kennwortrichtlinie" in await _cmd23(bs, fos, "powershell New-ADUser -Name x -GivenName paula -Surname hahn -SamAccountName pa.hahn %s -AccountPassword (ConvertTo-SecureString \"kurz1\" -AsPlainText -Force) -Enabled $true" % pfad), "Kurzes Kennwort abgelehnt")
+	await _cmd23(bs, fos, "powershell New-ADUser -Name \"Paula Hahn\" -GivenName Paula -Surname Hahn -SamAccountName pa.hahn %s -AccountPassword %s -Enabled $true -ChangePasswordAtLogon $true" % [pfad, kw])
+	check(d.finde("pa.hahn") != null and d.finde("pa.hahn")["anzeige"] == "Paula Hahn", "pa.hahn angelegt")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity \"Alle Mitarbeiter\" -Members b.fischer,c.yilmaz,pa.hahn")
+	check("Alle Mitarbeiter" in d.finde("pa.hahn")["gruppen"] and not f._soll(), "Alle Mitarbeiter, Abteilung fehlt noch")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity Sekretariat -Members b.fischer")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity Buchhaltung -Members c.yilmaz,pa.hahn")
+	check(f._soll() and f.malus.is_empty(), "Konten vollständig, Gruppen je Abteilung")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-ADUser -Filter * -SearchBase \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\"")
+	check("pa.hahn" in t2 and f.test_ok, "Get-ADUser: Kontrolle")
+	if mode == "shot":
+		await _os_bild(fos, "4_54_03_kontrolle")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.54: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt454(r["medal"])
+	if mode == "shot":
+		await _shot("4_54_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt454(medal: String) -> void:
+	check(Auftraege.medaille("4.54") == medal, "Fortschritt gespeichert: 4.54 = %s (%s)" % [medal, Auftraege.medaille("4.54")])

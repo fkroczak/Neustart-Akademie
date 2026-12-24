@@ -116,6 +116,7 @@ const KATALOG := [
 	{"id": "4.51", "kapitel": 4, "titel": "„Versicherung: Kennwörter dürfen nicht ewig gelten“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.52", "kapitel": 4, "titel": "„Azubi darf sich nur zu Arbeitszeiten anmelden“", "richtzeit": 15, "spielbar": true},
 	{"id": "4.53", "kapitel": 4, "titel": "„Konto aus Versehen gelöscht“", "richtzeit": 15, "spielbar": true},
+	{"id": "4.54", "kapitel": 4, "titel": "„Drei Azubis fangen am 2. Januar an“", "richtzeit": 20, "spielbar": true},
 	{"id": "5.1", "kapitel": 5, "titel": "„Internet ja, Server nein“", "richtzeit": 15, "spielbar": true},
 	{"id": "5.2", "kapitel": 5, "titel": "„Netz ist plötzlich langsam“", "richtzeit": 25, "spielbar": true},
 	{"id": "5.3", "kapitel": 5, "titel": "„Keine IP-Adresse (169.254…)“", "richtzeit": 25, "spielbar": true},
