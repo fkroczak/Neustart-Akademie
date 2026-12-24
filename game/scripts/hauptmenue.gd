@@ -31,6 +31,8 @@ var leiste_box: CheckBox
 var grafik_wahl: OptionButton
 var _seiten: Dictionary = {}
 var _untertitel: Label
+## Logo im Kopf des Menüs
+var logo: SpielLogo
 ## Offene Praktikumsmappe (Oberfläche über dem Menü), für Tests zugänglich.
 var praktikum_screen: PraktikumMappe
 
@@ -88,8 +90,11 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
 
-	_label("NEUSTART-AKADEMIE", 40, v, Color(0.65, 0.85, 1.0))
+	logo = SpielLogo.new(78.0, true)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(logo)
 	_untertitel = _label("", 19, v, HUD.C_MUTED)
+	_untertitel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for n in SEITEN:
 		var sv := VBoxContainer.new()
 		sv.size_flags_vertical = Control.SIZE_EXPAND_FILL
