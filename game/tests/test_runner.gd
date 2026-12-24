@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.31":
+		_run331.call_deferred()
+	elif Game.auftrag == "5.19":
+		_run519.call_deferred()
 	elif Game.auftrag == "3.30":
 		_run330.call_deferred()
 	elif Game.auftrag == "5.18":
@@ -19075,3 +19079,163 @@ func _run330() -> void:
 
 func _check_fortschritt330(medal: String) -> void:
 	check(Auftraege.medaille("3.30") == medal, "Fortschritt gespeichert: 3.30 = %s (%s)" % [medal, Auftraege.medaille("3.30")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.19 „Nur dieser PC erreicht das Geräte-Netz nicht“
+
+func _run519() -> void:
+	await wait(0.3)
+	var f: Fall519 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall519 and f.staendig and not f.erreichbar(), "Auftrag 5.19: ständige Route über 10.20.0.254")
+	for q in Fall519.FRAGEN_519:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "ping 10.40.0.31")
+	check("Zielhost nicht erreichbar" in t0 and f.befund_ping, "ping: Zielhost nicht erreichbar")
+	if gm:
+		check("meldet: Zielhost nicht erreichbar" in await _cmd23(bs, fos, "tracert 10.40.0.31"), "tracert bleibt beim PC")
+		var t1: String = await _cmd23(bs, fos, "route print")
+		check("10.20.0.254" in t1 and f.befund_route, "route print: ständige Route")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "5_19_01_route")
+	if mode == "keine":
+		await _cmd23(bs, fos, "route -f")
+		check(f.standard_weg and "Allgemeiner Fehler" in await _cmd23(bs, fos, "ping 8.8.8.8"), "route -f: auch Internet weg")
+		bs.verlassen()
+		f.ask_question("fest")
+		f.save_doc({"fa": true, "fw": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "route -f: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt519("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "route change 10.40.0.0 mask 255.255.255.0 10.20.0.1")
+		check(f.erreichbar() and f.staendig and "TTL=63" in await _cmd23(bs, fos, "ping 10.40.0.31"), "route change: erreichbar, ständige Route bleibt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "change": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "route change: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt519("bronze")
+		_finish()
+		return
+	check("OK!" in await _cmd23(bs, fos, "route delete 10.40.0.0"), "route delete")
+	check(f._behoben(), "Route entfernt")
+	check("TTL=63" in await _cmd23(bs, fos, "ping 10.40.0.31") and f.ping_ok, "ping 10.40.0.31: Antwort")
+	var t2: String = await _cmd23(bs, fos, "tracert 10.40.0.31")
+	check("10.20.0.1" in t2 and f.tracert_ok, "tracert über 10.20.0.1")
+	await _cmd23(bs, fos, "ping 8.8.8.8")
+	check(f.inet_ok, "Internet erreichbar")
+	if mode == "shot":
+		await _os_bild(fos, "5_19_02_tracert")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.19: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt519(r["medal"])
+	if mode == "shot":
+		await _shot("5_19_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt519(medal: String) -> void:
+	check(Auftraege.medaille("5.19") == medal, "Fortschritt gespeichert: 5.19 = %s (%s)" % [medal, Auftraege.medaille("5.19")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.31 „Bei jeder Anmeldung kommt eine Fehlermeldung“
+
+func _run331() -> void:
+	await wait(0.3)
+	var f: Fall331 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var run := "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+	check(f is Fall331 and f.hkcu.has("TurboPutzAgent"), "Auftrag 3.31: Run-Eintrag TurboPutzAgent")
+	for q in Fall331.FRAGEN_331:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await wait(0.5)
+	check(f.befund_meldung and f.meldungen == 1, "Meldung beim Anmelden")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_31_01_meldung")
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "reg query " + run)
+	check("TurboPutzAgent" in t0 and "WolkeSync" in t0 and f.befund_reg, "reg query: TurboPutzAgent")
+	if gm:
+		check("FensterSicherheit" in await _cmd23(bs, fos, "reg query HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"), "reg query HKLM")
+		check("Datei nicht gefunden" in await _cmd23(bs, fos, "dir C:\\Programme\\TurboPutz"), "dir: tpagent.exe weg")
+		if mode == "shot":
+			await _os_bild(fos, "3_31_02_reg")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("neu")
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt331("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "reg delete " + run + " /f")
+		check(f.hkcu.is_empty() and not f._behoben(), "Ganzer Schlüssel gelöscht (Falle)")
+		bs.verlassen()
+		f.save_doc({"fa": true, "alles": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Schlüssel gelöscht: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt331("bronze")
+		_finish()
+		return
+	check("erfolgreich" in await _cmd23(bs, fos, "reg delete " + run + " /v TurboPutzAgent /f"), "reg delete /v TurboPutzAgent")
+	check(f._behoben(), "Nur der eine Wert weg")
+	await _neustart316(bs, fos)
+	check(f.test_ok and f.meldungen == 1, "Neustart ohne Meldung")
+	if mode == "shot":
+		await _cmd23(bs, fos, "reg query " + run)
+		await _os_bild(fos, "3_31_03_sauber")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.31: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt331(r["medal"])
+	if mode == "shot":
+		await _shot("3_31_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt331(medal: String) -> void:
+	check(Auftraege.medaille("3.31") == medal, "Fortschritt gespeichert: 3.31 = %s (%s)" % [medal, Auftraege.medaille("3.31")])
