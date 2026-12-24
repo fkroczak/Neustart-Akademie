@@ -2,7 +2,8 @@ class_name Auftraege
 extends RefCounted
 ## Auftragsbuch: Katalog aller Aufträge (Reihenfolge nach Fallkatalog im Konzept, Abschnitt 9)
 ## und gespeicherter Fortschritt (beste Medaille je Auftrag).
-## Ein Auftrag ist freigeschaltet, wenn der vorherige mindestens mit Bronze bestanden ist.
+## Ein Auftrag ist freigeschaltet, wenn der vorherige spielbare mindestens mit Bronze bestanden ist
+## (Aufträge „in Vorbereitung“ werden übersprungen, sonst bliebe alles dahinter gesperrt).
 ## Keine Koordinaten; reine Daten und Speicherlogik.
 
 ## id, Kapitel, Kundensicht (keine Ursache verraten), Richtzeit in Minuten, spielbar
@@ -157,12 +158,14 @@ const KATALOG := [
 	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 20, "spielbar": true},
 	{"id": "7.9", "kapitel": 7, "titel": "„Neuen Server ins Rack einbauen“", "richtzeit": 45, "spielbar": true},
 	{"id": "7.10", "kapitel": 7, "titel": "„Serverraum wird zu warm“", "richtzeit": 30, "spielbar": true},
+	{"id": "8.1", "kapitel": 8, "titel": "„Alle Dateien auf dem Server heißen .skrypt“", "richtzeit": 90, "spielbar": true},
+	{"id": "8.2", "kapitel": 8, "titel": "„Server fs01 ist aus – keiner kann arbeiten“", "richtzeit": 60, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",
 	4: "Kapitel 4 – Benutzer & Domäne (Administration)",
 	5: "Kapitel 5 – Netzwerk-Fehlersuche", 6: "Kapitel 6 – Peripherie & Arbeitsplatz",
-	7: "Kapitel 7 – Server"}
+	7: "Kapitel 7 – Server", 8: "Kapitel 8 – Notfalltage"}
 const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
 
 ## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.
@@ -192,7 +195,16 @@ static func freigeschaltet(id: String) -> bool:
 	var i := index_von(id)
 	if i <= 0:
 		return i == 0
-	return bestanden(KATALOG[i - 1]["id"])
+	var v := vorgaenger(id)
+	return v == "" or bestanden(v)
+
+
+## Vorheriger spielbarer Auftrag ("" = keiner).
+static func vorgaenger(id: String) -> String:
+	var i := index_von(id) - 1
+	while i >= 0 and not KATALOG[i]["spielbar"]:
+		i -= 1
+	return KATALOG[i]["id"] if i >= 0 else ""
 
 
 ## Ergebnis eintragen; eine bessere frühere Medaille bleibt erhalten.
