@@ -64,8 +64,8 @@ func baue(pc_, ix: float) -> NetzteilKabel:
 	Build.box(self, Vector3(0.026, 0.002, 0.032), Vector3(0.085, 0.1045, -0.003), TUELLE)
 	# Buchsen am Mainboard: ATX-24-Pin-Wanne und gestapelter SATA-Port (SATA1 oben, SATA2 unten)
 	board_buchsen.append(Build.box(self, Vector3(0.006, 0.054, 0.0115), Vector3(ix + 0.003, 0.3, -0.07), Color(0.1, 0.1, 0.11)))
-	board_buchsen.append(Build.box(self, Vector3(0.008, 0.027, 0.0125), Vector3(ix + 0.004, 0.134, -0.07), Color(0.09, 0.09, 0.1)))
-	var sl := Build.label(self, "SATA1\nSATA2", Vector3(ix + 0.0082, 0.134, -0.081), 14, Color(0.9, 0.9, 0.9), 0.00018)
+	board_buchsen.append(Build.box(self, Vector3(0.008, 0.027, 0.0125), Vector3(ix + 0.004, 0.1885, -0.07), Color(0.09, 0.09, 0.1)))
+	var sl := Build.label(self, "SATA1/2", Vector3(ix + 0.0022, 0.1705, -0.068), 14, Color(0.9, 0.9, 0.9), 0.00018)
 	sl.rotation_degrees.y = 90
 	board_buchsen.append(sl)
 	# Strom- und Datenbuchsen an der Rückseite der 3,5"-Platte
@@ -267,18 +267,18 @@ func _lage(n: String) -> Dictionary:
 			if not sp.hdd_da or sp.kabel == "ab":
 				return {}
 			var a := _xf(Vector3.RIGHT, Vector3.UP, Vector3.BACK, Vector3(0.012, 0.118, -0.0466))
-			var weg := [Vector3(0.0, 0.123, -0.016), Vector3(-0.03, 0.13, -0.034), Vector3(-0.055, 0.139, -0.06)]
+			var weg := [Vector3(0.0, 0.123, -0.016), Vector3(-0.026, 0.138, -0.036), Vector3(-0.05, 0.18, -0.062)]
 			if sp.kabel == "defekt":
 				a = Transform3D(a.basis.rotated(Vector3.RIGHT, deg_to_rad(-9)), a.origin + Vector3(0, 0.001, 0.0025))
-				weg = [Vector3(0.0, 0.123, -0.016), Vector3(-0.022, 0.127, -0.027), Vector3(-0.03, 0.142, -0.033), Vector3(-0.036, 0.129, -0.039), Vector3(-0.055, 0.139, -0.06)]
-			return {"a": a, "b": _xf(Vector3.BACK, Vector3.DOWN, Vector3.RIGHT, Vector3(ix + 0.008, 0.1405, -0.07)), "weg": weg, "flach": true, "knick": sp.kabel == "defekt"}
+				weg = [Vector3(0.0, 0.123, -0.016), Vector3(-0.022, 0.127, -0.027), Vector3(-0.03, 0.142, -0.033), Vector3(-0.036, 0.137, -0.041), Vector3(-0.05, 0.18, -0.062)]
+			return {"a": a, "b": _xf(Vector3.BACK, Vector3.DOWN, Vector3.RIGHT, Vector3(ix + 0.008, 0.195, -0.07)), "weg": weg, "flach": true, "knick": sp.kabel == "defekt"}
 		"daten_ssd":
 			var sp: Datentraeger = pc.speicher
 			if not sp.ssd or not sp.ssd_daten:
 				return {}
 			return {"a": _xf(Vector3.LEFT, Vector3.UP, Vector3.FORWARD, Vector3(0.0, 0.108, 0.02)),
-				"b": _xf(Vector3.BACK, Vector3.DOWN, Vector3.RIGHT, Vector3(ix + 0.008, 0.1275, -0.07)),
-				"weg": [Vector3(-0.012, 0.112, -0.016), Vector3(-0.04, 0.118, -0.034), Vector3(-0.058, 0.126, -0.062)], "flach": true}
+				"b": _xf(Vector3.BACK, Vector3.DOWN, Vector3.RIGHT, Vector3(ix + 0.008, 0.182, -0.07)),
+				"weg": [Vector3(-0.012, 0.112, -0.016), Vector3(-0.036, 0.13, -0.036), Vector3(-0.054, 0.167, -0.062)], "flach": true}
 	return {}
 
 
@@ -291,6 +291,9 @@ func _strang(n: String, a: Node3D, b: Node3D = null) -> void:
 	add_child(a)
 	if b:
 		add_child(b)
+	MeshBau.verschmelzen(a)
+	if b:
+		MeshBau.verschmelzen(b)
 	_straenge[n] = {"kabel": mi, "a": a, "b": b, "key": "", "name": n}
 
 
