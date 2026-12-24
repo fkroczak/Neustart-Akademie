@@ -339,6 +339,14 @@ func _ready() -> void:
 		_run532.call_deferred()
 	elif Game.auftrag == "6.23":
 		_run623.call_deferred()
+	elif Game.auftrag == "3.43":
+		_run343.call_deferred()
+	elif Game.auftrag == "4.66":
+		_run466.call_deferred()
+	elif Game.auftrag == "5.33":
+		_run533.call_deferred()
+	elif Game.auftrag == "6.24":
+		_run624.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -23580,6 +23588,350 @@ func _run623() -> void:
 
 func _check_fortschritt623(medal: String) -> void:
 	check(Auftraege.medaille("6.23") == medal, "Fortschritt gespeichert: 6.23 = %s (%s)" % [medal, Auftraege.medaille("6.23")])
+
+
+func _wb2_start(f: Fall1) -> void:
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(Game.hud.bildschirm.os)
+
+
+func _run343() -> void:
+	await wait(0.3)
+	var f: Fall343 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall343 and f.block_da and not f.erreichbar(), "Auftrag 3.43: Block-Regeln für krondiag.exe")
+	for q in Fall343.FRAGEN_343:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.gegenprobe()
+	check("TIMED_OUT" in Game.hud.dialog_text.text and not f.test_ok, "Gegenprobe vorher: Zeitüberschreitung")
+	Game.hud.close_dialog()
+	await _wb2_start(f)
+	check("0.0.0.0:8080" in await _cmd23(bs, fos, "netstat -ano") and f.befund_netstat, "netstat: 8080 lauscht")
+	check("True" in await _cmd23(bs, fos, "powershell Test-NetConnection localhost -Port 8080") and f.befund_lokal, "Lokal erreichbar")
+	var t1: String = await _cmd23(bs, fos, "netsh advfirewall firewall show rule name=krondiag.exe")
+	check("Blockieren" in t1 and f.befund_regel, "Zwei Block-Regeln")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_43_01_regeln")
+	if mode == "keine":
+		await _cmd23(bs, fos, "netsh advfirewall firewall add rule name=\"KronDiag Web\" dir=in action=allow protocol=TCP localport=8080")
+		check(f.allow_da and f.block_da and not f.erreichbar(), "Nur Zulassung: Block geht vor")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.gegenprobe()
+		check("TIMED_OUT" in Game.hud.dialog_text.text, "Weiter Zeitüberschreitung")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Block bleibt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("3.43", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "netsh advfirewall set allprofiles state off")
+		check(f.firewall_aus and f.malus.size() == 1 and f.erreichbar(), "Falle: Firewall aus")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Firewall aus: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("3.43", "bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "netsh advfirewall firewall delete rule name=krondiag.exe")
+	check(not f.block_da, "Block-Regeln gelöscht")
+	var regel := "netsh advfirewall firewall add rule name=\"KronDiag Web\" dir=in action=allow protocol=TCP localport=8080"
+	if gm:
+		regel += " profile=private remoteip=localsubnet"
+	await _cmd23(bs, fos, regel)
+	check(f.allow_da and f._eng() == gm, "Zulassungsregel (eng: %s)" % gm)
+	if mode == "shot":
+		await _cmd23(bs, fos, "netsh advfirewall firewall show rule name=\"KronDiag Web\"")
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_43_02_regel")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.gegenprobe()
+	check("Die Seite lädt" in Game.hud.dialog_text.text and f.test_ok, "Gegenprobe: Seite lädt")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.43: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("3.43", r["medal"])
+	if mode == "shot":
+		await _shot("3_43_03_ergebnis")
+	_finish()
+
+
+func _run624() -> void:
+	await wait(0.3)
+	var f: Fall624 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var schl := "\"HKU\\.DEFAULT\\Control Panel\\Keyboard\""
+	check(f is Fall624 and f.def_wert == "0", "Auftrag 6.24: .DEFAULT = 0")
+	for q in Fall624.FRAGEN_624:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _wb2_start(f)
+	check("REG_SZ    0" in await _cmd23(bs, fos, "reg query %s /v InitialKeyboardIndicators" % schl) and f.befund_reg, "reg query .DEFAULT: 0")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_24_01_query")
+	var ziel := schl
+	var typ := "REG_SZ"
+	if mode == "keine":
+		typ = "REG_DWORD"
+	elif mode == "bronze":
+		ziel = "\"HKCU\\Control Panel\\Keyboard\""
+	await _cmd23(bs, fos, "reg add %s /v InitialKeyboardIndicators /t %s /d 2 /f" % [ziel, typ])
+	check((f.def_wert == "2" and f.def_typ == typ) if mode != "bronze" else f.cu_wert == "2", "Wert gesetzt (%s, %s)" % [ziel, typ])
+	await _neustart341(bs, fos)
+	if mode == "shot":
+		await _cmd23(bs, fos, "reg query %s /v InitialKeyboardIndicators" % schl)
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_24_02_neu")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.pin_test()
+	if mode == "keine":
+		check("Wieder aus" in f.last_line and not f.test_ok, "REG_DWORD wird nicht gelesen")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true, "tastatur": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "REG_DWORD: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("6.24", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		check("Anmeldung ist sie dann an" in f.last_line and f.test_halb, "HKCU: erst nach der Anmeldung")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur HKCU: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("6.24", "bronze")
+		_finish()
+		return
+	check(f.test_ok and "drin" in f.last_line, "PIN-Test: NumLock an")
+	if mode == "shot":
+		await _shot("6_24_03_pin")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.24: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("6.24", r["medal"])
+	if mode == "shot":
+		await _shot("6_24_04_ergebnis")
+	_finish()
+
+
+func _run533() -> void:
+	await wait(0.3)
+	var f: Fall533 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall533 and not f._telefon_ok(13), "Auftrag 5.33: Telefone ohne Sprach-VLAN")
+	for q in Fall533.FRAGEN_533:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.telefone_neu()
+	check("Kein Dienst" in f.last_line, "Telefone: Kein Dienst")
+	Game.hud.close_dialog()
+	f.switch_konsole()
+	f._sw()
+	check(f.befund_sw and "Voice VLAN: none" in Game.hud.dialog_text.text, "show interfaces switchport: Voice VLAN none")
+	f._lldp()
+	check(f.befund_lldp and "nicht gesendet" in Game.hud.dialog_text.text, "LLDP-MED ohne Network Policy")
+	if mode == "shot":
+		await _shot("5_33_01_lldp")
+	if mode == "keine":
+		f._access60()
+		f._speichern()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.telefone_neu()
+		f.testanruf()
+		check(f.access_falle and f.malus.size() == 1 and "fs01" in f.last_line and not f.test_ok, "Falle: PCs im Sprach-VLAN")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "access vlan 60: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("5.33", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._voice_eins()
+		f._speichern()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.telefone_neu()
+		check("Tresen" in f.last_line and "die anderen" in f.last_line, "Nur Tresen registriert")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ein Port: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("5.33", "bronze")
+		_finish()
+		return
+	f._voice_alle()
+	check(f._alle_voice() and f._ungespeichert(), "Sprach-VLAN gesetzt, noch nicht gespeichert")
+	f._speichern()
+	check(f._behoben(), "Gespeichert")
+	if mode == "shot":
+		await _shot("5_33_02_voice")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.testanruf()
+	check("noch nicht neu angemeldet" in f.last_line, "Testanruf erst nach Neustart der Telefone")
+	f.telefone_neu()
+	check("Registriert" in f.last_line, "Alle vier registriert")
+	f.testanruf()
+	check(f.test_ok, "Testanruf und PCs in Ordnung")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.33: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("5.33", r["medal"])
+	if mode == "shot":
+		await _shot("5_33_03_ergebnis")
+	_finish()
+
+
+func _run466() -> void:
+	await wait(0.3)
+	var f: Fall466 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var dc := "-ComputerName SRV-DC01"
+	check(f is Fall466 and f.alt_da and f.dyn_da, "Auftrag 4.66: zwei A-Einträge")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.fernwartung()
+	check("Frau Hahn" in f.last_line and not f.test_ok, "Fernwartung vorher: abwechselnd")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t1: String = await _cmd23(bs, fos, "nslookup empfang-01")
+	check("192.168.50.123" in t1 and "192.168.50.131" in t1 and f.befund_ns, "nslookup: zwei Adressen")
+	check("BUCH-03" in await _cmd23(bs, fos, "ping -a 192.168.50.123") and f.befund_ptr, "ping -a: BUCH-03")
+	check("SRV-DC01" in await _cmd23(bs, fos, "powershell Get-DnsServerResourceRecord -ZoneName kanzlei-berg.local -Name empfang-01"), "Ohne -ComputerName: Hinweis")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-DnsServerResourceRecord %s -ZoneName kanzlei-berg.local -Name empfang-01" % dc)
+	check("2026" in t2 and f.befund_rr, "Einträge: statisch und dynamisch")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_66_01_eintraege")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Remove-DnsServerResourceRecord %s -ZoneName kanzlei-berg.local -RRType A -Name empfang-01 -Force" % dc)
+		check(not f.alt_da and not f.dyn_da, "Ohne -RecordData: beide weg")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Beide gelöscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("4.66", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Remove-DnsServerResourceRecord %s -ZoneName kanzlei-berg.local -RRType A -Name empfang-01 -Force" % dc)
+		await _cmd23(bs, fos, "powershell Add-DnsServerResourceRecordA %s -ZoneName kanzlei-berg.local -Name empfang-01 -IPv4Address 192.168.50.131" % dc)
+		check(f.statisch_neu and not f.alt_da, "Neuer statischer Eintrag")
+		await _cmd23(bs, fos, "ipconfig /flushdns")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.fernwartung()
+		check("Frau Lorenz" in f.last_line and not f.test_ok, "Geht, aber wieder statisch")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Statischer Neueintrag: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("4.66", "bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Remove-DnsServerResourceRecord %s -ZoneName kanzlei-berg.local -RRType A -Name empfang-01 -RecordData 192.168.50.123 -Force" % dc)
+	check(not f.alt_da and f.dyn_da and f._behoben(), "Nur Alteintrag gelöscht")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.fernwartung()
+	check("gemerkt" in f.last_line, "Ohne flushdns: Cache des Admin-PCs")
+	Game.hud.close_dialog()
+	f.on_monitor_click(Game.benches[1].monitor)
+	await _fenster_schliessen32(fos)
+	check("geleert" in await _cmd23(bs, fos, "ipconfig /flushdns") and not f.cache_alt, "ipconfig /flushdns")
+	if gm:
+		await _cmd23(bs, fos, "powershell Set-DnsServerZoneAging %s -Name kanzlei-berg.local -Aging $true" % dc)
+		await _cmd23(bs, fos, "powershell Set-DnsServerScavenging %s -ScavengingState $true -ApplyOnAllZones" % dc)
+		check(f._alterung(), "Alterung und Aufräumen an")
+		if mode == "shot":
+			await _cmd23(bs, fos, "powershell Get-DnsServerResourceRecord %s -ZoneName kanzlei-berg.local -Name empfang-01" % dc)
+			await _cmd23(bs, fos, "powershell Get-DnsServerScavenging %s" % dc)
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_66_02_aufgeraeumt")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.fernwartung()
+	check(f.test_ok, "Fernwartung dreimal am Empfang")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "alterung": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.66: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("4.66", r["medal"])
+	if mode == "shot":
+		await _shot("4_66_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt_id(id: String, medal: String) -> void:
+	check(Auftraege.medaille(id) == medal, "Fortschritt gespeichert: %s = %s (%s)" % [id, medal, Auftraege.medaille(id)])
 
 
 func _run529() -> void:
