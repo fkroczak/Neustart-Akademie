@@ -253,14 +253,20 @@ func _ready() -> void:
 		_run333.call_deferred()
 	elif Game.auftrag == "4.53":
 		_run453.call_deferred()
+	elif Game.auftrag == "4.54":
+		_run454.call_deferred()
 	elif Game.auftrag == "4.52":
 		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
 		_run332.call_deferred()
 	elif Game.auftrag == "6.16":
 		_run616.call_deferred()
+	elif Game.auftrag == "6.17":
+		_run617.call_deferred()
 	elif Game.auftrag == "5.21":
 		_run521.call_deferred()
+	elif Game.auftrag == "5.22":
+		_run522.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -20672,3 +20678,253 @@ func _run616() -> void:
 
 func _check_fortschritt616(medal: String) -> void:
 	check(Auftraege.medaille("6.16") == medal, "Fortschritt gespeichert: 6.16 = %s (%s)" % [medal, Auftraege.medaille("6.16")])
+
+
+func _run617() -> void:
+	await wait(0.3)
+	var f: Fall617 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall617 and f.nur_lesen and is_instance_valid(f._stick), "Auftrag 6.17: Stick schreibgeschützt, steckt vorn")
+	for q in Fall617.FRAGEN_617:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt617("keine")
+		_finish()
+		return
+	var sp: Vector3 = f._stick.global_position
+	aim(Vector3(sp.x + 0.15, 0, sp.z - 0.55), sp)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Vector3(sp.x + 0.15, 0, sp.z - 0.55), sp)
+	var txt: String = f._stick.inspect_cb.call()
+	check("nicht vorhanden" in txt and f.befund_stick, "Stick: kein Schalter")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		var cam := Camera3D.new()
+		cam.near = 0.002
+		cam.fov = 35
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		var vorn: Vector3 = -pc.global_transform.basis.z
+		await _nah(cam, "6_17_01_stick", sp + vorn * 0.22 + Vector3(0.06, 0.06, 0), sp + Vector3(0, -0.02, 0))
+		cam.queue_free()
+		Game.player.camera.current = true
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("schreibgeschützt" in await _cmd23(bs, fos, "copy C:\\Windows\\win.ini E:\\") and f.befund_kopie, "copy: schreibgeschützt")
+	check("Formatieren fehlgeschlagen" in await _cmd23(bs, fos, "format E:"), "format scheitert am Schutz")
+	check("FlashDrive" in await _cmd23(bs, fos, "powershell Get-Disk"), "Get-Disk: Stick als Datenträger 1")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-Disk -Number 1 | Format-List")
+	check("IsReadOnly         : True" in t0 and f.befund_disk, "IsReadOnly True")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_17_02_getdisk")
+	check("Systemdatenträger" in await _cmd23(bs, fos, "powershell Set-Disk -Number 0 -IsReadOnly $false"), "Datenträger 0 abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-Disk -Number 1 -IsReadOnly $false")
+	check(not f.nur_lesen, "IsReadOnly False")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "format E:")
+		check(f.formatiert and f.malus.size() > 0, "Formatiert: Daten weg, Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true, "format": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Formatiert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt617("bronze")
+		_finish()
+		return
+	check("1 Datei(en) kopiert" in await _cmd23(bs, fos, "copy C:\\Windows\\win.ini E:\\") and f.kopie_ok, "Testkopie")
+	var d: String = await _cmd23(bs, fos, "dir E:")
+	check("Kalibrierung_2026.csv" in d and f.dir_ok, "dir E:: Protokolle da")
+	if mode == "shot":
+		await _os_bild(fos, "6_17_03_kopie")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.17: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt617(r["medal"])
+	if mode == "shot":
+		await _shot("6_17_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt617(medal: String) -> void:
+	check(Auftraege.medaille("6.17") == medal, "Fortschritt gespeichert: 6.17 = %s (%s)" % [medal, Auftraege.medaille("6.17")])
+
+
+func _run522() -> void:
+	await wait(0.3)
+	var f: Fall522 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall522 and not f.ap_hat_strom() and is_equal_approx(f.frei(), 20.4), "Auftrag 5.22: frei 20,4 W, AP ohne Strom")
+	for q in Fall522.FRAGEN_522:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt522("keine")
+		_finish()
+		return
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Switch" in str(opt[0][0]), "Stehpult: Switch-Konsole")
+	f.switch_konsole()
+	check(f.befund_poe and "denied" in f._power_text(), "show power inline: denied")
+	if mode == "shot":
+		await _shot("5_22_01_power")
+	f._logging()
+	check(f.befund_log, "show logging: insufficient power")
+	if mode == "shot":
+		await _shot("5_22_02_log")
+	if mode == "bronze":
+		f._aus(16)
+		check(not f.ap_hat_strom() and f.telefon_falle, "Telefon aus: reicht nicht")
+		f._aus(17)
+		check(f.ap_hat_strom() and f.hof_falle, "Hofkamera aus: AP hat Strom")
+		f._speichern()
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Hofkamera abgeschaltet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt522("bronze")
+		_finish()
+		return
+	f._aus(20)
+	check(f.ap_hat_strom() and "AP Lager" in f._power_text(), "Testkamera aus: AP 30 W")
+	check(not f._behoben(), "Noch nicht gespeichert")
+	f._speichern()
+	check(f._behoben(), "write memory")
+	if mode == "shot":
+		await _shot("5_22_03_on")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.wlan_test()
+	check(f.wlan_ok and "volle Balken" in f.last_line, "WLAN im Lager")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt522(r["medal"])
+	if mode == "shot":
+		await _shot("5_22_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt522(medal: String) -> void:
+	check(Auftraege.medaille("5.22") == medal, "Fortschritt gespeichert: 5.22 = %s (%s)" % [medal, Auftraege.medaille("5.22")])
+
+
+func _run454() -> void:
+	await wait(0.3)
+	var f: Fall454 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var d: Kundendomaene = Kundendomaene.aktiv
+	var csv := "C:\\Admin\\azubis_2027.csv"
+	var kw := "(ConvertTo-SecureString \"Start-2027-Kanzlei\" -AsPlainText -Force)"
+	var pfad := "-Path \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\""
+	var neu := "powershell Import-Csv %s -Delimiter \";\" | ForEach-Object { New-ADUser -Name \"$($_.Vorname) $($_.Nachname)\" -GivenName $_.Vorname -Surname $_.Nachname -SamAccountName ($_.Vorname.Substring(0,1)+\".\"+$_.Nachname).ToLower() %s -AccountPassword %s -Enabled $true -ChangePasswordAtLogon $true }" % [csv, pfad, kw]
+	check(f is Fall454 and d.finde("p.hahn") != null and d.finde("b.fischer") == null, "Auftrag 4.54: p.hahn vorhanden, Azubis fehlen")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	if mode == "keine":
+		check("Name“ darf nicht leer" in await _cmd23(bs, fos, neu.replace(" -Delimiter \";\"", "")), "Ohne -Delimiter: Name leer")
+		check(d.finde("b.fischer") == null, "Nichts angelegt")
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts angelegt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt454("keine")
+		_finish()
+		return
+	check("Clara;Yilmaz" in await _cmd23(bs, fos, "type " + csv), "type: Semikolon")
+	check("Vorname;Nachname;Abteilung" in await _cmd23(bs, fos, "powershell Import-Csv " + csv), "Ohne -Delimiter: eine Spalte")
+	var t0: String = await _cmd23(bs, fos, "powershell Import-Csv %s -Delimiter \";\"" % csv)
+	check("Yilmaz" in t0 and f.befund_csv, "Import-Csv -Delimiter: drei Zeilen")
+	if gm:
+		var tw: String = await _cmd23(bs, fos, neu.replace("$true }", "$true -WhatIf }"))
+		check("WhatIf" in tw and "bereits vorhanden" in tw and f.whatif and d.finde("b.fischer") == null, "Probelauf -WhatIf: nichts angelegt, p.hahn gemeldet")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_54_01_whatif")
+	if mode == "bronze":
+		var tb: String = await _cmd23(bs, fos, neu.replace(pfad + " ", ""))
+		check("bereits vorhanden" in tb and d.finde("b.fischer")["ou"] == "Users", "Ohne -Path: Container Users")
+		await _cmd23(bs, fos, "powershell New-ADUser -Name x -GivenName paula -Surname hahn -SamAccountName pa.hahn -AccountPassword %s -Enabled $true" % kw)
+		check(f._angelegt() == 3 and not f._soll(), "Drei Konten, aber falscher Ort/ohne Gruppen")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Konten im Container Users ohne Gruppen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt454("bronze")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, neu)
+	check("bereits vorhanden (p.hahn)" in t1 and f.befund_doppelt, "p.hahn bereits vorhanden")
+	check(d.finde("b.fischer")["ou"] == Kundendomaene.OU_MA and d.finde("c.yilmaz")["aendern"], "b.fischer, c.yilmaz in OU Mitarbeiter")
+	if mode == "shot":
+		await _os_bild(fos, "4_54_02_import")
+	check("Kennwortrichtlinie" in await _cmd23(bs, fos, "powershell New-ADUser -Name x -GivenName paula -Surname hahn -SamAccountName pa.hahn %s -AccountPassword (ConvertTo-SecureString \"kurz1\" -AsPlainText -Force) -Enabled $true" % pfad), "Kurzes Kennwort abgelehnt")
+	await _cmd23(bs, fos, "powershell New-ADUser -Name \"Paula Hahn\" -GivenName Paula -Surname Hahn -SamAccountName pa.hahn %s -AccountPassword %s -Enabled $true -ChangePasswordAtLogon $true" % [pfad, kw])
+	check(d.finde("pa.hahn") != null and d.finde("pa.hahn")["anzeige"] == "Paula Hahn", "pa.hahn angelegt")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity \"Alle Mitarbeiter\" -Members b.fischer,c.yilmaz,pa.hahn")
+	check("Alle Mitarbeiter" in d.finde("pa.hahn")["gruppen"] and not f._soll(), "Alle Mitarbeiter, Abteilung fehlt noch")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity Sekretariat -Members b.fischer")
+	await _cmd23(bs, fos, "powershell Add-ADGroupMember -Identity Buchhaltung -Members c.yilmaz,pa.hahn")
+	check(f._soll() and f.malus.is_empty(), "Konten vollständig, Gruppen je Abteilung")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-ADUser -Filter * -SearchBase \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\"")
+	check("pa.hahn" in t2 and f.test_ok, "Get-ADUser: Kontrolle")
+	if mode == "shot":
+		await _os_bild(fos, "4_54_03_kontrolle")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.54: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt454(r["medal"])
+	if mode == "shot":
+		await _shot("4_54_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt454(medal: String) -> void:
+	check(Auftraege.medaille("4.54") == medal, "Fortschritt gespeichert: 4.54 = %s (%s)" % [medal, Auftraege.medaille("4.54")])
