@@ -271,6 +271,10 @@ func _ready() -> void:
 		_run521.call_deferred()
 	elif Game.auftrag == "5.22":
 		_run522.call_deferred()
+	elif Game.auftrag == "5.23":
+		_run523.call_deferred()
+	elif Game.auftrag == "3.35":
+		_run335.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21080,3 +21084,167 @@ func _run455() -> void:
 
 func _check_fortschritt455(medal: String) -> void:
 	check(Auftraege.medaille("4.55") == medal, "Fortschritt gespeichert: 4.55 = %s (%s)" % [medal, Auftraege.medaille("4.55")])
+
+
+func _run523() -> void:
+	await wait(0.3)
+	var f: Fall523 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall523 and not f._stabil(), "Auftrag 5.23: EEE beidseitig, Link instabil")
+	for q in Fall523.FRAGEN_523:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.talk_customer()
+		f._kabel()
+		check(f.kabel_getauscht and not f._stabil(), "Kabel getauscht: Fehler bleibt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "kabel": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur Kabel getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt523("keine")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "ping fs01 -n 200")
+	check("Allgemeiner Fehler" in t0 and f.befund_ping, "Dauerping: Aussetzer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_23_01_ping")
+	check("Ethernet“ wurde getrennt" in await _cmd23(bs, fos, "powershell Get-WinEvent -FilterHashtable @{LogName='System';Id=27}") and f.befund_ev, "Ereignis 27")
+	bs.verlassen()
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1, "Stehpult: Switch-Konsole")
+	f.switch_konsole()
+	check(f.befund_sw, "Switch: Gi0/5 up/down")
+	if mode == "shot":
+		await _shot("5_23_02_switch")
+	if mode == "bronze":
+		f._switch_eee(false)
+		check(f._stabil() and not f._behoben(), "EEE am Switch aus: stabil, am PC unverändert")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur am Switch: Bronze (%s)" % rb["medal"])
+		_check_fortschritt523("bronze")
+		_finish()
+		return
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Energy-Efficient Ethernet    Enabled" in await _cmd23(bs, fos, "powershell Get-NetAdapterAdvancedProperty -Name Ethernet") and f.befund_nic, "EEE Enabled")
+	await _cmd23(bs, fos, "powershell Set-NetAdapterAdvancedProperty -Name Ethernet -DisplayName \"Energy-Efficient Ethernet\" -DisplayValue Disabled")
+	check(f._behoben() and f._stabil(), "EEE an der Karte aus")
+	var t1: String = await _cmd23(bs, fos, "ping fs01 -n 200")
+	check("Verloren = 0" in t1 and f.test_ok, "Dauerping ohne Verlust")
+	if mode == "shot":
+		await _os_bild(fos, "5_23_03_stabil")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.23: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt523(r["medal"])
+	if mode == "shot":
+		await _shot("5_23_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt523(medal: String) -> void:
+	check(Auftraege.medaille("5.23") == medal, "Fortschritt gespeichert: 5.23 = %s (%s)" % [medal, Auftraege.medaille("5.23")])
+
+
+func _run335() -> void:
+	await wait(0.3)
+	var f: Fall335 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall335 and not f.aktiviert and f.kms.begins_with("kms01"), "Auftrag 3.35: nicht aktiviert, KMS fest kms01")
+	for q in Fall335.FRAGEN_335:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "slmgr /dlv")
+	check("0xC004F074" in t0 and "kms01" in t0 and f.befund_dlv, "slmgr /dlv: Benachrichtigung, kms01")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_35_01_dlv")
+	check("0xC004F074" in await _cmd23(bs, fos, "slmgr /ato") and not f.aktiviert, "/ato gegen kms01 scheitert")
+	if mode == "keine":
+		await _cmd23(bs, fos, "slmgr /rearm")
+		check(f.rearm and not f.aktiviert and f.malus.size() == 1, "rearm: Abzug, nicht aktiviert")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "rearm": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur rearm: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt335("keine")
+		_finish()
+		return
+	check("nicht finden" in await _cmd23(bs, fos, "ping kms01") and f.befund_ping, "ping kms01: weg")
+	var t1: String = await _cmd23(bs, fos, "nslookup -type=srv _vlmcs._tcp")
+	check("kms02.werkstatt.local" in t1 and f.befund_srv, "SRV-Eintrag nennt kms02")
+	if mode == "shot":
+		await _os_bild(fos, "3_35_02_srv")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "slmgr /skms kms02.werkstatt.local")
+	else:
+		check("gelöscht" in await _cmd23(bs, fos, "slmgr /ckms") and f.kms == "", "slmgr /ckms")
+	check("erfolgreich aktiviert" in await _cmd23(bs, fos, "slmgr /ato") and f.aktiviert and f._behoben(), "slmgr /ato erfolgreich")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt335("bronze")
+		_finish()
+		return
+	var t2: String = await _cmd23(bs, fos, "slmgr /dlv")
+	check("Lizenziert" in t2 and "DNS" in t2 and f.test_ok, "slmgr /dlv: Lizenziert")
+	if mode == "shot":
+		await _os_bild(fos, "3_35_03_lizenziert")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.35: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt335(r["medal"])
+	if mode == "shot":
+		await _shot("3_35_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt335(medal: String) -> void:
+	check(Auftraege.medaille("3.35") == medal, "Fortschritt gespeichert: 3.35 = %s (%s)" % [medal, Auftraege.medaille("3.35")])
