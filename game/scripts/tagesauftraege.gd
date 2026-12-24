@@ -42,10 +42,11 @@ static func medaille(t: Dictionary) -> String:
 
 
 ## Lohn für den nächsten Durchgang: voll beim ersten Erledigen, danach die Hälfte.
-## Mit dem Skill Beratung & Angebot kommen 10 % für Folgeangebote dazu.
+## Mit dem Skill Beratung & Angebot kommen 10 % für Folgeangebote dazu, mit dem Werkstatt-Ausbau
+## Trinkgeld (Deko) und der Betrag des Azubi-Platzes.
 static func lohn_fuer(t: Dictionary) -> int:
 	var l := int(t["lohn"]) if medaille(t) in ["", "keine"] else int(t["lohn"]) / 2
-	return roundi(l * Skills.lohn_faktor())
+	return WerkstattAusbau.lohn(roundi(l * Skills.lohn_faktor()))
 
 
 static func kasse() -> int:

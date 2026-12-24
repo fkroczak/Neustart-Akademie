@@ -476,6 +476,18 @@ Skillpunkte gibt es über **XP pro Fall** (Gold > Silber > Bronze) – die Medai
 - **Einnahmen** = abgerechnete Arbeitszeit + Material + Folgeaufträge.
 - **Kosten** = Ersatzteile, Verbrauchsmaterial, beschädigte Teile, Reklamationen (kostenlose Nacharbeit).
 
+### 11.4 Werkstatt ausbauen
+
+Mit dem verdienten Geld wird die Werkstatt ausgebaut (Werkstatt-PC > „Werkstatt ausbauen“). Jedes Teil wird einmal gekauft und steht danach sichtbar im Laden.
+
+| Bereich | Teile | Wirkung |
+|---|---|---|
+| Arbeitsplätze | zweiter Annahmeplatz am Tresen, Kleinteilemagazin, Azubi-Arbeitsplatz | Gespräch und Ticket schneller, Schrauben schneller, Azubi bringt je Laufkunde einen festen Betrag |
+| Messgeräte | Netzteil-Lastprüfer, Wärmebildkamera, POST-Diagnosekarte, Netzwerk-Qualifizierer, ESD-Prüfstation | verkürzen Messen, Nahansicht, Tipps, Netzwerk- und ESD-Handgriffe |
+| Deko | Kaffeevollautomat, Sitzecke, Pflanzen, Leuchtschild, Vitrine mit Rechnern von früher | Laufkunden zahlen mehr (Trinkgeld), zusammen höchstens 15 % |
+
+Pflichtaufträge zahlen unverändert; der Ausbau wirkt auf Zeit und auf Lohn im freien Spiel und bei Tagesaufträgen.
+
 ---
 
 ## 12. Lernmodi & didaktische Einbettung

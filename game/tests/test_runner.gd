@@ -26,6 +26,8 @@ func _ready() -> void:
 	Skills.pfad = "user://test_skills.cfg"
 	Ruf.pfad = "user://test_ruf.cfg"
 	Werkzeuge.pfad = "user://test_werkzeuge.cfg"
+	WerkstattAusbau.pfad = "user://test_ausbau.cfg"
+	WerkstattAusbau.zuruecksetzen()
 	Skills.zuruecksetzen()
 	Ruf.zuruecksetzen()
 	Werkzeuge.zuruecksetzen()
@@ -1566,6 +1568,7 @@ func _screenshots() -> void:
 	print("Screenshot 19_tresen_stellplatz")
 	t.set_place_mode(false)
 	await _screenshots_laden(dir)
+	await _screenshots_ausbau(dir)
 	await _shot_stecker(pc, wb)
 
 
@@ -1725,6 +1728,44 @@ func _screenshots_laden(dir: String) -> void:
 	cam.queue_free()
 	Game.hud.visible = true
 	Game.player.camera.current = true
+
+
+## Voll ausgebaute Werkstatt (alle WerkstattAusbau-Teile), danach wieder Ausgangsstand.
+func _screenshots_ausbau(dir: String) -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("ausbau", "gekauft", WerkstattAusbau.KATALOG.map(func(a): return a["id"]))
+	cf.save(WerkstattAusbau.pfad)
+	var raum: AusbauRaum = get_tree().get_first_node_in_group("ausbau_raum")
+	raum.aufbauen()
+	var views := [
+		["40_ausbau_kunden", Vector3(0.6, 0, -1.5), Vector3(-2.6, 0.9, -4.0)],
+		["41_ausbau_kaffee", Vector3(2.4, 0, -1.9), Vector3(4.7, 1.0, -3.9)],
+		["42_ausbau_annahme", Vector3(1.4, 0, -2.15), Vector3(1.6, 1.2, -3.2)],
+		["43_ausbau_azubi", Vector3(2.9, 0, 0.9), Vector3(4.6, 0.9, -0.3)],
+		["44_ausbau_messplatz", Vector3(-3.3, 0, 2.5), Vector3(-4.66, 1.0, 3.4)],
+		["45_ausbau_magazin", Vector3(3.5, 0, 2.0), Vector3(4.95, 1.25, 2.52)],
+	]
+	for v in views:
+		aim(v[1], v[2])
+		await wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(v[0] + ".png"))
+		print("Screenshot ", v[0])
+	var cam := Camera3D.new()
+	get_parent().add_child(cam)
+	cam.position = Vector3(-1.0, 1.7, -9.0)
+	cam.look_at(Vector3(-1.4, 1.8, -4.8))
+	cam.current = true
+	Game.hud.visible = false
+	await wait(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(dir.path_join("46_ausbau_schaufenster.png"))
+	print("Screenshot 46_ausbau_schaufenster")
+	cam.queue_free()
+	Game.hud.visible = true
+	Game.player.camera.current = true
+	WerkstattAusbau.zuruecksetzen()
+	raum.aufbauen()
 
 
 # ---------------------------------------------------------------- Auftrag 1.2
@@ -3408,7 +3449,7 @@ func _peripherie_test(wb: Workbench) -> void:
 	kc.set_value("kasse", "euro", 500)
 	kc.save(Peripherie.kasse_pfad)
 	shop.oeffnen()
-	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Startseite: Werkzeug, zwei Kategorien und Schließen")
+	check(Game.hud.dialog_panel.visible and Game.hud.dialog_buttons.get_child_count() == 5, "Shop-Startseite: Werkzeug, Ausbau, zwei Kategorien und Schließen")
 	shop.kategorie_zeigen("eingabe")
 	check(Game.hud.dialog_buttons.get_child_count() == 4, "Shop-Seite Tastatur & Maus: drei Sets und Zurück")
 	check(shop.waehlen("komfort"), "Komfortset gekauft")
@@ -16243,6 +16284,50 @@ func _check_fortschritt213(medal: String) -> void:
 	check(Auftraege.medaille("2.13") == medal, "Fortschritt gespeichert: 2.13 = %s (%s)" % [medal, Auftraege.medaille("2.13")])
 
 
+## Werkstatt-Ausbau: Kauf, Aufbau im Laden, Zeit- und Lohnwirkung (aus _laufbahn_test).
+func _ausbau_test(f: Fall1) -> void:
+	var shop: WerkstattShop = Game.shop
+	var raum: AusbauRaum = get_tree().get_first_node_in_group("ausbau_raum")
+	check(raum != null and raum.teile.is_empty(), "Laden ohne Ausbau: kein Ausbau-Teil aufgebaut")
+	check(WerkstattAusbau.lohn(100) == 100 and WerkstattAusbau.lohn(0) == 0, "Ohne Ausbau bleibt der Lohn gleich")
+	var kc := ConfigFile.new()
+	kc.set_value("kasse", "euro", 100)
+	kc.save(Peripherie.kasse_pfad)
+	check(not shop.ausbau_kaufen("azubi_platz") and not WerkstattAusbau.gekauft("azubi_platz") and Peripherie.kasse() == 100,
+		"Azubi-Platz zu teuer (100 € von 450 €)")
+	kc.set_value("kasse", "euro", 2000)
+	kc.save(Peripherie.kasse_pfad)
+	for id in ["annahmeplatz", "azubi_platz", "lastpruefer", "postkarte", "kaffee", "pflanzen", "leuchtschild", "sitzecke", "vitrine"]:
+		shop.ausbau_kaufen(id)
+	check(Peripherie.kasse() == 2000 - 220 - 450 - 160 - 45 - 180 - 60 - 150 - 240 - 120, "Neun Ausbau-Teile bezahlt (Kasse %d €)" % Peripherie.kasse())
+	check(not shop.ausbau_kaufen("kaffee"), "Zweiter Kauf wird abgelehnt")
+	await get_tree().process_frame
+	check(raum.teile.has("azubi_platz") and raum.teile.has("lastpruefer") and raum.teile.has("vitrine") and raum.get_node_or_null("Messtisch") != null,
+		"Gekaufte Teile stehen im Laden (Azubi-Platz, Messtisch, Vitrine)")
+	check(raum.teile["lastpruefer"].inspect_text.contains("Toleranz"), "Nahansicht erklärt den Lastprüfer")
+	var t0 := f.game_time
+	Game.add_time(100, "fragen")
+	check(absf(f.game_time - t0 - 80.0) < 0.01, "Annahmeplatz: 100 s Kundengespräch dauern 80 s (%.1f)" % (f.game_time - t0))
+	t0 = f.game_time
+	Game.add_time(30, "tipp")
+	check(absf(f.game_time - t0 - 15.0) < 0.01, "POST-Karte: Tipp kostet 15 s (%.1f)" % (f.game_time - t0))
+	# Deko 4 + 2 + 3 + 3 + 3 = 15 % (Obergrenze), Azubi 10 €
+	check(absf(WerkstattAusbau.lohn_faktor() - 1.15) < 0.001 and WerkstattAusbau.lohn(100) == 125, "Deko +15 %%, Azubi +10 €: 100 € werden 125 € (%d)" % WerkstattAusbau.lohn(100))
+	shop.ausbau_kaufen("teilemagazin")
+	check(absf(WerkstattAusbau.lohn_faktor() - 1.15) < 0.001, "Lohnaufschlag bleibt bei 15 Prozent gedeckelt")
+	shop.oeffnen()
+	shop.ausbau_zeigen()
+	check(Game.hud.dialog_buttons.get_child_count() == WerkstattAusbau.BEREICHE.size() + 1, "Shop-Seite Ausbau: drei Bereiche und Zurück")
+	shop.ausbau_bereich("messgeraet")
+	check(Game.hud.dialog_buttons.get_child_count() == WerkstattAusbau.im_bereich("messgeraet").size() + 1, "Bereich Messgeräte: fünf Geräte und Zurück")
+	Game.hud.close_dialog()
+	# Zurück auf den Ausgangsstand, damit Löhne und Zeiten der weiteren Prüfungen fest bleiben
+	WerkstattAusbau.zuruecksetzen()
+	raum.aufbauen()
+	await get_tree().process_frame
+	check(raum.teile.is_empty() and WerkstattAusbau.faktor("fragen") == 1.0, "Ausbau zurückgesetzt")
+
+
 ## Werkzeugshop, XP und Skillbaum, Ruf und Kundenstufen (im Modus gold nach der Übergabe von 1.1).
 func _laufbahn_test(f: Fall1) -> void:
 	# --- Werkzeug kaufen
@@ -16270,6 +16355,7 @@ func _laufbahn_test(f: Fall1) -> void:
 	t0 = f.game_time
 	Game.add_time(100)
 	check(absf(f.game_time - t0 - 100.0) < 0.01, "Ohne Arbeitsart zählt die Zeit unverändert")
+	await _ausbau_test(f)
 	# --- XP und Stufen
 	check(Skills.xp_fuer("gold", 30) == 100 and Skills.xp_fuer("silber", 30) == 60 and Skills.xp_fuer("bronze", 15) == 15 \
 		and Skills.xp_fuer("gold", 90) == 200 and Skills.xp_fuer("gold", 30, true) == 25, "XP je Medaille und Richtzeit")
