@@ -243,10 +243,14 @@ func _ready() -> void:
 		_run615.call_deferred()
 	elif Game.auftrag == "3.33":
 		_run333.call_deferred()
+	elif Game.auftrag == "3.34":
+		_run334.call_deferred()
 	elif Game.auftrag == "4.53":
 		_run453.call_deferred()
 	elif Game.auftrag == "4.54":
 		_run454.call_deferred()
+	elif Game.auftrag == "4.55":
+		_run455.call_deferred()
 	elif Game.auftrag == "4.52":
 		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
@@ -20446,3 +20450,151 @@ func _run454() -> void:
 
 func _check_fortschritt454(medal: String) -> void:
 	check(Auftraege.medaille("4.54") == medal, "Fortschritt gespeichert: 4.54 = %s (%s)" % [medal, Auftraege.medaille("4.54")])
+
+
+func _run334() -> void:
+	await wait(0.3)
+	var f: Fall334 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall334 and f.dirty, "Auftrag 3.34: D: fehlerhaft")
+	for q in Fall334.FRAGEN_334:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts repariert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt334("keine")
+		_finish()
+		return
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("beschädigt und nicht lesbar" in await _cmd23(bs, fos, "dir D:\\Kundendaten\\Auftrag_4711"), "dir: beschädigt")
+	check("Auftrag_4708" in await _cmd23(bs, fos, "dir D:\\Kundendaten"), "Andere Ordner lesbar")
+	check("ist fehlerhaft" in await _cmd23(bs, fos, "fsutil dirty query D:") and f.befund_dirty, "fsutil: D: fehlerhaft")
+	check("PASSED" in await _cmd23(bs, fos, "smartctl") and f.befund_smart, "SMART: PASSED")
+	if gm:
+		var tr: String = await _cmd23(bs, fos, "robocopy D:\\Kundendaten \\\\fs01\\sicherung\\wb2 /e")
+		check("FEHLER 1392" in tr and f.gesichert_vorher, "robocopy vor der Reparatur: Rest gesichert")
+	var t0: String = await _cmd23(bs, fos, "chkdsk D:")
+	check("$I30" in t0 and f.befund_scan and f.dirty, "chkdsk schreibgeschützt: Fehler gefunden")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_34_01_chkdsk")
+	check("/X" in await _cmd23(bs, fos, "chkdsk D: /f") and f.dirty, "chkdsk /f ohne /x: Volume in Verwendung")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "chkdsk D: /r /x")
+		check(f.repariert and f.lang_r, "chkdsk /r: repariert, drei Stunden")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt334("bronze")
+		_finish()
+		return
+	check("Korrekturen" in await _cmd23(bs, fos, "chkdsk D: /f /x") and f.repariert, "chkdsk /f /x: repariert")
+	check("NICHT fehlerhaft" in await _cmd23(bs, fos, "fsutil dirty query D:") and f.test_dirty, "fsutil: nicht fehlerhaft")
+	check("Messwerte.csv" in await _cmd23(bs, fos, "dir D:\\Kundendaten\\Auftrag_4711") and f.test_dir, "Ordner lesbar")
+	if mode == "shot":
+		await _os_bild(fos, "3_34_02_lesbar")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "sich": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.34: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt334(r["medal"])
+	if mode == "shot":
+		await _shot("3_34_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt334(medal: String) -> void:
+	check(Auftraege.medaille("3.34") == medal, "Fortschritt gespeichert: 3.34 = %s (%s)" % [medal, Auftraege.medaille("3.34")])
+
+
+func _run455() -> void:
+	await wait(0.3)
+	var f: Fall455 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall455 and f.psos.is_empty() and Kundendomaene.min_laenge == 10, "Auftrag 4.55: kein PSO, Domäne 10 Zeichen")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("MinPasswordLength           : 10" in await _cmd23(bs, fos, "powershell Get-ADDefaultDomainPasswordPolicy") and f.befund_dom, "Domänenrichtlinie 10")
+	check("0–14" in await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordLength 16"), "16 in der Domänenrichtlinie: außerhalb 0–14")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordLength 14")
+		check(f.domain_falle and Kundendomaene.min_laenge == 14 and f.malus.size() == 1, "Domäne auf 14: Abzug")
+		bs.verlassen()
+		f.save_doc({"fa": true, "domain": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur Domänenrichtlinie: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt455("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Get-ADFineGrainedPasswordPolicy -Filter *")
+	check(f.befund_pso, "Kein PSO vorhanden")
+	var neu := "powershell New-ADFineGrainedPasswordPolicy -Name Admins16 -Precedence 10 -MinPasswordLength 16 -ComplexityEnabled $true"
+	if mode == "bronze":
+		await _cmd23(bs, fos, neu)
+	else:
+		check("Precedence" in await _cmd23(bs, fos, "powershell New-ADFineGrainedPasswordPolicy -Name Admins16 -MinPasswordLength 16"), "Ohne -Precedence: Fehler")
+		await _cmd23(bs, fos, neu + (" -LockoutThreshold 5" if gm else ""))
+	check(f.psos.has("admins16") and f.psos["admins16"]["name"] == "Admins16", "PSO Admins16 angelegt")
+	check("Organisationseinheiten" in await _cmd23(bs, fos, "powershell Add-ADFineGrainedPasswordPolicySubject -Identity Admins16 -Subjects \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\""), "OU als Ziel abgelehnt")
+	await _cmd23(bs, fos, "powershell Add-ADFineGrainedPasswordPolicySubject -Identity Admins16 -Subjects \"Domänen-Admins\"")
+	check(f._wirkt() and f._soll(), "PSO wirkt für Domänen-Admins")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and not f._sperre_ok(), "Ohne Test, ohne Sperre: Bronze (%s)" % rb["medal"])
+		_check_fortschritt455("bronze")
+		_finish()
+		return
+	var ta: String = await _cmd23(bs, fos, "powershell Get-ADUserResultantPasswordPolicy -Identity adm.systemhaus")
+	check("Admins16" in ta and f.test_admin, "adm.systemhaus: Admins16")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_55_01_pso")
+	check(not "Admins16" in await _cmd23(bs, fos, "powershell Get-ADUserResultantPasswordPolicy -Identity t.kaiser") and f.test_ma, "t.kaiser: keine (Domänenrichtlinie)")
+	check(f._sperre_ok() == gm, "Sperrschwelle im PSO: %s" % gm)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "sperre": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.55: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt455(r["medal"])
+	if mode == "shot":
+		await _shot("4_55_02_ergebnis")
+	_finish()
+
+
+func _check_fortschritt455(medal: String) -> void:
+	check(Auftraege.medaille("4.55") == medal, "Fortschritt gespeichert: 4.55 = %s (%s)" % [medal, Auftraege.medaille("4.55")])
