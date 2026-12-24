@@ -369,7 +369,7 @@ func _row(a: Dictionary) -> PanelContainer:
 	_label("Auftrag %s: %s" % [id, a["titel"]], 19, tv, HUD.C_TEXT if frei else Color(0.5, 0.55, 0.62))
 	var status := ""
 	if not frei:
-		status = "Gesperrt – erst Auftrag %s bestehen" % Auftraege.KATALOG[Auftraege.index_von(id) - 1]["id"]
+		status = "Gesperrt – erst Auftrag %s bestehen" % Auftraege.vorgaenger(id)
 	elif not spielbar:
 		status = "Freigeschaltet – in Vorbereitung"
 	elif medal == "keine":
