@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.33":
+		_run333.call_deferred()
+	elif Game.auftrag == "4.52":
+		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
 		_run332.call_deferred()
 	elif Game.auftrag == "5.20":
@@ -19557,3 +19561,166 @@ func _run520() -> void:
 
 func _check_fortschritt520(medal: String) -> void:
 	check(Auftraege.medaille("5.20") == medal, "Fortschritt gespeichert: 5.20 = %s (%s)" % [medal, Auftraege.medaille("5.20")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.33 „Fenster-Sicherheit löscht unser Diagnosewerkzeug“
+
+func _run333() -> void:
+	await wait(0.3)
+	var f: Fall333 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var restore := "MpCmdRun -Restore -Name \"HackTool:Win64/PortScan.A\""
+	check(f is Fall333 and f.in_quarantaene, "Auftrag 3.33: kdscan.exe in Quarantäne")
+	for q in Fall333.FRAGEN_333:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("nicht gefunden" in await _cmd23(bs, fos, "krondiag /scan"), "krondiag /scan: Datei fehlt")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-MpThreatDetection")
+	check("PortScan.A" in t0 and f.befund_erkennung, "Erkennung HackTool:Win64/PortScan.A")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_33_01_erkennung")
+	if mode == "keine":
+		check("erneut in Quarantäne" in await _cmd23(bs, fos, restore) and f.in_quarantaene, "Ohne Ausnahme: gleich wieder Quarantäne")
+		bs.verlassen()
+		f.ask_question("aus")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt333("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Add-MpPreference -ExclusionPath \"C:\\Programme\"")
+		await _cmd23(bs, fos, restore)
+		check(not f.in_quarantaene and f.zu_weit and not f._behoben(), "Zu weite Ausnahme: wieder da, aber Falle")
+		bs.verlassen()
+		f.save_doc({"fa": true, "weit": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Zu weite Ausnahme: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt333("bronze")
+		_finish()
+		return
+	bs.verlassen()
+	if gm:
+		f.werkstatt_pc_optionen()[0][1].call()
+		check(f.hersteller_gesehen and Fall333.HASH in Game.hud.dialog_text.text, "Herstellerseite mit Prüfsumme")
+		if mode == "shot":
+			await _shot("3_33_02_hersteller")
+		Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await wait(0.5)
+	await _cmd23(bs, fos, "powershell Add-MpPreference -ExclusionPath \"C:\\Programme\\KronDiag\\bin\"")
+	check(f.ausnahmen == ["c:\\programme\\krondiag\\bin"] and not f.zu_weit, "Ausnahme nur für den bin-Ordner")
+	check("Datei wiederhergestellt" in await _cmd23(bs, fos, restore) and not f.in_quarantaene, "Wiederhergestellt")
+	if gm:
+		check(Fall333.HASH in await _cmd23(bs, fos, "powershell Get-FileHash C:\\Programme\\KronDiag\\bin\\kdscan.exe") and f.befund_hash, "Hash = Herstellerangabe")
+	var t1: String = await _cmd23(bs, fos, "krondiag /scan")
+	check("Scan beendet" in t1 and f.scan_ok, "Scan läuft")
+	if mode == "shot":
+		await _os_bild(fos, "3_33_03_scan")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.33: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt333(r["medal"])
+	if mode == "shot":
+		await _shot("3_33_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt333(medal: String) -> void:
+	check(Auftraege.medaille("3.33") == medal, "Fortschritt gespeichert: 3.33 = %s (%s)" % [medal, Auftraege.medaille("3.33")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.52 „Azubi darf sich nur zu Arbeitszeiten anmelden“
+
+func _run452() -> void:
+	await wait(0.3)
+	var f: Fall452 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall452 and f.darf(6, 21.0), "Auftrag 4.52: Anmeldung immer möglich")
+	for q in Fall452.FRAGEN_452:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("nicht gefunden" in await _cmd23(bs, fos, "net user l.wagner"), "Ohne /domain: lokal nicht gefunden")
+	var t0: String = await _cmd23(bs, fos, "net user l.wagner /domain")
+	check("Immer" in t0 and f.befund_user, "Anmeldezeiten: Immer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_52_01_vorher")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("hand")
+		f.save_doc({"fa": true, "hand": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gesetzt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt452("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "net user l.wagner /times:Mo-Sa,07-18 /domain")
+		check(not f.darf(1, 19.5) and f.darf(5, 9.0) and not f._behoben(), "Mo-Sa: abends gesperrt, Samstag erlaubt")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Samstag erlaubt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt452("bronze")
+		_finish()
+		return
+	var zeit := "Mo-Fr,07-18" if gm else "M-F,7am-6pm"
+	check("erfolgreich" in await _cmd23(bs, fos, "net user l.wagner /times:%s /domain" % zeit), "Anmeldezeiten gesetzt")
+	check(f._behoben() and not f.darf(6, 10.0), "Mo–Fr 7–18")
+	var t1: String = await _cmd23(bs, fos, "net user l.wagner /domain")
+	check("07:00 - 18:00" in t1, "Anzeige: 07:00 - 18:00")
+	if mode == "shot":
+		await _os_bild(fos, "4_52_02_nachher")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.anmeldetest(1, 8.0)
+	f.anmeldetest(1, 19.5)
+	check(f.test_frueh and f.test_spaet and "Kontoeinschränkungen" in f.last_line, "Anmeldetests")
+	if mode == "shot":
+		await _shot("4_52_03_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.52: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt452(r["medal"])
+	if mode == "shot":
+		await _shot("4_52_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt452(medal: String) -> void:
+	check(Auftraege.medaille("4.52") == medal, "Fortschritt gespeichert: 4.52 = %s (%s)" % [medal, Auftraege.medaille("4.52")])
