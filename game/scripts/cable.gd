@@ -4,6 +4,8 @@ extends Node3D
 ## Die Kurve verlässt jeden Stecker in Steckrichtung, hängt je nach Kabellänge durch,
 ## liegt auf Tisch/Tresen auf und folgt Bewegungen weich (kein Zappeln).
 ## Ende B kann ein Stecker oder ein fester Punkt am Gerät sein (Tastatur, Maus).
+## Gezeichnet wird ein einziger durchgehender Schlauch (ein Mesh, RINGSEITEN Ecken je Ring), der nur neu
+## gebaut wird, wenn sich die Kurve bewegt; ruhende Kabel kosten keine Rechenzeit.
 
 const FOLLOW := 14.0    ## Nachführgeschwindigkeit (höher = direkter)
 
@@ -12,6 +14,7 @@ var color := Color.BLACK
 var radius := 0.0035
 var length := 1.5
 var seg_count := 24
+const RINGSEITEN := 8
 var plug_a = null
 var plug_b = null
 var fixed_b: Node3D = null
@@ -20,7 +23,11 @@ var fixed_b: Node3D = null
 var adern_offen: Array = []
 
 var _pts := PackedVector3Array()
-var _segs: Array = []
+var _mi: MeshInstance3D = null
+var _mesh: ArrayMesh = null
+## Lage der Enden im letzten Bild und ob die Kurve zur Ruhe gekommen ist
+var _ende_alt := PackedVector3Array()
+var _ruhig := false
 
 
 func setup(kind_: String, color_: Color, length_: float, radius_ := 0.0035) -> Cable:
@@ -32,19 +39,11 @@ func setup(kind_: String, color_: Color, length_: float, radius_ := 0.0035) -> C
 
 
 func _ready() -> void:
-	var cm := CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = 1.0
-	cm.radial_segments = 8
-	cm.rings = 1
-	var m := Build.mat(color)
-	for i in seg_count:
-		var mi := MeshInstance3D.new()
-		mi.mesh = cm
-		mi.material_override = m
-		add_child(mi)
-		_segs.append(mi)
+	_mesh = ArrayMesh.new()
+	_mi = MeshInstance3D.new()
+	_mi.mesh = _mesh
+	_mi.material_override = Build.mat(color)
+	add_child(_mi)
 
 
 func add_plug(conn: String, lbl: String, col: Color, rest: Transform3D) -> Plug:
@@ -82,6 +81,10 @@ func _process(delta: float) -> void:
 	else:
 		b = fixed_b.global_position
 		db = fixed_b.global_transform.basis.z.normalized()
+	var ende := PackedVector3Array([a, da, b, db, global_position])
+	if _ruhig and ende == _ende_alt:
+		return
+	_ende_alt = ende
 	var d := a.distance_to(b)
 	var slack := maxf(0.0, length - d)
 	var sag := minf(slack * 0.45, 0.7)
@@ -93,6 +96,7 @@ func _process(delta: float) -> void:
 	if first:
 		_pts.resize(n + 1)
 	var k := 1.0 - exp(-delta * FOLLOW)
+	var bewegung := 0.0
 	for i in n + 1:
 		var t := float(i) / n
 		var base := _bezier(a, c1, c2, b, t)
@@ -101,28 +105,67 @@ func _process(delta: float) -> void:
 		# auf Tisch/Tresen aufliegen (Fläche anhand der ungesenkten Kurve bestimmen)
 		var floor_h: float = Game.surface_height(Vector3(p.x, maxf(base.y, p.y), p.z)) + radius
 		p.y = maxf(p.y, floor_h)
+		var alt := _pts[i]
 		if i == 0 or i == n or first:
 			_pts[i] = p
 		else:
 			_pts[i] = _pts[i].lerp(p, k)
+		bewegung = maxf(bewegung, alt.distance_squared_to(_pts[i]))
 	_pts[0] = a
 	_pts[n] = b
+	# unter 0,05 mm Bewegung gilt das Kabel als ruhend, bis sich ein Ende bewegt
+	_ruhig = not first and bewegung < 0.00005 * 0.00005
 	_update_meshes()
 
 
+## Baut den Schlauch entlang _pts: Ringe senkrecht zur Kurve, mitgeführter Bezugsvektor (kein Verdrehen).
 func _update_meshes() -> void:
-	for i in seg_count:
-		var p0 := _pts[i]
-		var p1 := _pts[i + 1]
-		var d := p1 - p0
-		var l := d.length()
-		var mi: MeshInstance3D = _segs[i]
-		if l < 0.0001:
-			mi.visible = false
-			continue
-		mi.visible = true
-		var y := d / l
-		var x := y.cross(Vector3.FORWARD) if absf(y.z) < 0.9 else y.cross(Vector3.RIGHT)
+	var n := _pts.size()
+	if n < 2:
+		return
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.resize(n * RINGSEITEN)
+	norms.resize(n * RINGSEITEN)
+	var ref := Vector3.UP
+	var inv := global_transform.affine_inverse()
+	for i in n:
+		var t: Vector3 = _pts[mini(i + 1, n - 1)] - _pts[maxi(i - 1, 0)]
+		if t.length_squared() < 1e-12:
+			t = Vector3.FORWARD
+		t = t.normalized()
+		var x := ref - t * ref.dot(t)
+		if x.length_squared() < 1e-8:
+			x = t.cross(Vector3.RIGHT if absf(t.x) < 0.9 else Vector3.FORWARD)
 		x = x.normalized()
-		var z := x.cross(y)
-		mi.global_transform = Transform3D(Basis(x, y * (l + radius), z), (p0 + p1) * 0.5)
+		ref = x
+		var y := t.cross(x)
+		var mitte := inv * _pts[i]
+		for j in RINGSEITEN:
+			var w := TAU * j / RINGSEITEN
+			var r := inv.basis * (x * cos(w) + y * sin(w))
+			verts[i * RINGSEITEN + j] = mitte + r * radius
+			norms[i * RINGSEITEN + j] = r
+	idx.resize((n - 1) * RINGSEITEN * 6)
+	var k := 0
+	for i in n - 1:
+		for j in RINGSEITEN:
+			var a := i * RINGSEITEN + j
+			var b := i * RINGSEITEN + (j + 1) % RINGSEITEN
+			var c := a + RINGSEITEN
+			var d := b + RINGSEITEN
+			idx[k] = a
+			idx[k + 1] = b
+			idx[k + 2] = c
+			idx[k + 3] = b
+			idx[k + 4] = d
+			idx[k + 5] = c
+			k += 6
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	_mesh.clear_surfaces()
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)

@@ -144,15 +144,21 @@ func center() -> Vector3:
 func _process(_d: float) -> void:
 	match state:
 		"rest":
-			global_transform = rest_global()
+			_setzen(rest_global())
 		"plugged":
 			if port:
 				var b: Basis = port.global_transform.basis.orthonormalized()
 				var off := -insert_depth + (0.0 if seated else LOOSE_GAP)
-				global_transform = Transform3D(b, port.global_position + b.z * off)
+				_setzen(Transform3D(b, port.global_position + b.z * off))
 		"held":
 			if holder:
-				global_transform = holder.global_transform * Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(0.13, -0.11, -0.3))
+				_setzen(holder.global_transform * Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(0.13, -0.11, -0.3)))
+
+
+## Setzt die Lage nur bei Änderung: jede Zuweisung meldet Physik und Renderer eine neue Transformation.
+func _setzen(t: Transform3D) -> void:
+	if not global_transform.is_equal_approx(t):
+		global_transform = t
 
 
 func insert_into(p, full := true, silent := false) -> void:
