@@ -285,6 +285,10 @@ func _ready() -> void:
 		_run336.call_deferred()
 	elif Game.auftrag == "4.58":
 		_run458.call_deferred()
+	elif Game.auftrag == "5.26":
+		_run526.call_deferred()
+	elif Game.auftrag == "4.59":
+		_run459.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21295,6 +21299,164 @@ func _run458() -> void:
 
 func _check_fortschritt458(medal: String) -> void:
 	check(Auftraege.medaille("4.58") == medal, "Fortschritt gespeichert: 4.58 = %s (%s)" % [medal, Auftraege.medaille("4.58")])
+
+
+func _run526() -> void:
+	await wait(0.3)
+	var f: Fall526 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall526 and not f._terminal_ok() and f.vlan[11] == 40, "Auftrag 5.26: Terminal in VLAN 20, Port 11 ist der Drucker")
+	for q in Fall526.FRAGEN_526:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Switch" in str(opt[0][0]), "Stehpult: Switch-Konsole")
+	f.switch_konsole()
+	if mode == "keine":
+		f._setzen(11, 20)
+		check(f.p11_falle and f.malus.size() == 1 and not f._terminal_ok(), "Falle: Port 11 nach Liste umgestellt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falscher Port: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt526("keine")
+		_finish()
+		return
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f._mac()
+	check(f.befund_mac, "MAC-Tabelle: Gi0/14")
+	if mode == "shot":
+		await _shot("5_26_01_mac")
+	f._status()
+	check(f.befund_status, "show interfaces status")
+	f._setzen(14, 40)
+	check(f._terminal_ok() and f._ungespeichert(), "Gi0/14 VLAN 40, ungespeichert")
+	if mode == "bronze":
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.terminal()
+		check(not f.test_ok, "Ungespeichert: kein sauberer Test")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne write memory: Bronze (%s)" % rb["medal"])
+		_check_fortschritt526("bronze")
+		_finish()
+		return
+	if gm:
+		f._beschreiben()
+	f._speichern()
+	check(not f._ungespeichert() and f._behoben(), "write memory")
+	if mode == "shot":
+		await _shot("5_26_02_konfig")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.terminal()
+	check(f.test_ok and "Verbunden" in f.last_line, "Terminal verbunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.26: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt526(r["medal"])
+	if mode == "shot":
+		await _shot("5_26_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt526(medal: String) -> void:
+	check(Auftraege.medaille("5.26") == medal, "Fortschritt gespeichert: 5.26 = %s (%s)" % [medal, Auftraege.medaille("5.26")])
+
+
+func _run459() -> void:
+	await wait(0.3)
+	var f: Fall459 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall459 and f.geloescht, "Auftrag 4.59: t.kaiser gelöscht")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.testmail()
+	check("550 5.1.10" in f.last_line, "Testmail: 550 5.1.10")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("Connect-MgGraph" in await _cmd23(bs, fos, "powershell Get-MgDirectoryDeletedItemAsUser"), "Ohne Verbindung: Hinweis")
+	await _cmd23(bs, fos, "powershell Connect-MgGraph -Scopes User.ReadWrite.All")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-MgDirectoryDeletedItemAsUser")
+	check(Fall459.ID in t0 and f.befund_pk, "Papierkorb: t.kaiser mit Id")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_59_01_papierkorb")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell New-MgUser -DisplayName \"Thomas Kaiser\" -UserPrincipalName t.kaiser@kanzlei-berg.de -MailNickname t.kaiser")
+		check(f.neu_angelegt and f.malus.size() == 1, "Falle: neu angelegt")
+		check("already exists" in await _cmd23(bs, fos, "powershell Restore-MgDirectoryDeletedItem -DirectoryObjectId " + Fall459.ID), "Wiederherstellung scheitert am Namen")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.testmail()
+		f.anmelden()
+		check(not f.test_ok and "leer" in f.last_line, "Neues Postfach leer")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Neu angelegt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt459("bronze")
+		_finish()
+		return
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Restore-MgDirectoryDeletedItem -DirectoryObjectId " + Fall459.ID_PRAKT)
+		check(f.geloescht and f.malus.size() == 1, "Falsches Konto wiederhergestellt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsches Konto: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt459("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Restore-MgDirectoryDeletedItem -DirectoryObjectId " + Fall459.ID)
+	check(f._behoben(), "t.kaiser wiederhergestellt")
+	check("t.kaiser@kanzlei-berg.de" in await _cmd23(bs, fos, "powershell Get-MgUser -UserId t.kaiser@kanzlei-berg.de"), "Get-MgUser: t.kaiser da")
+	if mode == "shot":
+		await _os_bild(fos, "4_59_02_wieder")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testmail()
+	f.anmelden()
+	check(f.test_ok, "Testmail und Anmeldung mit alten Daten")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.59: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt459(r["medal"])
+	if mode == "shot":
+		await _shot("4_59_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt459(medal: String) -> void:
+	check(Auftraege.medaille("4.59") == medal, "Fortschritt gespeichert: 4.59 = %s (%s)" % [medal, Auftraege.medaille("4.59")])
 
 
 # ---------------------------------------------------------------- Serverraum (Rack 02), Aufträge 7.8 – 7.10
