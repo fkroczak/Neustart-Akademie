@@ -323,6 +323,10 @@ func _ready() -> void:
 		_run531.call_deferred()
 	elif Game.auftrag == "6.22":
 		_run622.call_deferred()
+	elif Game.auftrag == "3.42":
+		_run342.call_deferred()
+	elif Game.auftrag == "4.65":
+		_run465.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22766,6 +22770,187 @@ func _run622() -> void:
 
 func _check_fortschritt622(medal: String) -> void:
 	check(Auftraege.medaille("6.22") == medal, "Fortschritt gespeichert: 6.22 = %s (%s)" % [medal, Auftraege.medaille("6.22")])
+
+
+func _run342() -> void:
+	await wait(0.3)
+	var f: Fall342 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var del := "del C:\\Scans\\Lieferschein_0815.pdf"
+	check(f is Fall342 and f.datei_da and f.dienst_laeuft, "Auftrag 3.42: Datei gesperrt")
+	for q in Fall342.FRAGEN_342:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("anderen Prozess" in await _cmd23(bs, fos, del) and f.befund_del, "del: von anderem Prozess verwendet")
+	check("muss aktiviert" in await _cmd23(bs, fos, "openfiles /query"), "openfiles: Objektliste aus")
+	if mode == "keine":
+		await _cmd23(bs, fos, "sc config scansync start= disabled")
+		check(f.deaktiviert and f.malus.size() == 1, "Falle: Dienst deaktiviert")
+		await _neustart341(bs, fos)
+		await _cmd23(bs, fos, del)
+		check(not f.datei_da and not f.dienst_laeuft, "Nach Neustart ohne Dienst gelöscht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Dienst deaktiviert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt342("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "taskkill /im scansync.exe /f")
+		await _cmd23(bs, fos, del)
+		check(not f.datei_da and not f.dienst_laeuft and f.hart, "taskkill /f, gelöscht, Dienst steht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Dienst nicht neu gestartet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt342("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "openfiles /local on")
+	check(f.local_flag and not f.local_wirksam, "Objektliste an, wirkt erst nach Neustart")
+	await _neustart341(bs, fos)
+	var t1: String = await _cmd23(bs, fos, "openfiles /query /v")
+	check("scansync.exe" in t1 and f.befund_proc, "openfiles: scansync.exe hält die Datei")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_42_01_openfiles")
+	check("ScanSync" in await _cmd23(bs, fos, "tasklist /svc /fi \"imagename eq scansync.exe\"") and f.befund_svc, "tasklist /svc: Dienst ScanSync")
+	await _cmd23(bs, fos, "net stop scansync")
+	await _cmd23(bs, fos, del)
+	await _cmd23(bs, fos, "net start scansync")
+	check(f._behoben() and not f.hart, "Gelöscht, Dienst läuft")
+	check(not "0815" in await _cmd23(bs, fos, "dir C:\\Scans") and f.test_ok, "dir: Datei weg, neuer Scan")
+	await _cmd23(bs, fos, "openfiles /local off")
+	check(not f.local_flag, "Objektliste wieder aus")
+	if mode == "shot":
+		await _os_bild(fos, "3_42_02_geloescht")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.42: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt342(r["medal"])
+	if mode == "shot":
+		await _shot("3_42_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt342(medal: String) -> void:
+	check(Auftraege.medaille("3.42") == medal, "Fortschritt gespeichert: 3.42 = %s (%s)" % [medal, Auftraege.medaille("3.42")])
+
+
+func _run465() -> void:
+	await wait(0.3)
+	var f: Fall465 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall465 and not f.dkim_da, "Auftrag 4.65: keine DKIM-Konfiguration")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.testmail()
+	check("dkim=none" in f.last_line and "Junk" in f.last_line and f.befund_kopf, "Testmail: dkim=none, Junk")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("Connect-ExchangeOnline" in await _cmd23(bs, fos, "powershell Get-DkimSigningConfig"), "Ohne Verbindung: Connect verlangt")
+	await _cmd23(bs, fos, "powershell Connect-ExchangeOnline -UserPrincipalName adm.systemhaus@kanzlei-berg.de")
+	check(not "kanzlei-berg.de " in await _cmd23(bs, fos, "powershell Get-DkimSigningConfig") and f.befund_dkim, "Nur Standarddomäne")
+	await _cmd23(bs, fos, "powershell New-DkimSigningConfig -DomainName kanzlei-berg.de -Enabled $false")
+	check(f.dkim_da, "DKIM-Konfiguration angelegt")
+	var t1: String = await _cmd23(bs, fos, "powershell Get-DkimSigningConfig -Identity kanzlei-berg.de | Format-List Selector1CNAME,Selector2CNAME")
+	check("selector1-kanzlei-berg-de" in t1 and f.befund_cname, "Selector-CNAMEs abgelesen")
+	check("CNAME record does not exist" in await _cmd23(bs, fos, "powershell Set-DkimSigningConfig -Identity kanzlei-berg.de -Enabled $true") and not f.dkim_an, "Aktivieren ohne CNAME: Fehler")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_65_01_cname")
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.spf_aendern()
+		check(f.spf_all and f.malus.size() == 1, "Falle: SPF +all")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "SPF +all, kein DKIM: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt465("keine")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.cnames()
+	if mode == "bronze":
+		f.spf_aendern()
+	f.warten()
+	Game.hud.close_dialog()
+	f.on_monitor_click(Game.benches[1].monitor)
+	await wait(0.5)
+	await _fenster_schliessen32(fos)
+	check("canonical name" in await _cmd23(bs, fos, "nslookup -type=cname selector1._domainkey.kanzlei-berg.de") and f.befund_ns, "nslookup: CNAME sichtbar")
+	await _cmd23(bs, fos, "powershell Set-DkimSigningConfig -Identity kanzlei-berg.de -Enabled $true")
+	check(f.dkim_an and f._dkim_pass(), "DKIM aktiv")
+	check("Enabled        : True" in await _cmd23(bs, fos, "powershell Get-DkimSigningConfig -Identity kanzlei-berg.de | Format-List"), "Get-DkimSigningConfig: Enabled True")
+	if mode == "shot":
+		await _os_bild(fos, "4_65_02_aktiv")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.talk_customer()
+	f.testmail()
+	if mode == "bronze":
+		check(not f.test_ok and "jedem Server" in f.last_line, "SPF +all: Warnung")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "DKIM, aber SPF +all: Bronze (%s)" % rb["medal"])
+		_check_fortschritt465("bronze")
+		_finish()
+		return
+	check(f.test_ok and "dkim=pass" in f.last_line, "Testmail: dkim=pass, Posteingang")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.65: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt465(r["medal"])
+	if mode == "shot":
+		await _shot("4_65_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt465(medal: String) -> void:
+	check(Auftraege.medaille("4.65") == medal, "Fortschritt gespeichert: 4.65 = %s (%s)" % [medal, Auftraege.medaille("4.65")])
 
 
 func _run529() -> void:
