@@ -281,6 +281,10 @@ func _ready() -> void:
 		_run525.call_deferred()
 	elif Game.auftrag == "4.57":
 		_run457.call_deferred()
+	elif Game.auftrag == "3.36":
+		_run336.call_deferred()
+	elif Game.auftrag == "4.58":
+		_run458.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21112,6 +21116,185 @@ func _run457() -> void:
 
 func _check_fortschritt457(medal: String) -> void:
 	check(Auftraege.medaille("4.57") == medal, "Fortschritt gespeichert: 4.57 = %s (%s)" % [medal, Auftraege.medaille("4.57")])
+
+
+func _run336() -> void:
+	await wait(0.3)
+	var f: Fall336 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var rq := "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders\" /v Personal"
+	check(f is Fall336 and f.pfad == Fall336.EXTERN and not f._speichern_geht(), "Auftrag 3.36: Dokumente auf E:, Platte fehlt")
+	for q in Fall336.FRAGEN_336:
+		if (gm and not q.get("falle", false) and q["id"] != "platte") or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, rq)
+	check("E:\\Dokumente" in t0 and f.befund_reg, "reg query: Personal = E:\\Dokumente")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_36_01_reg")
+	check("nicht finden" in await _cmd23(bs, fos, "dir E:\\Dokumente"), "Ohne Platte: E: fehlt")
+	var rp := "reg add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders\" /v Personal /t REG_EXPAND_SZ /d \"%USERPROFILE%\\Documents\" /f"
+	if mode == "keine":
+		await _cmd23(bs, fos, "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders\" /f")
+		check(f.schluessel_weg and f.malus.size() == 1, "Falle: ganzer Schlüssel gelöscht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "profil": true})
+		var r0 := f.handover()
+		check(r0["false_claims"].size() == 1 and r0["medal"] == "keine", "Schlüssel gelöscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt336("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, rp)
+		await _cmd23(bs, fos, "logoff")
+		await wait(0.5)
+		check(f._behoben() and not f.daten_zurueck, "Pfad zurück, Daten noch auf E:")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.speichern()
+		check(not f.test_ok and "Briefe" in f.last_line, "Speichern geht, alte Briefe fehlen")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Daten: Bronze (%s)" % rb["medal"])
+		_check_fortschritt336("bronze")
+		_finish()
+		return
+	bs.verlassen()
+	f.talk_customer()
+	f.ask_question("platte")
+	check(f.platte, "Externe Platte angeschlossen")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Angebot_Hofmann" in await _cmd23(bs, fos, "dir E:\\Dokumente"), "dir E:: Dokumente da")
+	await _cmd23(bs, fos, "robocopy E:\\Dokumente \"%USERPROFILE%\\Documents\" /e")
+	check(f.daten_zurueck, "robocopy: Daten zurück")
+	await _cmd23(bs, fos, "reg add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders\" /v Personal /d \"%USERPROFILE%\\Documents\" /f")
+	check(f.pfad_typ == "REG_SZ" and not f._behoben(), "Ohne /t: REG_SZ, nicht aufgelöst")
+	await _cmd23(bs, fos, rp)
+	check("REG_EXPAND_SZ    %USERPROFILE%\\Documents" in await _cmd23(bs, fos, rq), "Pfad als REG_EXPAND_SZ")
+	if mode == "shot":
+		await _os_bild(fos, "3_36_02_reg_neu")
+	await _cmd23(bs, fos, "logoff")
+	await wait(0.5)
+	check(f._behoben(), "Nach Abmelden wirksam")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.speichern()
+	check(f.test_ok, "Rechnung gespeichert, Briefe da")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "daten": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.36: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt336(r["medal"])
+	if mode == "shot":
+		await _shot("3_36_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt336(medal: String) -> void:
+	check(Auftraege.medaille("3.36") == medal, "Fortschritt gespeichert: 3.36 = %s (%s)" % [medal, Auftraege.medaille("3.36")])
+
+
+func _run458() -> void:
+	await wait(0.3)
+	var f: Fall458 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall458 and f.recht and not f.automap, "Auftrag 4.58: Vollzugriff ohne AutoMapping")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.outlook()
+	check("Wieder nichts" in f.last_line, "Outlook-Neustart: Postfach fehlt")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	await _cmd23(bs, fos, "powershell Connect-ExchangeOnline -UserPrincipalName adm.systemhaus@kanzlei-berg.de")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-MailboxPermission info")
+	check("h.hahn@kanzlei-berg.de" in t0 and f.befund_perm, "Get-MailboxPermission: FullAccess h.hahn")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_58_01_perm")
+	check("bereits vorhanden" in await _cmd23(bs, fos, "powershell Add-MailboxPermission info -User h.hahn -AccessRights FullAccess -AutoMapping $true"), "Doppelt vergeben: Hinweis")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Add-MailboxPermission info -User \"Alle Mitarbeiter\" -AccessRights FullAccess")
+		check(f.gruppe_recht and f.malus.size() == 1, "Falle: Gruppe Alle Mitarbeiter")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "gruppe": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gruppenrecht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt458("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.manuell_einbinden()
+		f.outlook()
+		check(f.manuell and not f.test_ok, "Von Hand eingebunden: kein sauberer Test")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Workaround: Bronze (%s)" % rb["medal"])
+		_check_fortschritt458("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Remove-MailboxPermission info -User h.hahn -AccessRights FullAccess -Confirm:$false")
+	check(not f.recht, "Recht entfernt")
+	await _cmd23(bs, fos, "powershell Add-MailboxPermission info -User h.hahn -AccessRights FullAccess -AutoMapping $true")
+	check(f._behoben(), "Mit AutoMapping neu vergeben")
+	if mode == "shot":
+		await _os_bild(fos, "4_58_02_neu")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.outlook()
+	check(f.test_ok, "Outlook: info@ eingebunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.58: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt458(r["medal"])
+	if mode == "shot":
+		await _shot("4_58_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt458(medal: String) -> void:
+	check(Auftraege.medaille("4.58") == medal, "Fortschritt gespeichert: 4.58 = %s (%s)" % [medal, Auftraege.medaille("4.58")])
 
 
 # ---------------------------------------------------------------- Serverraum (Rack 02), Aufträge 7.8 – 7.10
