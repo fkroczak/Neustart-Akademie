@@ -173,6 +173,12 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "7.7":
 		_run77.call_deferred()
+	elif Game.auftrag == "7.8":
+		_run78.call_deferred()
+	elif Game.auftrag == "7.9":
+		_run79.call_deferred()
+	elif Game.auftrag == "7.10":
+		_run710.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
@@ -1405,6 +1411,8 @@ func _screenshots() -> void:
 		["05_kabelkanal", Vector3(-0.35, 0, 2.75), wb.duct.sockets[1].global_position, "", ""],
 		["06_schublade", Vector3(-0.72, 0, 2.55), drawer.box.global_position + Vector3(0, 0.05, 0.15), "", ""],
 		["07_serverschrank", Vector3(-3.55, 0, 0.9), rk.switch_ports[11].global_position + Vector3(0, -0.12, 0), "", ""],
+		["07b_serverraum", Vector3(-5.6, 0, 3.75), Vector3(-6.8, 1.0, 2.2), "", ""],
+		["07c_rack02_hinten", Vector3(-6.5, 0, 0.45), Vector3(-6.8, 0.9, 1.45), "", ""],
 		["08_zielhilfe", front.call(pc.port("dp").global_position, 0.55), pc.port("dp").global_position + Vector3(0.01, 0.006, 0), "vga", ""],
 		["09_nah_hdmi", front.call(hp.global_position, 0.6), hp.global_position + Vector3(0.012, 0.004, 0), "hdmi", ""],
 		["10_dialog", Vector3(0, 0, -2.4), Vector3(0, 1.4, -3.75), "", "dialog"],
@@ -19397,3 +19405,321 @@ func _run451() -> void:
 
 func _check_fortschritt451(medal: String) -> void:
 	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
+
+
+# ---------------------------------------------------------------- Serverraum (Rack 02), Aufträge 7.8 – 7.10
+
+func _dialog_hat(t: String) -> bool:
+	return t in Game.hud.dialog_text.text
+
+
+## Kamera relativ zu Rack 02 (lokal: Front -Z, +X von vorn gesehen links).
+func _shot_rack(name_: String, pos_l: Vector3, ziel_l: Vector3, fov := 50.0) -> void:
+	var rk: Rack42 = Game.serverraum.rack
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	cam.look_at_from_position(rk.global_transform * pos_l, rk.global_transform * ziel_l, Vector3.UP)
+	cam.fov = fov
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name_)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _run78() -> void:
+	await wait(0.3)
+	var f: Fall78 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var s: RackServer = f.srv
+	var rk: Rack42 = f.rack
+	check(f is Fall78 and s != null and s.an and not s.redundant() and s.psu_ok(0) and s.psu_status(1).begins_with("Fehler"), "Auftrag 7.8: Netzteil 2 defekt, Server läuft auf Netzteil 1")
+	check(rk.pdu_von(s.pdu_port(0)) == "A" and rk.pdu_von(s.pdu_port(1)) == "B", "Netzteil 1 an PDU A, Netzteil 2 an PDU B")
+	for q in Fall78.FRAGEN_78:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.bmc()
+	check(f.bmc_gelesen and _dialog_hat("Redundanz verloren") and _dialog_hat("Netzteil 2: Fehler"), "Fernwartung: Netzteil 2 Fehler, Redundanz verloren")
+	if mode == "shot":
+		await _shot("7_8_01_fernwartung")
+	Game.hud.close_dialog()
+	rk.tuer_setzen(false, true)
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_rack("7_8_02_rueckseite", Vector3(0.05, 0.75, 1.25), Vector3(0.0, 0.4, 0.36), 45.0)
+	if mode == "keine":
+		s.psu_ports[0].plug.pull_out(null)
+		await wait(0.2)
+		check(not s.an and f.ausfall and s.hart_aus, "Kabel am laufenden Netzteil 1 gezogen: Server hart aus")
+		f.ask_question("usv")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "aus": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsches Kabel: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt78("keine")
+		_finish()
+		return
+	var p2: Plug = s.psu_ports[1].plug
+	check(not s.herausziehen(1), "Netzteil 2 lässt sich mit gestecktem Kabel nicht ziehen")
+	p2.pull_out(null)
+	await wait(0.2)
+	check(s.an and not f.ausfall, "Kabel von Netzteil 2 gezogen: Server läuft weiter")
+	check(s.herausziehen(1) and not s.psu[1]["da"] and s.an, "Netzteil 2 im Betrieb herausgezogen")
+	if mode == "shot":
+		await _shot_rack("7_8_03_schacht_leer", Vector3(0.05, 0.75, 1.25), Vector3(0.0, 0.4, 0.36), 45.0)
+	if mode == "silber":
+		check(s.einsetzen(1, 1) and f.falsch_eingesetzt, "550-W-Netzteil eingesetzt (Falle)")
+		p2.insert_into(s.psu_ports[1], true)
+		await wait(0.2)
+		check(not s.redundant() and s.psu_status(1).contains("Typ passt nicht"), "Fernwartung: Typ passt nicht")
+		p2.pull_out(null)
+		s.herausziehen(1)
+		s.vorrat.append(s.ausgebaut.pop_back())
+		check(s.einsetzen(1, 0) and int(s.psu[1]["watt"]) == 800, "Passendes Netzteil PS-800P eingesetzt")
+	else:
+		check(s.einsetzen(1, 0) and int(s.psu[1]["watt"]) == 800, "Ersatznetzteil PS-800P eingesetzt")
+	if mode == "bronze":
+		var c14: Plug = p2.cable.other(p2)
+		c14.pull_out(null)
+		c14.insert_into(rk.pdu_a[6], true)
+	p2.insert_into(s.psu_ports[1], true)
+	await wait(0.3)
+	check(s.redundant() and s.an, "Beide Netzteile OK, Server läuft durchgehend")
+	if mode == "bronze":
+		check(not s.getrennt_versorgt(), "Beide Netzteile an PDU A: nicht getrennt versorgt")
+		f.save_doc({"fa": true, "tausch": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gleiche PDU: Bronze (%s)" % rb["medal"])
+		_check_fortschritt78("bronze")
+		_finish()
+		return
+	check(s.getrennt_versorgt(), "Netzteil 1 an A, Netzteil 2 an B")
+	check(rk.pdu_anzeige[0].text.begins_with("A 1.3") and rk.pdu_anzeige[1].text.begins_with("B 1.3"), "PDU-Anzeigen: Last verteilt (%s / %s)" % [rk.pdu_anzeige[0].text, rk.pdu_anzeige[1].text])
+	rk.tuer_setzen(false, false)
+	f.bmc()
+	check(_dialog_hat("Vollständig redundant") and _dialog_hat("PDU B"), "Fernwartung: vollständig redundant")
+	if mode == "shot":
+		await _shot("7_8_04_redundant")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "tausch": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.8: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt78(r["medal"])
+	if mode == "shot":
+		await _shot("7_8_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt78(medal: String) -> void:
+	check(Auftraege.medaille("7.8") == medal, "Fortschritt gespeichert: 7.8 = %s (%s)" % [medal, Auftraege.medaille("7.8")])
+
+
+func _run79() -> void:
+	await wait(0.3)
+	var f: Fall79 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var m: RackMontage = f.montage
+	var s: RackServer = f.srv
+	var rk: Rack42 = f.rack
+	check(f is Fall79 and m.zustand == "wagen" and not s.an and rk.blind_da(10) and rk.blind_da(11) and not rk.belegt(10), "Auftrag 7.9: Server auf dem Rollwagen, HE 10–11 mit Blindplatten")
+	for q in Fall79.FRAGEN_79:
+		if (gm and not q.get("falle", false)) or q["id"] in ["wo", "gewicht"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if gm:
+		var plan_text: String = Game.fall.belegungsplan_extra()
+		check(f.plan_gelesen and "Port 5" in plan_text, "Belegungsplan gelesen")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_rack("7_9_01_rollwagen", Vector3(-0.6, 1.5, -1.6), Vector3(0.6, 0.8, -0.7), 55.0)
+	rk.tuer_setzen(true, true)
+	rk.tuer_setzen(false, true)
+	if mode == "keine":
+		for e in ["vl", "vr", "hl", "hr"]:
+			m.schiene_setzen(e, 24)
+		m.kaefig_setzen("l", 25)
+		m.kaefig_setzen("r", 25)
+		rk.blind_umschalten(24)
+		rk.blind_umschalten(25)
+		check(m.einheben(true) and m.allein and m.einbau_he == 24, "Allein auf Augenhöhe (HE 24) eingehoben")
+		check(f.malus.size() == 2, "Abzüge: allein gehoben, zu hoch (%d)" % f.malus.size())
+		m.schraube("l")
+		m.schraube("r")
+		f.ask_question("oben")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "he": true, "allein": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Ohne Strom und Netz: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt79("keine")
+		_finish()
+		return
+	for e in ["vl", "vr", "hl"]:
+		m.schiene_setzen(e, 10)
+	m.schiene_setzen("hr", 11 if mode == "silber" else 10)
+	m.kaefig_setzen("l", 11)
+	m.kaefig_setzen("r", 11)
+	m.helfer_holen()
+	check(not m.einheben() and m.zustand == "wagen", "Blindplatten in HE 10/11 verhindern das Einheben")
+	check(rk.blind_umschalten(10) and rk.blind_umschalten(11) and rk.blind_vorrat == 2, "Blindplatten HE 10 und 11 ausgeklipst")
+	if mode == "silber":
+		check(not m.einheben() and m.klemmt == 1, "Schiene hinten rechts eine HE zu hoch: Server klemmt")
+		m.schiene_setzen("hr", 10)
+	if mode == "shot":
+		await _shot_rack("7_9_02_schienen", Vector3(-0.35, 0.9, -1.1), Vector3(0.0, 0.5, -0.1), 50.0)
+	check(m.einheben() and m.zustand == "eingeschoben" and m.einbau_he == 10 and rk.belegt(10) and rk.belegt(11) and s.he_unten == 10, "Zu zweit eingehoben: HE 10–11")
+	check(m.schraube("l") and m.schraube("r") and m.zustand == "verschraubt", "Frontwinkel verschraubt")
+	check(rk.luecken().is_empty(), "Keine offenen Höheneinheiten")
+	var k1: Cable = f.kabel_nehmen(null)
+	k1.plug_b.insert_into(s.psu_ports[0], true)
+	k1.plug_a.insert_into(rk.pdu_a[4], true)
+	var k2: Cable = f.kabel_nehmen(null)
+	k2.plug_b.insert_into(s.psu_ports[1], true)
+	k2.plug_a.insert_into(rk.pdu_a[5] if mode == "bronze" else rk.pdu_b[4], true)
+	await wait(0.2)
+	check(s.psu_ok(0) and s.psu_ok(1) and not s.an, "Beide Netzteile mit Strom, Server noch aus")
+	var c1: Cable = rk.spawn_patch(null)
+	c1.plug_a.insert_into(s.lan[0], true)
+	c1.plug_b.insert_into(rk.switch_ports[Fall79.LAN_PORT - 1 if gm else 6], true)
+	var c2: Cable = rk.spawn_patch(null, true)
+	c2.plug_a.insert_into(s.lan[2], true)
+	c2.plug_b.insert_into(rk.switch_ports[7 if mode == "bronze" else Fall79.MGMT_PORT - 1], true)
+	check(f.lan_ok() and f.mgmt_ok() != (mode == "bronze"), "Patchkabel LAN1 und MGMT gesteckt")
+	f.bmc()
+	if mode == "bronze":
+		check(_dialog_hat("nicht erreichbar") and _dialog_hat("Port 8"), "MGMT im Daten-VLAN: Fernwartung nicht erreichbar")
+		Game.hud.close_dialog()
+		s.taste()
+		check(s.an, "Server über die Taste eingeschaltet")
+		f.save_doc({"fa": true, "he": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gleiche PDU, MGMT falsch: Bronze (%s)" % rb["medal"])
+		_check_fortschritt79("bronze")
+		_finish()
+		return
+	check(_bmc_knopf76("Einschalten") and s.an and f.bmc_gelesen, "Über die Fernwartung eingeschaltet")
+	check(_dialog_hat("Vollständig redundant") and _dialog_hat("LAN1: Link"), "Fernwartung: redundant, Link auf LAN1")
+	if mode == "shot":
+		await _shot("7_9_03_fernwartung")
+	Game.hud.close_dialog()
+	if mode == "shot":
+		await _shot_rack("7_9_04_vorn", Vector3(-0.2, 0.9, -1.2), Vector3(0.0, 0.55, -0.36), 45.0)
+		await _shot_rack("7_9_05_hinten", Vector3(0.05, 0.9, 1.2), Vector3(0.0, 0.55, 0.36), 45.0)
+	rk.tuer_setzen(true, false)
+	rk.tuer_setzen(false, false)
+	f.save_doc({"fa": true, "he": true, "strom": true, "netz": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.9: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt79(r["medal"])
+	if mode == "shot":
+		await _shot("7_9_06_ergebnis")
+	_finish()
+
+
+func _check_fortschritt79(medal: String) -> void:
+	check(Auftraege.medaille("7.9") == medal, "Fortschritt gespeichert: 7.9 = %s (%s)" % [medal, Auftraege.medaille("7.9")])
+
+
+func _run710() -> void:
+	await wait(0.3)
+	var f: Fall710 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var raum: Serverraum = f.raum
+	var k: Klimageraet = f.klima
+	var rk: Rack42 = f.rack
+	check(f is Fall710 and k.filter == "verschmutzt" and raum.alarm() and rk.luecken().size() == 5 and f.srv.temperatur_warnung(), "Auftrag 7.10: Zuluft %.1f °C, Filter zugesetzt, 5 Lücken, Server warnt" % raum.zuluft_he(38))
+	for q in Fall710.FRAGEN_710:
+		if (gm and not q.get("falle", false)) or q["id"] in ["seit", "umbau"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.web()
+	check(f.web_gelesen and _dialog_hat("ALARM") and _dialog_hat("deaktiviert"), "Umgebungsmonitor: Alarm, keine Mail-Benachrichtigung")
+	if mode == "shot":
+		await _shot("7_10_01_monitor")
+	Game.hud.close_dialog()
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _shot_rack("7_10_02_luecken", Vector3(-0.3, 1.3, -1.5), Vector3(0.0, 1.0, -0.36), 50.0)
+	if mode == "keine":
+		k.sollwert(16.0)
+		raum.vorspulen(150.0)
+		check(k.vereist and f.vereist_gewesen and k.leistung() == 0.0, "Sollwert 16 °C mit zugesetztem Filter: Verdampfer vereist (E5)")
+		raum.tuer()
+		raum.keil()
+		check(raum.verkeilt and f.verkeilt_gewesen and f.malus.size() == 2, "Brandschutztür aufgekeilt: Abzug")
+		f.ask_question("tuer")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "soll": true, "filter": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Vereist und verkeilt: keine Medaille (%s, %s)" % [r0["medal"], r0["false_claims"]])
+		_check_fortschritt710("keine")
+		_finish()
+		return
+	if mode != "bronze":
+		k.fernbedienung()
+		check(_bmc_knopf76("Ein/Aus") and not k.an, "Klimagerät per Fernbedienung ausgeschaltet")
+		Game.hud.close_dialog()
+	k.klappe()
+	check(k.klappe_offen and f.offen_im_betrieb == (mode == "bronze"), "Frontklappe offen")
+	k.filter_umschalten()
+	check(k.filter_draussen and not k._filter_mesh.visible, "Filter entnommen")
+	if mode == "shot":
+		await _shot_rack("7_10_03_klima", Vector3(0.7, 1.75, -1.1), Vector3(1.75, 2.3, -0.8), 55.0)
+	check(k.filter_reinigen() and k.filter == "sauber" and f.gereinigt, "Filter am Werkstattsauger abgesaugt")
+	k.filter_umschalten()
+	k.klappe()
+	if mode != "bronze":
+		k.fernbedienung()
+		check(_bmc_knopf76("Ein/Aus") and k.an, "Klimagerät wieder eingeschaltet")
+		Game.hud.close_dialog()
+	check(k.leistung() == 1.0 and not k.klappe_offen, "Klimagerät kühlt mit sauberem Filter")
+	for u in rk.luecken():
+		rk.blind_umschalten(u)
+	check(rk.luecken().is_empty() and rk.blind_vorrat == 0, "Blindplatten in allen offenen HE")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "filter": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Verlauf und Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt710("bronze")
+		_finish()
+		return
+	raum.vorspulen(480.0)
+	check(not raum.alarm() and not f.srv.temperatur_warnung(), "Nach 8 min: Zuluft %.1f °C unter dem Grenzwert" % raum.zuluft_he(38))
+	f.web()
+	check(f.gegenprobe and _dialog_hat("in Ordnung"), "Umgebungsmonitor: wieder in Ordnung")
+	if gm:
+		check(_bmc_knopf76("E-Mail") and raum.mail_alarm, "E-Mail-Benachrichtigung aktiviert")
+	if mode == "shot":
+		await _shot("7_10_04_verlauf")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "filter": true, "blind": true, "test1": true, "mail": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 7.10: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s)" % [soll, r["medal"]])
+	_check_fortschritt710(r["medal"])
+	if mode == "shot":
+		await _shot("7_10_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt710(medal: String) -> void:
+	check(Auftraege.medaille("7.10") == medal, "Fortschritt gespeichert: 7.10 = %s (%s)" % [medal, Auftraege.medaille("7.10")])

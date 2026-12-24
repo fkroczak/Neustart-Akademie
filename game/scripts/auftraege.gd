@@ -152,7 +152,9 @@ const KATALOG := [
 	{"id": "7.5", "kapitel": 7, "titel": "„Datensicherung schlägt seit Tagen fehl“", "richtzeit": 60, "spielbar": true},
 	{"id": "7.6", "kapitel": 7, "titel": "„Server schreibt plötzlich langsam“", "richtzeit": 30, "spielbar": true},
 	{"id": "7.7", "kapitel": 7, "titel": "„USV piept – Batterie ersetzen“", "richtzeit": 15, "spielbar": true},
-	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
+	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 20, "spielbar": true},
+	{"id": "7.9", "kapitel": 7, "titel": "„Neuen Server ins Rack einbauen“", "richtzeit": 45, "spielbar": true},
+	{"id": "7.10", "kapitel": 7, "titel": "„Serverraum wird zu warm“", "richtzeit": 30, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",

@@ -47,6 +47,9 @@ static func umriss(typ: String) -> PackedVector2Array:
 		"c13":
 			# IEC 60320: Ecken auf der Seite des Schutzleiters abgeschrägt
 			return _rund(_p([-12.0, -8.0, 12.0, -8.0, 12.0, 4.0, 8.0, 8.0, -8.0, 8.0, -12.0, 4.0]), 0.8)
+		"c14":
+			# C14-Stecker (Gerätestecker am Kabel) passt in die C13-Steckdose einer Rack-PDU: gleicher Umriss
+			return umriss("c13")
 	return PackedVector2Array()
 
 
@@ -94,7 +97,13 @@ static func buchse(port: Node3D, typ: String, innen: Color) -> bool:
 			prisma(port, _offset(u, 0.15), -0.002, 0.0014, Color(0.01, 0.01, 0.012))
 			for k in C13_KONTAKTE:
 				Build.box(port, Vector3(0.002, 0.004, 0.002), Vector3(k.x * MM, k.y * MM, 0.0024), METALL)
-		"vga":
+		"c14":
+			# C13-Steckdose einer Rack-PDU (nimmt C14-Stecker): Kunststoffkragen, drei Schlitze
+			var u14 := umriss("c13")
+			prisma(port, _offset(u14, 2.0), -0.002, 0.0012, Color(0.05, 0.05, 0.055))
+			prisma(port, u14, -0.002, 0.0014, KUNSTSTOFF)
+			for k in C13_KONTAKTE:
+				_loch(port, k, Vector2(1.6, 4.4), 0.0014)
 			_dsub_buchse(port, typ, innen if innen.v > 0.2 else Color(0.1, 0.1, 0.11), Vector2(31.0, 12.5), 12.5, 0.006)
 			for r in 3:
 				var y: float = 2.0 - r * 2.0
@@ -227,6 +236,14 @@ static func stecker(plug: Node3D, typ: String, farbe: Color) -> Dictionary:
 				for x in [-13.6, 13.6]:
 					Build.box(plug, Vector3(0.0008, 0.015, 0.0015), Vector3(x * MM, 0, z), farbe.lightened(0.12))
 			return {"laenge": 0.036, "hoehe": 0.02, "breite": 0.027, "einsteck": 0.012}
+		"c14":
+			# Kragen (hohl) mit drei Flachstiften, Griffkörper wie beim C13-Stecker
+			prisma(plug, _offset(u, 1.0), 0.0, 0.014, farbe)
+			prisma(plug, _offset(u, -0.8), -0.0002, 0.0, Color(0.01, 0.01, 0.012))
+			for k in C13_KONTAKTE:
+				Build.box(plug, Vector3(0.0016, 0.004, 0.006), Vector3(k.x * MM, k.y * MM, 0.002), METALL)
+			prisma(plug, _rund(_rechteck(29.0, 21.0), 3.0), 0.014, 0.036, farbe)
+			return {"laenge": 0.036, "hoehe": 0.021, "breite": 0.029, "einsteck": 0.012}
 		"schuko":
 			# Typ F: runder Körper Ø 36 mm, Stifte Ø 4,8 mm × 19 mm im Abstand 19 mm, Schutzkontaktbleche oben/unten
 			Build.cylinder(plug, 0.018, 0.03, Vector3(0, 0, 0.015), farbe, true)
