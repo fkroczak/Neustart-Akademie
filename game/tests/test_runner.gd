@@ -251,8 +251,12 @@ func _ready() -> void:
 		_run332.call_deferred()
 	elif Game.auftrag == "6.16":
 		_run616.call_deferred()
+	elif Game.auftrag == "6.17":
+		_run617.call_deferred()
 	elif Game.auftrag == "5.21":
 		_run521.call_deferred()
+	elif Game.auftrag == "5.22":
+		_run522.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -20190,3 +20194,166 @@ func _run616() -> void:
 
 func _check_fortschritt616(medal: String) -> void:
 	check(Auftraege.medaille("6.16") == medal, "Fortschritt gespeichert: 6.16 = %s (%s)" % [medal, Auftraege.medaille("6.16")])
+
+
+func _run617() -> void:
+	await wait(0.3)
+	var f: Fall617 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall617 and f.nur_lesen and is_instance_valid(f._stick), "Auftrag 6.17: Stick schreibgeschützt, steckt vorn")
+	for q in Fall617.FRAGEN_617:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt617("keine")
+		_finish()
+		return
+	var sp: Vector3 = f._stick.global_position
+	aim(Vector3(sp.x + 0.15, 0, sp.z - 0.55), sp)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	aim(Vector3(sp.x + 0.15, 0, sp.z - 0.55), sp)
+	var txt: String = f._stick.inspect_cb.call()
+	check("nicht vorhanden" in txt and f.befund_stick, "Stick: kein Schalter")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		var cam := Camera3D.new()
+		cam.near = 0.002
+		cam.fov = 35
+		get_tree().current_scene.add_child(cam)
+		cam.current = true
+		var vorn: Vector3 = -pc.global_transform.basis.z
+		await _nah(cam, "6_17_01_stick", sp + vorn * 0.22 + Vector3(0.06, 0.06, 0), sp + Vector3(0, -0.02, 0))
+		cam.queue_free()
+		Game.player.camera.current = true
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("schreibgeschützt" in await _cmd23(bs, fos, "copy C:\\Windows\\win.ini E:\\") and f.befund_kopie, "copy: schreibgeschützt")
+	check("Formatieren fehlgeschlagen" in await _cmd23(bs, fos, "format E:"), "format scheitert am Schutz")
+	check("FlashDrive" in await _cmd23(bs, fos, "powershell Get-Disk"), "Get-Disk: Stick als Datenträger 1")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-Disk -Number 1 | Format-List")
+	check("IsReadOnly         : True" in t0 and f.befund_disk, "IsReadOnly True")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_17_02_getdisk")
+	check("Systemdatenträger" in await _cmd23(bs, fos, "powershell Set-Disk -Number 0 -IsReadOnly $false"), "Datenträger 0 abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-Disk -Number 1 -IsReadOnly $false")
+	check(not f.nur_lesen, "IsReadOnly False")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "format E:")
+		check(f.formatiert and f.malus.size() > 0, "Formatiert: Daten weg, Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true, "format": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Formatiert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt617("bronze")
+		_finish()
+		return
+	check("1 Datei(en) kopiert" in await _cmd23(bs, fos, "copy C:\\Windows\\win.ini E:\\") and f.kopie_ok, "Testkopie")
+	var d: String = await _cmd23(bs, fos, "dir E:")
+	check("Kalibrierung_2026.csv" in d and f.dir_ok, "dir E:: Protokolle da")
+	if mode == "shot":
+		await _os_bild(fos, "6_17_03_kopie")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.17: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt617(r["medal"])
+	if mode == "shot":
+		await _shot("6_17_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt617(medal: String) -> void:
+	check(Auftraege.medaille("6.17") == medal, "Fortschritt gespeichert: 6.17 = %s (%s)" % [medal, Auftraege.medaille("6.17")])
+
+
+func _run522() -> void:
+	await wait(0.3)
+	var f: Fall522 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall522 and not f.ap_hat_strom() and is_equal_approx(f.frei(), 20.4), "Auftrag 5.22: frei 20,4 W, AP ohne Strom")
+	for q in Fall522.FRAGEN_522:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt522("keine")
+		_finish()
+		return
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Switch" in str(opt[0][0]), "Stehpult: Switch-Konsole")
+	f.switch_konsole()
+	check(f.befund_poe and "denied" in f._power_text(), "show power inline: denied")
+	if mode == "shot":
+		await _shot("5_22_01_power")
+	f._logging()
+	check(f.befund_log, "show logging: insufficient power")
+	if mode == "shot":
+		await _shot("5_22_02_log")
+	if mode == "bronze":
+		f._aus(16)
+		check(not f.ap_hat_strom() and f.telefon_falle, "Telefon aus: reicht nicht")
+		f._aus(17)
+		check(f.ap_hat_strom() and f.hof_falle, "Hofkamera aus: AP hat Strom")
+		f._speichern()
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Hofkamera abgeschaltet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt522("bronze")
+		_finish()
+		return
+	f._aus(20)
+	check(f.ap_hat_strom() and "AP Lager" in f._power_text(), "Testkamera aus: AP 30 W")
+	check(not f._behoben(), "Noch nicht gespeichert")
+	f._speichern()
+	check(f._behoben(), "write memory")
+	if mode == "shot":
+		await _shot("5_22_03_on")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.wlan_test()
+	check(f.wlan_ok and "volle Balken" in f.last_line, "WLAN im Lager")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.22: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt522(r["medal"])
+	if mode == "shot":
+		await _shot("5_22_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt522(medal: String) -> void:
+	check(Auftraege.medaille("5.22") == medal, "Fortschritt gespeichert: 5.22 = %s (%s)" % [medal, Auftraege.medaille("5.22")])
