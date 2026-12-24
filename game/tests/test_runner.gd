@@ -303,6 +303,10 @@ func _ready() -> void:
 		_run339.call_deferred()
 	elif Game.auftrag == "4.62":
 		_run462.call_deferred()
+	elif Game.auftrag == "5.29":
+		_run529.call_deferred()
+	elif Game.auftrag == "6.20":
+		_run620.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22081,6 +22085,156 @@ func _run528() -> void:
 
 func _check_fortschritt528(medal: String) -> void:
 	check(Auftraege.medaille("5.28") == medal, "Fortschritt gespeichert: 5.28 = %s (%s)" % [medal, Auftraege.medaille("5.28")])
+
+
+func _run529() -> void:
+	await wait(0.3)
+	var f: Fall529 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall529 and f.aktiv_ziel == "10.50.0.11", "Auftrag 5.29: Weiterleitung auf das Altgerät")
+	for q in Fall529.FRAGEN_529:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.support_test()
+	check("Zeitüberschreitung" in f.last_line, "Support: Zeitüberschreitung")
+	Game.hud.close_dialog()
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Firewall" in str(opt[0][0]), "Stehpult: Firewall-Seite")
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.firewall()
+	check(f.befund_nat, "Portweiterleitung gelesen")
+	f._arp()
+	check(f.befund_arp, "ARP-Tabelle: 10.50.0.11 fehlt")
+	if mode == "shot":
+		await _shot("5_29_01_arp")
+	f._protokoll()
+	check(f.befund_log, "Protokoll gelesen")
+	if mode == "keine":
+		f._ziel()
+		check(f.offen and f.aktiv_ziel == "10.50.0.11", "Ohne Anwenden bleibt die alte Regel")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.support_test()
+		check(not f.test_ok, "Nicht angewendet: kein Zugriff")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht angewendet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt529("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._alle()
+		check(f.alle_ports and f.malus.size() == 1, "Falle: alle Ports")
+	f._ziel()
+	if mode != "bronze":
+		f._quelle()
+	f._anwenden()
+	check(f.aktiv_ziel == "10.50.0.10" and not f.offen, "Regel angewendet")
+	if mode == "shot":
+		await _shot("5_29_02_regel")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.support_test()
+	if mode == "bronze":
+		check(not f.test_ok, "Alle Ports: Test zählt nicht als sauber")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alle Ports: Bronze (%s)" % rb["medal"])
+		_check_fortschritt529("bronze")
+		_finish()
+		return
+	check(f.test_ok, "Support verbunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.29: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt529(r["medal"])
+	if mode == "shot":
+		await _shot("5_29_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt529(medal: String) -> void:
+	check(Auftraege.medaille("5.29") == medal, "Fortschritt gespeichert: 5.29 = %s (%s)" % [medal, Auftraege.medaille("5.29")])
+
+
+func _run620() -> void:
+	await wait(0.3)
+	var f: Fall620 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall620 and f.layout == "US" and f.gelesen() == "KWßZ7-YBß2027", "Auftrag 6.20: Scanner auf US-Belegung")
+	for q in Fall620.FRAGEN_620:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.editor_test()
+	check(f.befund_test and "KWßZ7-YBß2027" in f.last_line, "Editor-Test: vertauschte Zeichen")
+	if mode == "shot":
+		await _shot("6_20_01_editor")
+	f.einbuchen()
+	check("nicht gefunden" in f.last_line and not f.test_ok, "Einbuchen: Artikel nicht gefunden")
+	if mode == "keine":
+		f.os_englisch()
+		check(f.os_en and f.malus.size() == 1 and f.gelesen() == Fall620.ETIKETT, "Falle: Fenster-Layout Englisch")
+		f.konfig("DE")
+		check(f.gelesen() != Fall620.ETIKETT, "Danach passt nichts mehr zusammen")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Layout durcheinander: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt620("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.alt_ein()
+		f.einbuchen()
+		check(f.gelesen() == Fall620.ETIKETT and not f.test_ok and "zwei Sekunden" in f.last_line, "Alt-Modus: richtig, aber langsam")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alt-Modus: Bronze (%s)" % rb["medal"])
+		_check_fortschritt620("bronze")
+		_finish()
+		return
+	f.konfig("DE")
+	check(f._behoben() and f.gelesen() == Fall620.ETIKETT, "Konfigurationscode Deutsch")
+	f.editor_test()
+	f.einbuchen()
+	check(f.test_ok, "Einbuchen klappt")
+	if mode == "shot":
+		await _shot("6_20_02_einbuchen")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.20: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt620(r["medal"])
+	if mode == "shot":
+		await _shot("6_20_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt620(medal: String) -> void:
+	check(Auftraege.medaille("6.20") == medal, "Fortschritt gespeichert: 6.20 = %s (%s)" % [medal, Auftraege.medaille("6.20")])
 
 
 func _run339() -> void:
