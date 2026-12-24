@@ -291,6 +291,10 @@ func _ready() -> void:
 		_run526.call_deferred()
 	elif Game.auftrag == "4.59":
 		_run459.call_deferred()
+	elif Game.auftrag == "3.37":
+		_run337.call_deferred()
+	elif Game.auftrag == "4.60":
+		_run460.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21931,3 +21935,179 @@ func _run459() -> void:
 
 func _check_fortschritt459(medal: String) -> void:
 	check(Auftraege.medaille("4.59") == medal, "Fortschritt gespeichert: 4.59 = %s (%s)" % [medal, Auftraege.medaille("4.59")])
+
+
+func _run337() -> void:
+	await wait(0.3)
+	var f: Fall337 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall337 and not f.auto and f.wirksam_mb == 0, "Auftrag 3.37: keine Auslagerungsdatei")
+	for q in Fall337.FRAGEN_337:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("0x8007000E" in await _cmd23(bs, fos, "krondiag /bericht"), "Bericht bricht ab (0x8007000E)")
+	var t0: String = await _cmd23(bs, fos, "systeminfo")
+	check("Nicht verfügbar" in t0 and "16.264 MB" in t0 and f.befund_sys, "systeminfo: Auslagerungsdatei nicht verfügbar")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_37_01_systeminfo")
+	check("Keine Instanzen" in await _cmd23(bs, fos, "wmic pagefile list /format:list"), "wmic pagefile list: keine Instanzen")
+	check("FALSE" in await _cmd23(bs, fos, "wmic computersystem get AutomaticManagedPagefile"), "AutomaticManagedPagefile = FALSE")
+	if gm:
+		check("2004" in await _cmd23(bs, fos, "powershell Get-WinEvent -LogName System -MaxEvents 20"), "Ereignis 2004")
+		if mode == "shot":
+			await _os_bild(fos, "3_37_02_ereignis")
+	if mode == "keine":
+		await _cmd23(bs, fos, "wmic pagefileset create name=\"C:\\pagefile.sys\"")
+		await _cmd23(bs, fos, "wmic pagefileset where name=\"C:\\pagefile.sys\" set InitialSize=256,MaximumSize=256")
+		await _neustart316(bs, fos)
+		check(f.wirksam_mb == 256 and "0x8007000E" in await _cmd23(bs, fos, "krondiag /bericht"), "256 MB reichen nicht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "ram": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 2, "Zu kleine Datei: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt337("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "wmic computersystem set AutomaticManagedPagefile=True")
+	check(f.auto and f.wirksam_mb == 0, "Einstellung gesetzt, wirkt erst nach dem Neustart")
+	check("0x8007000E" in await _cmd23(bs, fos, "krondiag /bericht"), "Ohne Neustart: weiter Fehler")
+	await _neustart316(bs, fos)
+	check(f._behoben(), "Nach dem Neustart systemverwaltet")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test und Ticket: Bronze (%s)" % rb["medal"])
+		_check_fortschritt337("bronze")
+		_finish()
+		return
+	check("C:\\pagefile.sys" in await _cmd23(bs, fos, "systeminfo"), "systeminfo: pagefile.sys")
+	check("38 Seiten" in await _cmd23(bs, fos, "krondiag /bericht") and f.test_ok, "Bericht vollständig")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_37_03_bericht")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.37: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt337(r["medal"])
+	if mode == "shot":
+		await _shot("3_37_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt337(medal: String) -> void:
+	check(Auftraege.medaille("3.37") == medal, "Fortschritt gespeichert: 3.37 = %s (%s)" % [medal, Auftraege.medaille("3.37")])
+
+
+func _run460() -> void:
+	await wait(0.3)
+	var f: Fall460 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var dn := "dsacls \"OU=Mitarbeiter,DC=kanzlei-berg,DC=local\""
+	check(f is Fall460 and f.ace_ou.is_empty() and not f.kontoop, "Auftrag 4.60: keine Delegierung")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.reset_test()
+	check("Zugriff verweigert" in f.last_line and not f.test_reset, "Vorher: Zugriff verweigert")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, dn)
+	check("Domänen-Admins" in t0 and not "Sekretariat" in t0 and f.befund_acl, "dsacls: keine Rechte für Sekretariat")
+	check("s.lorenz" in await _cmd23(bs, fos, "powershell Get-ADGroupMember Sekretariat") and f.befund_gruppe, "Get-ADGroupMember: s.lorenz")
+	check("kein solches Objekt" in await _cmd23(bs, fos, "dsacls \"OU=Mitarbeitende,DC=kanzlei-berg,DC=local\""), "Falscher DN: Fehler")
+	if mode == "keine":
+		await _cmd23(bs, fos, "net localgroup \"Konten-Operatoren\" Sekretariat /add")
+		check(f.kontoop and f.malus.size() == 1, "Falle: Konten-Operatoren")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.admin_test()
+		check("übernehmen" in f.last_line, "Admin-Konto angreifbar")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "kontoop": true})
+		var r0 := f.handover()
+		check(r0["false_claims"].is_empty() and r0["medal"] == "keine", "Konten-Operatoren: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt460("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, dn + " /I:S /G \"kanzlei-berg\\Sekretariat:CA;Reset Password;user\"")
+	check(f.ace_ou == ["reset"], "Reset Password delegiert")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.reset_test()
+		check("Häkchen" in f.last_line and not f.test_reset, "Ohne pwdLastSet: Häkchen verweigert")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur Reset: Bronze (%s)" % rb["medal"])
+		_check_fortschritt460("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, dn + " /I:S /G \"kanzlei-berg\\Sekretariat:WP;pwdLastSet;user\"")
+	if gm:
+		await _cmd23(bs, fos, dn + " /I:S /G \"kanzlei-berg\\Sekretariat:WP;lockoutTime;user\"")
+	var t1: String = await _cmd23(bs, fos, dn)
+	check("Kennwort zurücksetzen" in t1 and "pwdLastSet" in t1, "dsacls zeigt die Delegierung")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_60_01_dsacls")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.talk_customer()
+	f.reset_test()
+	check(f.test_reset, "Reset bei Herrn Aydin mit Änderung bei Anmeldung")
+	f.admin_test()
+	check(f.test_admin, "Admin-Konto abgewiesen")
+	f.entsperren_test()
+	check(f.test_entsperren == gm, "Entsperren nur mit lockoutTime")
+	if mode == "shot":
+		await _shot("4_60_02_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "entsperren": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.60: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt460(r["medal"])
+	if mode == "shot":
+		await _shot("4_60_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt460(medal: String) -> void:
+	check(Auftraege.medaille("4.60") == medal, "Fortschritt gespeichert: 4.60 = %s (%s)" % [medal, Auftraege.medaille("4.60")])
