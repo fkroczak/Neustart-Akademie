@@ -352,6 +352,23 @@ func _innenleben() -> void:
 		Build.box(_akku_mesh, Vector3(0.012, 0.0006, 0.01), Vector3(s[0], 0.0024, s[1]), Color(0.2, 0.2, 0.22))
 	var akku := Build.box(_akku_mesh, Vector3(0.21, 0.006, 0.07), Vector3(0, 0.0055, -0.068), Color(0.1, 0.1, 0.11))
 	akku.name = "Zellen"
+	# Aufgeblähte Zellen: flaches Kissen auf der Akkuseite zum Betrachter (Folie glänzt gespannt)
+	var wulst := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 24
+	sm.rings = 12
+	wulst.mesh = sm
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.13, 0.13, 0.15)
+	wm.roughness = 0.6
+	wm.metallic_specular = 0.3
+	wulst.material_override = wm
+	wulst.scale = Vector3(0.19, 0.007, 0.06)
+	wulst.position = Vector3(0, 0.0012, -0.068)
+	wulst.name = "Wulst"
+	_akku_mesh.add_child(wulst)
 	var al := Build.label(_akku_mesh, "Kronwerk Akku PN54 · Li-Ion · 11,4 V · 4740 mAh · 54 Wh\nNicht öffnen, nicht durchstechen, nicht über 60 °C erhitzen", Vector3(0, 0.0024, -0.068), 16, Color(0.9, 0.9, 0.9), 0.00014)
 	al.rotation_degrees = Vector3(90, 0, 0)
 	al.name = "Aufdruck"
@@ -820,7 +837,8 @@ func _zustand_zeigen() -> void:
 	var zellen: MeshInstance3D = _akku_mesh.get_node("Zellen")
 	zellen.scale = Vector3(1.0, 1.55 if gebl else 1.0, 1.0)
 	zellen.position.y = 0.0045 if gebl else 0.0055
-	(_akku_mesh.get_node("Aufdruck") as Label3D).position.y = 0.0014 if gebl else 0.0024
+	(_akku_mesh.get_node("Aufdruck") as Label3D).position.y = -0.0026 if gebl else 0.0024
+	(_akku_mesh.get_node("Wulst") as Node3D).visible = gebl
 	for i in _akku_koepfe.size():
 		_akku_koepfe[i].visible = akku_ort == "drin" and akku_schrauben[i]
 	_akku_stecker.visible = akku_steckt and akku_ort == "drin"
