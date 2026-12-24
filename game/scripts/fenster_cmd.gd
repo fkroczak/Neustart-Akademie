@@ -440,6 +440,8 @@ static func ping(pc, ziel: String) -> String:
 			erreichbar = int(d.get("vlan", 0)) == 20 and Game.net.drucker.erreichbar(ip)
 		"server":
 			erreichbar = int(d.get("vlan", 0)) == 20   # Gäste-VLAN darf nicht auf den Werkstatt-Server
+			if Game.fall and Game.fall.has_method("server_online"):
+				erreichbar = erreichbar and Game.fall.server_online()   # Notfall 8.2: fs01 ausgefallen
 		"alt":
 			erreichbar = false   # Adresse aus der Hosts-Datei: der alte Server ist abgeschaltet
 		"internet":
