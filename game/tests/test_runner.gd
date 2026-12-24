@@ -267,6 +267,10 @@ func _ready() -> void:
 		_run523.call_deferred()
 	elif Game.auftrag == "3.35":
 		_run335.call_deferred()
+	elif Game.auftrag == "5.24":
+		_run524.call_deferred()
+	elif Game.auftrag == "4.56":
+		_run456.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -20766,3 +20770,168 @@ func _run335() -> void:
 
 func _check_fortschritt335(medal: String) -> void:
 	check(Auftraege.medaille("3.35") == medal, "Fortschritt gespeichert: 3.35 = %s (%s)" % [medal, Auftraege.medaille("3.35")])
+
+
+func _run524() -> void:
+	await wait(0.3)
+	var f: Fall524 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall524 and not f.erreichbar() and f.statisch == Fall524.MAC_ALT, "Auftrag 5.24: fester ARP-Eintrag mit alter MAC")
+	for q in Fall524.FRAGEN_524:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Zeitüberschreitung" in await _cmd23(bs, fos, "ping 10.20.0.20") and f.befund_ping, "ping Drucker: Zeitüberschreitung")
+	if mode == "keine":
+		await _cmd23(bs, fos, "netsh interface ip delete arpcache")
+		check("Zeitüberschreitung" in await _cmd23(bs, fos, "ping 10.20.0.20") and not f.erreichbar(), "arpcache leeren: statischer Eintrag bleibt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur Cache geleert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt524("keine")
+		_finish()
+		return
+	var t0: String = await _cmd23(bs, fos, "arp -a")
+	check("00-1b-a9-3f-08-d2     statisch" in t0 and f.befund_arp, "arp -a: statisch, alte MAC")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_24_01_arp")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "arp -s 10.20.0.20 00-1b-a9-7c-21-4e")
+		check(f.erreichbar() and not f._behoben(), "arp -s neue MAC: erreichbar, wieder statisch")
+		check("Antwort von" in await _cmd23(bs, fos, "ping 10.20.0.20") and not f.ping_ok, "ping geht, aber kein sauberer Test")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Neuer fester Eintrag: Bronze (%s)" % rb["medal"])
+		_check_fortschritt524("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "arp -d 10.20.0.20")
+	check(f._behoben(), "arp -d: Eintrag entfernt")
+	check("Antwort von 10.20.0.20" in await _cmd23(bs, fos, "ping 10.20.0.20") and f.ping_ok, "ping Drucker: Antwort")
+	var t1: String = await _cmd23(bs, fos, "arp -a 10.20.0.20")
+	check("00-1b-a9-7c-21-4e     dynamisch" in t1, "arp -a: neue MAC dynamisch gelernt")
+	if mode == "shot":
+		await _os_bild(fos, "5_24_02_dynamisch")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testseite()
+	check(f.druck_ok, "Testseite gedruckt")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.24: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt524(r["medal"])
+	if mode == "shot":
+		await _shot("5_24_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt524(medal: String) -> void:
+	check(Auftraege.medaille("5.24") == medal, "Fortschritt gespeichert: 5.24 = %s (%s)" % [medal, Auftraege.medaille("5.24")])
+
+
+func _run456() -> void:
+	await wait(0.3)
+	var f: Fall456 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall456 and f.min_alter == 1 and not f.zurueckgesetzt, "Auftrag 4.56: Mindestalter 1 Tag")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.selbst_aendern()
+	check(f.meldung_gesehen and "Kennwortrichtlinie" in f.last_line, "Selbst ändern: abgelehnt")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "powershell Get-ADDefaultDomainPasswordPolicy")
+	check("MinPasswordAge              : 1.00:00:00" in t0 and f.befund_policy, "Richtlinie: MinPasswordAge 1 Tag")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_56_01_richtlinie")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordAge 0")
+		check(f.richtlinie_null and f.min_alter == 0 and f.malus.size() == 1, "Falle: Mindestalter der Domäne 0")
+		await _cmd23(bs, fos, "powershell Set-ADDefaultDomainPasswordPolicy -Identity kanzlei-berg.local -MinPasswordAge 1")
+		check(f.min_alter == 1 and f.malus.size() == 1, "Richtlinie zurück auf 1 Tag, Abzug bleibt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts behoben: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt456("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "powershell Get-ADUser s.lorenz -Properties PasswordLastSet")
+	check("16:40:03" in t1 and f.befund_user, "PasswordLastSet gestern 16:40")
+	check("-OldPassword" in await _cmd23(bs, fos, "powershell Set-ADAccountPassword s.lorenz"), "Ohne -Reset: Hinweis")
+	check("Anforderungen" in await _cmd23(bs, fos, "powershell Set-ADAccountPassword s.lorenz -Reset -NewPassword (ConvertTo-SecureString \"kurz1\" -AsPlainText -Force)"), "Zu kurzes Kennwort abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-ADAccountPassword s.lorenz -Reset -NewPassword (ConvertTo-SecureString \"Vorlaeufig-2026x\" -AsPlainText -Force)")
+	check(f.zurueckgesetzt, "Admin-Reset trotz Mindestalter")
+	if mode == "bronze":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.anmelden()
+		check(not f.test_ok and "Kennwort, das Sie ihr gesagt haben" in f.last_line, "Ohne Änderungszwang: Admin kennt das Kennwort")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur zurückgesetzt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt456("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Set-ADUser s.lorenz -ChangePasswordAtLogon $true")
+	check(f._behoben(), "Änderung bei nächster Anmeldung gesetzt")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-ADUser s.lorenz -Properties PasswordLastSet")
+	check("nicht gesetzt" in t2, "PasswordLastSet: Änderung bei Anmeldung")
+	if mode == "shot":
+		await _os_bild(fos, "4_56_02_reset")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.anmelden()
+	check(f.test_ok, "Frau Lorenz vergibt selbst ein Kennwort")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.56: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt456(r["medal"])
+	if mode == "shot":
+		await _shot("4_56_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt456(medal: String) -> void:
+	check(Auftraege.medaille("4.56") == medal, "Fortschritt gespeichert: 4.56 = %s (%s)" % [medal, Auftraege.medaille("4.56")])
