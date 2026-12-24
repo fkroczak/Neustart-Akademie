@@ -1714,7 +1714,9 @@ func _check_verdichter() -> void:
 	else:
 		pl.rest_xform = versatz * pl.rest_xform
 	await wait(0.5)
-	check(pl.state == "rest" and not (meshes[0] as MeshInstance3D).mesh.get_aabb().is_equal_approx(alt), "Kabel baut sich neu, wenn ein Ende bewegt wird")
+	for i in 3:
+		await get_tree().process_frame   # langsame Bilder (Software-Rendering): mindestens drei Bilder
+	check(pl.state == "rest" and not (meshes[0] as MeshInstance3D).mesh.get_aabb().is_equal_approx(alt), "Kabel baut sich neu, wenn ein Ende bewegt wird (%s)" % pl.state)
 	if pl.rest_node:
 		pl._rest_local = versatz.affine_inverse() * pl._rest_local
 	else:

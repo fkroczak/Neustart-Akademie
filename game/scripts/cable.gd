@@ -155,12 +155,13 @@ func _update_meshes() -> void:
 			var b := i * RINGSEITEN + (j + 1) % RINGSEITEN
 			var c := a + RINGSEITEN
 			var d := b + RINGSEITEN
+			# Godot zeichnet im Uhrzeigersinn umlaufende Dreiecke als Vorderseite (von außen gesehen)
 			idx[k] = a
-			idx[k + 1] = b
-			idx[k + 2] = c
+			idx[k + 1] = c
+			idx[k + 2] = b
 			idx[k + 3] = b
-			idx[k + 4] = d
-			idx[k + 5] = c
+			idx[k + 4] = c
+			idx[k + 5] = d
 			k += 6
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

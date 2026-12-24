@@ -37,6 +37,10 @@ static func ist_metall(c: Color) -> bool:
 
 ## Die Instanz der laufenden Szene (für Einstellungen, die sofort wirken sollen)
 static var aktiv: Grafik = null
+## Ein Licht mit Schatten wird im Compatibility-Renderer in einem eigenen additiven Pass gezeichnet und wirkt
+## dabei deutlich heller als dasselbe Licht ohne Schatten (gemessen an der Werkbank etwa das Doppelte).
+## Schattenlichter bekommen deshalb weniger Energie, damit Mittel und Hoch so hell bleiben wie ohne Schatten.
+const SCHATTEN_AUSGLEICH := 0.38
 
 var stufe := Stufe.MITTEL
 var probe: ReflectionProbe = null
@@ -201,8 +205,8 @@ func _raumlicht() -> void:
 		if int(sp.get_meta("ab_stufe")) < 0:
 			continue
 		sp.visible = stufe >= int(sp.get_meta("ab_stufe"))
-		sp.light_energy = 0.5
 		sp.shadow_enabled = stufe == Stufe.HOCH
+		sp.light_energy = 0.5 * (SCHATTEN_AUSGLEICH if sp.shadow_enabled else 1.0)
 		sp.shadow_blur = 2.0
 
 
@@ -223,6 +227,7 @@ func _licht(l: Light3D) -> void:
 		# die drei Werkbank-Leuchten werfen schon ab Mittel Schatten
 		sp.shadow_enabled = stufe >= Stufe.MITTEL
 		sp.shadow_blur = 1.5 if stufe == Stufe.MITTEL else 2.0
+		sp.light_energy = float(sp.get_meta("energie")) * (SCHATTEN_AUSGLEICH if sp.shadow_enabled else 1.0)
 		return
 	if stufe == Stufe.NIEDRIG:
 		return
@@ -235,6 +240,7 @@ func _licht(l: Light3D) -> void:
 		sp.spot_angle = 72.0
 		sp.spot_angle_attenuation = 0.8
 		sp.light_energy = _licht_orig[id] * 0.9
+		sp.set_meta("energie", sp.light_energy)
 		sp.light_color = l.light_color
 		sp.shadow_enabled = true
 		sp.shadow_bias = 0.05
