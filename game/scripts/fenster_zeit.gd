@@ -122,4 +122,4 @@ static func _neu(os, f: FensterOSFenster) -> void:
 	f.schliessen()
 	var n: FensterOSFenster = os.starten("datumzeit")
 	if n:
-		n.position = pos
+		n.an_stelle(pos)

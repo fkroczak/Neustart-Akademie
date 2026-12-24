@@ -65,7 +65,7 @@ static func browser(os) -> FensterOSFenster:
 		f.schliessen()
 		var n: FensterOSFenster = os.starten("weitblick")
 		if n:
-			n.position = pos)
+			n.an_stelle(pos))
 	f.inhalt.add_child(FensterKonsolen._knopfleiste([neu]))
 	f.set_meta("felder", {"neu": neu, "fehler": fe})
 	return f

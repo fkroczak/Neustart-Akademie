@@ -45,6 +45,9 @@ func _ready() -> void:
 		_frei_test.call_deferred()
 		return
 	Auftraege.zuruecksetzen()
+	if mode == "osfuzz":
+		_os_fuzz.call_deferred()
+		return
 	if Game.auftrag == "1.2":
 		_run12.call_deferred()
 	elif Game.auftrag == "1.3":
@@ -799,6 +802,35 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	bs.tippen("cls")
 	bs.taste(KEY_ENTER, true)
 	check(aus.text == "", "cls leert die Ausgabe")
+	# Grundbefehle, die auf jedem PC gehen (auch ohne eigenen Auftrag)
+	var prompt_vorher: String = cmd.get_meta("fokus").get_parent().get_child(0).text
+	for paar in [["echo %USERNAME% auf %COMPUTERNAME%", "albers auf PC-ALBERS"], ["echo Hallo Welt", "Hallo Welt"],
+			["set user", "USERNAME=albers\nUSERPROFILE=C:\\Users\\albers"], ["path", "PATH=C:\\Windows\\system32;"],
+			["dir", "Verzeichnis von C:\\Users\\albers"], ["cd Documents", ""], ["dir", "Kundenliste.xlsx"], ["cd \\windows\\system32\\drivers\\etc", ""],
+			["type hosts", "# Hosts-Datei von Fenster OS"], ["cd gibtsnicht", "Das System kann den angegebenen Pfad nicht finden."],
+			["systeminfo", "Betriebssystemname:          Fenster OS Pro"], ["tasklist", "explorer.exe"], ["netstat -ano", "0.0.0.0:445"],
+			["route print", "0.0.0.0          0.0.0.0        10.30.0.1"], ["arp -a", "10.30.0.1"], ["getmac", "02-4B-57-1A-3C-5E"],
+			["net user", "Administrator"], ["net start", "Druckwarteschlange"], ["sc query spooler", "STATE              : 4  RUNNING"],
+			["powercfg /a", "Schnellstart"], ["tzutil /g", "W. Europe Standard Time"], ["date /t", "."], ["w32tm /query /status", "Quelle: 10.20.0.1"]]:
+		bs.tippen(paar[0])
+		bs.taste(KEY_ENTER, true)
+		check(paar[1] == "" or paar[1] in aus.text, "cmd: %s (%s)" % [paar[0], aus.text.right(160).replace("\n", " | ")])
+	var prompt_jetzt: String = cmd.get_meta("fokus").get_parent().get_child(0).text
+	if mode == "shot":
+		bs.tippen("cls")
+		bs.taste(KEY_ENTER, true)
+		for c in ["cd Documents", "dir", "echo %USERNAME% auf %COMPUTERNAME%", "tzutil /g"]:
+			bs.tippen(c)
+			bs.taste(KEY_ENTER, true)
+		var ts := Engine.time_scale
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "1_1_os_cmd_grundbefehle")
+		Engine.time_scale = ts
+		bs.tippen("cd \\windows\\system32\\drivers\\etc")
+		bs.taste(KEY_ENTER, true)
+	check(prompt_vorher == "C:\\Users\\albers>" and prompt_jetzt == "C:\\Windows\\System32\\drivers\\etc>", "cd ändert den Prompt (%s)" % prompt_jetzt)
+	bs.tippen("cls")
+	bs.taste(KEY_ENTER, true)
 	bs.tippen("diskmgmt.msc")
 	bs.taste(KEY_ENTER, true)
 	check(fos.oberstes() != null and fos.oberstes().id == "diskmgmt", "diskmgmt.msc aus cmd öffnet die Datenträgerverwaltung")
@@ -836,6 +868,63 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 		fos.oberstes().schliessen()
 		await get_tree().process_frame
 	check(fos.offene_fenster().is_empty(), "Alle Fenster geschlossen")
+	# Fensterverwaltung: Taskleiste, nach vorn holen, verschieben, Desktop anzeigen
+	var w1 := fos.starten("devmgmt")
+	var w2 := fos.starten("services")
+	fos._leiste_fenster_aktualisieren()
+	check(fos._leiste_fenster.get_child_count() == 2 and fos.oberstes() == w2, "Taskleiste zeigt zwei offene Fenster")
+	var klick := InputEventMouseButton.new()
+	klick.button_index = MOUSE_BUTTON_LEFT
+	klick.pressed = true
+	w2.verschieben_nach(w1.position + Vector2(300, 200))
+	klick.position = w1.position + Vector2(20, 12)
+	klick.global_position = klick.position
+	w1._input(klick)
+	w2._input(klick)
+	check(fos.oberstes() == w1, "Klick ins hintere Fenster holt es nach vorn")
+	w1.verschieben_nach(Vector2(-2000, 900))
+	check(w1.position.x + w1.size.x >= 80 and w1.position.y <= FensterOS.HOEHE - FensterOS.LEISTE - 32, "Verschobenes Fenster bleibt erreichbar (%s)" % w1.position)
+	var ziehen := InputEventMouseButton.new()
+	ziehen.button_index = MOUSE_BUTTON_LEFT
+	ziehen.pressed = true
+	ziehen.global_position = Vector2(300, 100)
+	w2._titelleiste_eingabe(ziehen)
+	var bewegung := InputEventMouseMotion.new()
+	bewegung.button_mask = MOUSE_BUTTON_MASK_LEFT
+	bewegung.global_position = Vector2(350, 140)
+	var p_vorher := w2.position
+	w2._titelleiste_eingabe(bewegung)
+	check(w2.position == p_vorher + Vector2(50, 40), "Fenster an der Titelleiste verschoben")
+	if mode == "shot":
+		w1.verschieben_nach(Vector2(60, 40))
+		w2.verschieben_nach(Vector2(420, 160))
+		fos._leiste_fenster_aktualisieren()
+		var ts2 := Engine.time_scale
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "1_1_os_taskleiste_fenster")
+		Engine.time_scale = ts2
+	fos.ausfuehren("desktop")
+	check(fos.offene_fenster().is_empty() and not w1.visible, "Desktop anzeigen blendet alle Fenster aus")
+	fos._leiste_fenster_aktualisieren()
+	for kn in fos._leiste_fenster.get_children():
+		if kn.get_meta("fenster") == w1:
+			(kn as Button).pressed.emit()
+	check(w1.visible and fos.oberstes() == w1, "Klick in der Taskleiste holt das Fenster zurück")
+	fos.ausfuehren("desktop")
+	fos.ausfuehren("desktop")
+	check(w1.visible and w2.visible, "Zweites Desktop anzeigen blendet die Fenster wieder ein")
+	fos.ausfuehren("desktop")
+	check(fos.starten("services") == w2 and w2.visible, "Erneut gestartete App erscheint wieder")
+	fos._leiste_fenster_aktualisieren()
+	w1.schliessen()
+	w2.schliessen()
+	await get_tree().process_frame
+	# Lange Meldung (Netzwerkdetails) mit Bildlauf: OK bleibt auf dem Bildschirm
+	var lang := fos.meldung("Test", "Zeile\n".repeat(60))
+	await get_tree().process_frame
+	check(lang.position.y >= 0 and lang.position.y + lang.size.y <= FensterOS.HOEHE - FensterOS.LEISTE, "Lange Meldung passt auf den Bildschirm (%s)" % Rect2(lang.position, lang.size))
+	lang.schliessen()
+	await get_tree().process_frame
 	Game.fall.game_time = zeit_vorher
 
 
@@ -19397,3 +19486,141 @@ func _run451() -> void:
 
 func _check_fortschritt451(medal: String) -> void:
 	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
+
+
+# ---------------------------------------------------------------- Fenster OS: Rundgang durch alle Apps
+
+const FUZZ_CMD := ["help", "ver", "hostname", "whoami", "dir", "ipconfig", "ipconfig /all", "ping 10.20.0.1", "ping fs01", "tracert fs01",
+	"nslookup fs01", "netstat -ano", "tasklist", "systeminfo", "chkdsk", "sfc /scannow", "echo %PATH%", "set", "path", "cd", "cd ..",
+	"net use", "net user", "net localgroup", "net start", "sc query", "powercfg /a", "route print", "arp -a", "getmac", "date /t", "time /t",
+	"tzutil /g", "w32tm /query /status", "cls", "exit"]
+
+func _os_fuzz() -> void:
+	await wait(0.5)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	fos.verbinden(Game.pc)
+	var apps: Array = fos.app_fabriken.keys()
+	apps.sort()
+	for app in apps:
+		if not fos.ist_gebaut(app):
+			continue
+		if app == "run":
+			continue
+		printerr("FUZZ %s app %s" % [Game.auftrag, app])
+		var f: FensterOSFenster = fos.starten(app)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if f == null:
+			check(false, "%s: App %s öffnet nicht" % [Game.auftrag, app])
+			continue
+		_fuzz_rahmen(f, app)
+		if OS.get_environment("SHOT_DIR") != "" and DisplayServer.get_name() != "headless":
+			await _os_bild(fos, "os_%s_%s" % [Game.auftrag, app])
+		if app == "cmd":
+			for c in FUZZ_CMD:
+				printerr("FUZZ %s cmd %s" % [Game.auftrag, c])
+				fos.tippen(c)
+				fos.druecken(KEY_ENTER)
+				await get_tree().process_frame
+				if is_instance_valid(f) and f.has_meta("ausgabe"):
+					var aus: String = f.get_meta("ausgabe").text
+					printerr("CMDOUT ", c, " => ", aus.right(400).replace("\n", " | "))
+				if not is_instance_valid(f) or f.is_queued_for_deletion():
+					f = fos.starten("cmd")
+			_fuzz_schliessen(fos)
+			continue
+		await _fuzz_fenster(fos, f, app, 0)
+		_fuzz_schliessen(fos)
+		await get_tree().process_frame
+	_finish()
+
+
+## Lage nur mit echter Schrift prüfen: Headless rechnet mit einer Ersatzschrift und anderen Höhen.
+func _fuzz_rahmen(f: FensterOSFenster, app: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var r := Rect2(f.position, f.size)
+	var bild := Rect2(0, 0, FensterOS.BREITE, FensterOS.HOEHE - FensterOS.LEISTE)
+	var passt := bild.encloses(r)
+	if passt:
+		return
+	check(passt, "%s: Fenster %s passt auf den Bildschirm (%s)" % [Game.auftrag, app, r])
+	for l in f.find_children("*", "Label", true, false):
+		printerr("  TEXT: ", l.text.left(300))
+	for c in f.inhalt.get_children():
+		printerr("  KIND: ", c.get_class(), " ", c.size, " ", c.get("text") if c.get("text") != null else "")
+
+
+func _fuzz_schliessen(fos: FensterOS) -> void:
+	for i in 40:
+		var o = fos.oberstes()
+		if o == null:
+			break
+		o.schliessen()
+	for f in fos._fenster_ebene.get_children():
+		f.queue_free()
+
+
+func _fuzz_fenster(fos: FensterOS, f: FensterOSFenster, app: String, tiefe: int) -> void:
+	var steuer: Array = f.find_children("*", "", true, false).filter(func(c): return c is BaseButton or c is Tree or c is LineEdit or c is ItemList or c is TabBar or c is TabContainer)
+	var n := 0
+	for c in steuer:
+		n += 1
+		if n > 60:
+			break
+		if not is_instance_valid(c) or not c.is_visible_in_tree():
+			continue
+		if c is Button and c.text == "×":
+			continue
+		var name_: String = c.text if c is Button else c.get_class()
+		printerr("FUZZ %s %s/%d %s" % [Game.auftrag, app, tiefe, name_])
+		var vorher: Array = fos._fenster_ebene.get_children()
+		if c is OptionButton:
+			for i in c.item_count:
+				c.select(i)
+				c.item_selected.emit(i)
+				await get_tree().process_frame
+		elif c is BaseButton:
+			if c.disabled:
+				continue
+			if c.toggle_mode:
+				c.button_pressed = not c.button_pressed
+			c.pressed.emit()
+		elif c is Tree:
+			var it: TreeItem = c.get_root()
+			var k := 0
+			while it != null and k < 12:
+				if is_instance_valid(c) and it.is_selectable(0):
+					it.select(0)
+					await get_tree().process_frame
+				k += 1
+				it = it.get_next_in_tree()
+				if not is_instance_valid(c):
+					break
+		elif c is LineEdit:
+			if c.editable:
+				c.text = "test"
+				c.text_changed.emit("test")
+				c.text_submitted.emit("test")
+		elif c is ItemList:
+			for i in mini(c.item_count, 8):
+				c.select(i)
+				c.item_selected.emit(i)
+		elif c is TabContainer:
+			for i in c.get_tab_count():
+				c.current_tab = i
+				await get_tree().process_frame
+		await get_tree().process_frame
+		# neue Fenster: eine Ebene tiefer prüfen, dann schließen
+		for neu in fos._fenster_ebene.get_children():
+			if neu in vorher or not neu is FensterOSFenster or neu.is_queued_for_deletion():
+				continue
+			_fuzz_rahmen(neu, app + ">" + neu.id)
+			if tiefe < 1:
+				await _fuzz_fenster(fos, neu, app + ">" + neu.id, tiefe + 1)
+			if is_instance_valid(neu):
+				neu.queue_free()
+		await get_tree().process_frame
+		if not is_instance_valid(f) or f.is_queued_for_deletion():
+			break

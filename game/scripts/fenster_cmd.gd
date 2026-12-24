@@ -60,11 +60,13 @@ static func oeffnen(os) -> FensterOSFenster:
 	prompt.text = _pfad(os) + ">"
 	feld.text_submitted.connect(func(t: String):
 		feld.text = ""
+		var zeile_vorher := prompt.text
 		var antwort := ausfuehren(os, t, f)
+		prompt.text = FensterCmdBasis.arbeitsordner(os, f) + ">"   # cd wechselt den Arbeitsordner
 		if antwort == "\f":
 			ausgabe.text = ""
 		else:
-			ausgabe.text += prompt.text + t + "\n" + antwort + ("\n" if antwort != "" else "")
+			ausgabe.text += zeile_vorher + t + "\n" + antwort + ("\n" if antwort != "" else "")
 		var zeilen := ausgabe.text.split("\n")
 		if zeilen.size() > MAX_ZEILEN:
 			ausgabe.text = "\n".join(zeilen.slice(zeilen.size() - MAX_ZEILEN))
@@ -133,7 +135,7 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				fenster.schliessen()
 			return ""
 		"help", "hilfe":
-			return "Befehle (Auswahl):\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nDEL        Löscht Dateien (z. B. %systemroot%\\system32\\spool\\printers\\*.*).\nEXIT       Beendet die Eingabeaufforderung.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNET        Startet oder beendet Dienste (net stop spooler).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nTRACERT    Zeigt den Weg (Hops) zu einem Ziel.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
+			return "Befehle (Auswahl):\nCD         Zeigt den Namen des aktuellen Verzeichnisses an bzw. wechselt es.\nCHKDSK     Überprüft einen Datenträger und zeigt einen Statusbericht an.\nCLS        Löscht den Bildschirminhalt.\nDATE       Zeigt das Datum an (/t).\nDEL        Löscht Dateien (z. B. %systemroot%\\system32\\spool\\printers\\*.*).\nDIR        Listet die Dateien und Unterverzeichnisse eines Verzeichnisses auf.\nECHO       Zeigt Meldungen an, z. B. echo %PATH%.\nEXIT       Beendet die Eingabeaufforderung.\nGETMAC     Zeigt die MAC-Adresse der Netzwerkkarte.\nGPRESULT   Zeigt die angewendeten Gruppenrichtlinien (/s Computer /user Name /r).\nHOSTNAME   Zeigt den Computernamen an.\nIPCONFIG   Zeigt die IP-Konfiguration an (/all, /flushdns, /displaydns).\nNET        Dienste, Konten und Verbindungen (net start, net user, net use).\nNETSTAT    Zeigt aktive Verbindungen und offene Ports (-ano).\nNSLOOKUP   Fragt einen DNS-Server nach einem Namen.\nPATH       Zeigt den Suchpfad für Programme an.\nPING       Prüft, ob ein anderer Computer erreichbar ist.\nPOWERCFG   Energieschemas und Standbymodi (/l, /a).\nROUTE      Zeigt die Routingtabelle (route print).\nSC         Fragt Dienste ab (sc query).\nSET        Zeigt oder setzt Umgebungsvariablen.\nTRACERT    Zeigt den Weg (Hops) zu einem Ziel.\nROBOCOPY   Kopiert Dateien und Verzeichnisse (Datensicherung).\nSFC        Überprüft die Systemdateien (/scannow).\nSHUTDOWN   Fährt den Computer herunter oder startet ihn neu.\nSYSTEMINFO Zeigt die Systemkonfiguration an.\nTASKLIST   Zeigt die laufenden Prozesse an.\nTIME       Zeigt die Uhrzeit an (/t).\nTYPE       Zeigt den Inhalt einer Textdatei an.\nVER        Zeigt die Version von Fenster OS an.\nWHOAMI     Zeigt den angemeldeten Benutzer an.\n\nKonsolen starten wie unter Windows, z. B. diskmgmt.msc, devmgmt.msc, appwiz.cpl."
 		"smartctl":
 			return smart(os.pc)
 		"robocopy":
@@ -184,6 +186,9 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 				return "Syntax: ping [-n Anzahl] Zielname"
 			return ping(os.pc, str(args[args.size() - 1]))
 		"net":
+			var nb = FensterCmdBasis.ausfuehren(os, "net", args, "", fenster)   # net use, net user, net localgroup, net start
+			if nb != null:
+				return str(nb)
 			return net_befehl(args)
 		"del", "erase":
 			return del_befehl(args)
@@ -199,6 +204,12 @@ static func ausfuehren(os, eingabe: String, fenster: FensterOSFenster = null) ->
 			if Game.fall and Game.fall.has_method("sfc_ausgefuehrt"):
 				Game.fall.sfc_ausgefuehrt()
 			return sfc()
+	# Grundbefehle (echo, set, cd, dir, systeminfo, netstat …), die auf jedem PC gehen
+	var roh := eingabe.strip_edges()
+	roh = roh.substr(roh.find(" ") + 1) if " " in roh else ""
+	var basis = FensterCmdBasis.ausfuehren(os, prog, args, roh, fenster)
+	if basis != null:
+		return str(basis)
 	return "Der Befehl \"%s\" ist entweder falsch geschrieben oder\nkonnte nicht gefunden werden." % eingabe.strip_edges().split(" ")[0]
 
 
@@ -467,8 +478,10 @@ static func _spooler() -> Druckspooler:
 
 ## net start / net stop für den Dienst Druckwarteschlange („spooler“), wie unter Windows (6.5).
 static func net_befehl(args: Array) -> String:
-	if args.size() < 2 or not args[0] in ["start", "stop"]:
-		return "Die Syntax dieses Befehls lautet:\n\nNET [ START | STOP ] Dienst"
+	if args.is_empty() or not args[0] in ["start", "stop"]:
+		return "Die Syntax dieses Befehls lautet:\n\nNET\n    [ ACCOUNTS | COMPUTER | CONFIG | CONTINUE | FILE | GROUP | HELP |\n      HELPMSG | LOCALGROUP | PAUSE | SESSION | SHARE | START |\n      STATISTICS | STOP | TIME | USE | USER | VIEW ]"
+	if args.size() < 2:
+		return "Die Syntax dieses Befehls lautet:\n\nNET STOP\nDienst"
 	var dienst := " ".join(args.slice(1)).replace("\"", "")
 	if not dienst in ["spooler", "druckwarteschlange"]:
 		return "Der Dienstname ist ungültig.\n\nWeitere Hilfe erhalten Sie, indem Sie NET HELPMSG 2185 eingeben."

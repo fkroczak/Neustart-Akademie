@@ -32,7 +32,7 @@ static func _neu_oeffnen(os, f: FensterOSFenster, app: String) -> void:
 	f.schliessen()
 	var n: FensterOSFenster = os.starten(app)
 	if n:
-		n.position = pos
+		n.an_stelle(pos)
 
 
 # ---------------------------------------------------------------- Datenträgerbereinigung
@@ -51,7 +51,16 @@ static func bereinigung(os) -> FensterOSFenster:
 	liste.add_theme_constant_override("separation", 2)
 	var rahmen := PanelContainer.new()
 	rahmen.add_theme_stylebox_override("panel", FensterOSFenster.stil(Color.WHITE, 2, Color(0.8, 0.81, 0.84)))
-	rahmen.add_child(liste)
+	if angebot.size() > 7:
+		# Nach „Systemdateien bereinigen“ kommen weitere Kategorien: Liste mit Bildlauf, Fenster bleibt auf dem Bildschirm
+		var rollen := ScrollContainer.new()
+		rollen.custom_minimum_size.y = 200
+		rollen.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rollen.add_child(liste)
+		rahmen.add_child(rollen)
+	else:
+		rahmen.add_child(liste)
 	f.inhalt.add_child(rahmen)
 	var gesamt := FensterKonsolen._label("", 13, TEXT)
 	var beschreibung := FensterKonsolen._label("", 12, GRAU, 520)

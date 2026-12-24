@@ -68,6 +68,6 @@ static func _neu(os, f: FensterOSFenster, ergebnis := "") -> void:
 	f.schliessen()
 	var n: FensterOSFenster = os.starten("drucker_einst")
 	if n:
-		n.position = pos
+		n.an_stelle(pos)
 		if ergebnis != "":
 			(n.get_meta("felder")["ergebnis"] as Label).text = ergebnis
