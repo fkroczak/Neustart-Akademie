@@ -303,6 +303,10 @@ func _ready() -> void:
 		_run338.call_deferred()
 	elif Game.auftrag == "4.61":
 		_run461.call_deferred()
+	elif Game.auftrag == "5.28":
+		_run528.call_deferred()
+	elif Game.auftrag == "6.19":
+		_run619.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22457,3 +22461,178 @@ func _run461() -> void:
 
 func _check_fortschritt461(medal: String) -> void:
 	check(Auftraege.medaille("4.61") == medal, "Fortschritt gespeichert: 4.61 = %s (%s)" % [medal, Auftraege.medaille("4.61")])
+
+
+func _run528() -> void:
+	await wait(0.3)
+	var f: Fall528 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall528 and not f.override, "Auftrag 5.28: kein DNS-Eintrag für nas01")
+	for q in Fall528.FRAGEN_528:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("nicht finden" in await _cmd23(bs, fos, "ping nas01") and f.negativ_cache, "ping nas01: nicht gefunden")
+	check("Antwort von 10.20.0.40" in await _cmd23(bs, fos, "ping 10.20.0.40"), "ping 10.20.0.40: Antwort")
+	check("Non-existent domain" in await _cmd23(bs, fos, "nslookup nas01") and f.befund_ns, "nslookup: Non-existent domain")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_28_01_nslookup")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "echo 10.20.0.40 nas01 >> C:\\Windows\\System32\\drivers\\etc\\hosts")
+		check(f.hosts and "Antwort" in await _cmd23(bs, fos, "ping nas01") and not f.test_ok, "Hosts-Datei: geht nur hier")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.tresen_test()
+		check("nicht zugegriffen" in f.last_line, "Tresen: weiter kein Zugriff")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Hosts-Datei: Bronze (%s)" % rb["medal"])
+		_check_fortschritt528("bronze")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	var opt: Array = f.werkstatt_pc_optionen()
+	check(opt.size() == 1 and "Firewall" in str(opt[0][0]), "Stehpult: Firewall-Seite")
+	Game.hud.show_help(false)
+	f.firewall()
+	check(f.befund_fw, "Firewall: nas01 fehlt")
+	if mode == "keine":
+		f._dhcp_reg()
+		Game.hud.close_dialog()
+		check(not f._dns_ok(), "DHCP-Registrierung hilft nicht")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur DHCP-Registrierung: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt528("keine")
+		_finish()
+		return
+	f._hinzu()
+	check(f.override and not f.angewendet, "Überschreibung angelegt, noch nicht angewendet")
+	if mode == "shot":
+		await _shot("5_28_02_override")
+	f._anwenden()
+	check(f._dns_ok(), "Angewendet")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("nas01.werkstatt.local" in await _cmd23(bs, fos, "nslookup nas01"), "nslookup: 10.20.0.40")
+	check("nicht finden" in await _cmd23(bs, fos, "ping nas01") and not f.test_ok, "Negativer Cache: ping noch ohne Namen")
+	check("nicht vorhanden" in await _cmd23(bs, fos, "ipconfig /displaydns"), "displaydns: negativer Eintrag")
+	await _cmd23(bs, fos, "ipconfig /flushdns")
+	check("Antwort von 10.20.0.40" in await _cmd23(bs, fos, "ping nas01") and f.test_ok, "Nach flushdns: ping nas01")
+	if mode == "shot":
+		await _os_bild(fos, "5_28_03_ping")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.tresen_test()
+	check("geht" in f.last_line, "Tresen: NAS per Name")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.28: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt528(r["medal"])
+	if mode == "shot":
+		await _shot("5_28_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt528(medal: String) -> void:
+	check(Auftraege.medaille("5.28") == medal, "Fortschritt gespeichert: 5.28 = %s (%s)" % [medal, Auftraege.medaille("5.28")])
+
+
+func _run619() -> void:
+	await wait(0.3)
+	var f: Fall619 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var pn := "-PrinterName \"Werkstatt-Laser\""
+	check(f is Fall619 and f.einheit == "NotInstalled" and f.modus == "OneSided", "Auftrag 6.19: Duplex nicht installiert")
+	for q in Fall619.FRAGEN_619:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("OneSided" in await _cmd23(bs, fos, "powershell Get-PrintConfiguration " + pn) and f.befund_cfg, "DuplexingMode OneSided")
+	check("NotInstalled" in await _cmd23(bs, fos, "powershell Get-PrinterProperty " + pn) and f.befund_prop, "DuplexUnit NotInstalled")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "6_19_01_property")
+	check("nicht unterstützt" in await _cmd23(bs, fos, "powershell Set-PrintConfiguration %s -DuplexingMode TwoSidedLongEdge" % pn), "Ohne Duplexeinheit: nicht unterstützt")
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "kaufen": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nachbestellt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt619("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Set-PrinterProperty %s -PropertyName \"Config:DuplexUnit\" -Value \"Installed\"" % pn)
+	check(f.einheit == "Installed", "DuplexUnit Installed")
+	var kante := "TwoSidedShortEdge" if mode == "bronze" else "TwoSidedLongEdge"
+	await _cmd23(bs, fos, "powershell Set-PrintConfiguration %s -DuplexingMode %s" % [pn, kante])
+	check(f.modus == kante, "DuplexingMode %s" % kante)
+	if mode == "shot":
+		await _os_bild(fos, "6_19_02_config")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.talk_customer()
+	f.testdruck()
+	if mode == "bronze":
+		check("Kopf" in f.last_line and not f.test_ok, "Kurze Kante: AGB auf dem Kopf")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Kurze Kante: Bronze (%s)" % rb["medal"])
+		_check_fortschritt619("bronze")
+		_finish()
+		return
+	check(f.test_ok, "Testdruck beidseitig, lange Kante")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.19: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt619(r["medal"])
+	if mode == "shot":
+		await _shot("6_19_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt619(medal: String) -> void:
+	check(Auftraege.medaille("6.19") == medal, "Fortschritt gespeichert: 6.19 = %s (%s)" % [medal, Auftraege.medaille("6.19")])
