@@ -175,6 +175,10 @@ func _ready() -> void:
 		_run77.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
+	elif Game.auftrag == "8.1":
+		_run81.call_deferred()
+	elif Game.auftrag == "8.2":
+		_run82.call_deferred()
 	elif Game.auftrag == "2.9":
 		_run29.call_deferred()
 	elif Game.auftrag == "2.11":
@@ -12905,6 +12909,194 @@ func _run75() -> void:
 
 func _check_fortschritt75(medal: String) -> void:
 	check(Auftraege.medaille("7.5") == medal, "Fortschritt gespeichert: 7.5 = %s (%s)" % [medal, Auftraege.medaille("7.5")])
+
+
+# ---------------------------------------------------------------- Auftrag 8.1 „Alle Dateien auf dem Server heißen .skrypt“
+
+func _run81() -> void:
+	await wait(0.3)
+	var f: Fall81 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var wb: Workbench = Game.benches[2]
+	check(Auftraege.vorgaenger("8.1") == "7.7" and Auftraege.vorgaenger("6.9") == "6.7", "Freischaltung überspringt Aufträge in Vorbereitung (7.8, 6.8)")
+	check(f is Fall81 and f.am_netz() and Game.net.pc_status(Game.pc)["vlan"] == 20, "Auftrag 8.1: befallener PC an WB3 im VLAN 20")
+	var a0 := f.anteil
+	Game.add_time(60)
+	check(f.anteil > a0 + 0.01, "Am Netz: Verschlüsselung schreitet fort (%.3f -> %.3f)" % [a0, f.anteil])
+	check("NOTFALL" in f._objective() and "Stillstand" in f._objective(), "Ziel zeigt Notfall und Stillstand")
+	for q in Fall81.FRAGEN_81:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "keine":
+		f.ask_question("zahlen")
+		f.wiederherstellen("voll")
+		check(f.wiederhergestellt == "" and f.anteil >= 0.3 and f.malus.size() >= 2, "Wiederherstellung vor der Eindämmung: erneut verschlüsselt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "restore": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Quelle nicht isoliert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt81("keine")
+		_finish()
+		return
+	f.konsole_server()
+	check(f.quelle and "10.20.0.57" in Game.hud.dialog_text.text and ".skrypt" in Game.hud.dialog_text.text, "fs01: geöffnete Dateien zeigen jonas von 10.20.0.57")
+	if mode == "shot":
+		await _shot("8_1_01_server")
+	Game.hud.close_dialog()
+	if gm:
+		f.on_monitor_click(wb.monitor)
+		check(f.schreiben and "SCHATTENKRYPT" in Game.hud.dialog_text.text, "Erpresserschreiben am PC von Jonas")
+		f.neu_aufsetzen()
+		check(not f.pc_neu, "Neu aufsetzen am Netz verweigert")
+		f.on_monitor_click(wb.monitor)
+		if mode == "shot":
+			await _shot("8_1_02_erpresser")
+		f.fotografieren(wb.monitor)
+		check(f.foto, "Erpresserschreiben fotografiert")
+		Game.hud.close_dialog()
+		# Eindämmen: Patchkabel am PC ziehen
+		Game.pc.port("rj45").plug.pull_out(null)
+	elif mode == "silber":
+		f.port_abschalten()
+		Game.hud.close_dialog()
+	else:
+		Game.pc.force_off()
+	await wait(0.2)
+	check(f.isoliert() and not f.am_netz(), "Quelle isoliert")
+	var a1 := f.anteil
+	Game.add_time(120)
+	check(is_equal_approx(f.anteil, a1), "Isoliert: keine weiteren verschlüsselten Dateien")
+	if mode == "bronze":
+		check(f.ausgeschaltet and f.malus.size() >= 1, "Ausgeschaltet statt getrennt: Abzug")
+		f.wiederherstellen("voll")
+		check(f._behoben(), "Vollständige Wiederherstellung von gestern")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "restore": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Neuinstallation und Stichprobe: Bronze (%s)" % rb["medal"])
+		_check_fortschritt81("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		f.wiederherstellen("heute")
+		check(f.wiederhergestellt == "heute" and f.anteil > 0.0 and not f._behoben(), "Punkt heute 12:00 war schon befallen")
+		f.wiederherstellen("voll")
+		check(f._behoben() and f.heute_verloren, "Gestern 22:00 vollständig: sauber, heutige Änderungen weg")
+	else:
+		f.wiederherstellen("selektiv")
+		check(f._behoben() and not f.heute_verloren and f.stillstand_ende < 0.0, "Gestern 22:00, nur verschlüsselte Dateien")
+		await wait(0.3)
+		check(f.stillstand_ende > 0.0 and f.in_rto(), "Wiederanlauf innerhalb der RTO (%s)" % Fall1.mmss(f.stillstand()))
+		f.konsole_konto()
+		f.kennwort_zuruecksetzen()
+		check(f.kennwort_neu and "zurückgesetzt" in Game.hud.dialog_text.text, "Kennwort von jonas zurückgesetzt")
+	if mode == "shot":
+		f.konsole_sicherung()
+		await _shot("8_1_03_sicherung")
+	f.on_monitor_click(wb.monitor)
+	f.neu_aufsetzen()
+	check(f.pc_neu, "PC offline neu aufgesetzt")
+	f.stichprobe_machen()
+	check(f.stichprobe, "Stichprobe in Ordnung")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "trennen": gm, "restore": true, "neu": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 8.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"], "  Stillstand ", Fall1.mmss(f.stillstand()))
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt81(r["medal"])
+	if mode == "shot":
+		await _shot("8_1_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt81(medal: String) -> void:
+	check(Auftraege.medaille("8.1") == medal, "Fortschritt gespeichert: 8.1 = %s (%s)" % [medal, Auftraege.medaille("8.1")])
+
+
+# ---------------------------------------------------------------- Auftrag 8.2 „Server fs01 ist aus – keiner kann arbeiten“
+
+func _run82() -> void:
+	await wait(0.3)
+	var f: Fall82 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall82 and not f.server_online(), "Auftrag 8.2: fs01 ausgefallen")
+	for q in Fall82.FRAGEN_82:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	if mode == "keine":
+		f.ask_question("warten")
+		f.ask_question("platten")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "platten": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Gewartet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt82("keine")
+		_finish()
+		return
+	Game.pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Test-PC auf Werkbank 2 startet")
+	await wait(0.5)
+	check("Zeitüberschreitung" in FensterCmd.ping(Game.pc, "fs01") and f.ping_fehl, "ping fs01: keine Antwort")
+	f.konsole_bmc()
+	check(f.bmc_gelesen and "VR_CPU1" in Game.hud.dialog_text.text and Fall82.SERIE in Game.hud.dialog_text.text, "Fernwartung: Spannungsfehler und Seriennummer")
+	if mode == "shot":
+		await _shot("8_2_01_bmc")
+	if gm:
+		f.konsole_handbuch()
+		check(f.handbuch and "RTO" in Game.hud.dialog_text.text, "Notfallhandbuch gelesen")
+		if mode == "shot":
+			await _shot("8_2_02_handbuch")
+		f.kaltstart_machen()
+		check(f.kaltstart and "Kaltstart" in Game.hud.dialog_text.text, "Kaltstart ohne Erfolg")
+	if mode == "bronze":
+		f.vm_starten("woche", "vlan20")
+		check(f.server_online(), "VM aus der Wochensicherung läuft")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "vm": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].size() == 1, "Alter Punkt, kein Test: Bronze (%s, %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt82("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		f.vm_starten("gestern", "mgmt")
+		check(not f.server_online() and "Zeitüberschreitung" in FensterCmd.ping(Game.pc, "fs01"), "VM im Management-Netz: fs01 bleibt unerreichbar")
+		f._netz_dialog()
+	f.vm_starten("gestern", "vlan20")
+	check(f.server_online(), "VM im VLAN 20 mit 10.20.0.10")
+	if mode == "shot":
+		await _shot("8_2_03_vm")
+	await wait(0.3)
+	check(f.stillstand_ende > 0.0, "Wiederanlauf erfasst (%s)" % Fall1.mmss(f.stillstand()))
+	check("Antwort von 10.20.0.10" in FensterCmd.ping(Game.pc, "fs01") and f.test_ok, "ping fs01: Antwort von der VM")
+	if gm:
+		f.garantie_melden()
+		check(f.garantie and "4471-2286" in Game.hud.dialog_text.text, "Garantiefall gemeldet")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "vm": true, "test1": true, "garantie": gm, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 8.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"], "  Stillstand ", Fall1.mmss(f.stillstand()))
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt82(r["medal"])
+	if mode == "shot":
+		await _shot("8_2_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt82(medal: String) -> void:
+	check(Auftraege.medaille("8.2") == medal, "Fortschritt gespeichert: 8.2 = %s (%s)" % [medal, Auftraege.medaille("8.2")])
 
 
 # ---------------------------------------------------------------- Auftrag 2.9 „USB-Buchsen vorne gehen nicht mehr“
