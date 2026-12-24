@@ -239,10 +239,14 @@ func _ready() -> void:
 		_run615.call_deferred()
 	elif Game.auftrag == "3.33":
 		_run333.call_deferred()
+	elif Game.auftrag == "4.53":
+		_run453.call_deferred()
 	elif Game.auftrag == "4.52":
 		_run452.call_deferred()
 	elif Game.auftrag == "3.32":
 		_run332.call_deferred()
+	elif Game.auftrag == "5.21":
+		_run521.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -19724,3 +19728,167 @@ func _run452() -> void:
 
 func _check_fortschritt452(medal: String) -> void:
 	check(Auftraege.medaille("4.52") == medal, "Fortschritt gespeichert: 4.52 = %s (%s)" % [medal, Auftraege.medaille("4.52")])
+
+
+func _run453() -> void:
+	await wait(0.3)
+	var f: Fall453 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall453 and f._aktuell() == null, "Auftrag 4.53: o.aydin gelöscht")
+	for q in Fall453.FRAGEN_453:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("nicht gefunden" in await _cmd23(bs, fos, "powershell Get-ADUser o.aydin"), "Get-ADUser: nicht gefunden")
+	if mode == "keine":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getan: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt453("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell New-ADUser o.aydin -Name \"Ömer Aydin\"")
+		check(f.neu_angelegt and f._aktuell() != null and not f._behoben(), "Neu angelegt: neues Konto")
+		var tr: String = await _cmd23(bs, fos, "powershell Restore-ADObject -Identity " + Fall453.GUID)
+		check("bereits verwendet" in tr, "Wiederherstellung scheitert am Namen")
+		bs.verlassen()
+		f.talk_customer()
+		f.anmeldetest()
+		check("Zugriff verweigert" in f.last_line, "Neues Konto: kein Zugriff auf die Buchhaltung")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "neu": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Neu angelegt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt453("bronze")
+		_finish()
+		return
+	if gm:
+		check("Recycle Bin Feature" in await _cmd23(bs, fos, "powershell Get-ADOptionalFeature -Filter 'name -like \"Recycle*\"'"), "AD-Papierkorb aktiv")
+	check(not "Deleted" in await _cmd23(bs, fos, "powershell Get-ADObject -Filter 'samaccountname -eq \"o.aydin\"'"), "Ohne -IncludeDeletedObjects: nichts")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-ADObject -Filter 'samaccountname -eq \"o.aydin\"' -IncludeDeletedObjects")
+	check("Deleted Objects" in t0 and Fall453.GUID in t0, "Gelöschtes Objekt mit GUID")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_53_01_geloescht")
+	if gm:
+		await _cmd23(bs, fos, "powershell Restore-ADObject -Identity " + Fall453.GUID)
+	else:
+		await _cmd23(bs, fos, "powershell Get-ADObject -Filter 'samaccountname -eq \"o.aydin\"' -IncludeDeletedObjects | Restore-ADObject")
+	check(f._behoben(), "Originalkonto wiederhergestellt")
+	var t1: String = await _cmd23(bs, fos, "powershell Get-ADUser o.aydin -Properties MemberOf")
+	check("Buchhaltung" in t1 and Fall453.SID in t1 and f.gruppen_ok, "Gleiche SID, Gruppen da")
+	if mode == "shot":
+		await _os_bild(fos, "4_53_02_wieder")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.anmeldetest()
+	check(f.test_ok and "Alles wieder da" in f.last_line, "Anmeldetest")
+	if mode == "shot":
+		await _shot("4_53_03_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.53: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt453(r["medal"])
+	if mode == "shot":
+		await _shot("4_53_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt453(medal: String) -> void:
+	check(Auftraege.medaille("4.53") == medal, "Fortschritt gespeichert: 4.53 = %s (%s)" % [medal, Auftraege.medaille("4.53")])
+
+
+func _run521() -> void:
+	await wait(0.3)
+	var f: Fall521 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall521 and Game.net.pc_status(pc)["vlan"] == 0, "Auftrag 5.21: Port 5 als Trunk, kein VLAN")
+	for q in Fall521.FRAGEN_521:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("169.254" in await _cmd23(bs, fos, "ipconfig") and f.befund_ip, "ipconfig: APIPA")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_21_01_apipa")
+	bs.verlassen()
+	f.switch_konsole()
+	check("switchport mode trunk" in Game.hud.dialog_text.text and f.befund_cfg, "Konsole: Port 5 trunk")
+	if mode == "shot":
+		await _shot("5_21_02_konsole")
+	if mode == "keine":
+		f._setzen("reload")
+		check(f.reload_falle and f.modus == "trunk", "reload lädt den Trunk wieder")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur neu gestartet: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt521("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._setzen("nativ")
+		check(f._hat_netz() and not f._behoben(), "Natives VLAN 20: Netz, aber kein Access-Port")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "nativ": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Notlösung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt521("bronze")
+		_finish()
+		return
+	f._setzen("access")
+	check(not f._behoben() and "nicht gespeichert" in Game.hud.dialog_text.text, "Access gesetzt, noch nicht gespeichert")
+	f._setzen("write")
+	check(f._behoben() and "switchport access vlan 20" in Game.hud.dialog_text.text, "Access-Port gespeichert")
+	if mode == "shot":
+		await _shot("5_21_03_access")
+	Game.hud.close_dialog()
+	f.on_monitor_click(wb.monitor)
+	var t1: String = await _cmd23(bs, fos, "ipconfig /renew")
+	check("10.20.0." in t1 and f.renew_ok, "Adresse aus VLAN 20 (%s)" % f.renew_ok)
+	check("Antwort von" in await _cmd23(bs, fos, "ping fs01") and f.ping_ok, "ping fs01")
+	if mode == "shot":
+		await _os_bild(fos, "5_21_04_renew")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.21: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt521(r["medal"])
+	if mode == "shot":
+		await _shot("5_21_05_ergebnis")
+	_finish()
+
+
+func _check_fortschritt521(medal: String) -> void:
+	check(Auftraege.medaille("5.21") == medal, "Fortschritt gespeichert: 5.21 = %s (%s)" % [medal, Auftraege.medaille("5.21")])
