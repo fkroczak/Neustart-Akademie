@@ -279,6 +279,10 @@ func _ready() -> void:
 		_run524.call_deferred()
 	elif Game.auftrag == "4.56":
 		_run456.call_deferred()
+	elif Game.auftrag == "5.25":
+		_run525.call_deferred()
+	elif Game.auftrag == "4.57":
+		_run457.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21417,3 +21421,168 @@ func _run456() -> void:
 
 func _check_fortschritt456(medal: String) -> void:
 	check(Auftraege.medaille("4.56") == medal, "Fortschritt gespeichert: 4.56 = %s (%s)" % [medal, Auftraege.medaille("4.56")])
+
+
+func _run525() -> void:
+	await wait(0.3)
+	var f: Fall525 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall525 and not f.erreichbar() and f._ueber_test(), "Auftrag 5.25: Standardroute über den Testadapter")
+	for q in Fall525.FRAGEN_525:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "test"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Zeitüberschreitung" in await _cmd23(bs, fos, "ping 10.40.0.31"), "ping Zeiterfassung: Zeitüberschreitung")
+	var t0: String = await _cmd23(bs, fos, "tracert 10.40.0.31")
+	check("192.168.50.1" in t0 and f.befund_tracert, "tracert: erster Hop Testrouter")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "5_25_01_tracert")
+	if mode == "keine":
+		await _cmd23(bs, fos, "route -p add 10.40.0.0 mask 255.255.255.0 10.20.0.1")
+		check(f.feste_route and f.erreichbar() and not f._behoben(), "Feste Route: erreichbar, Ursache bleibt")
+		await _cmd23(bs, fos, "route delete 10.40.0.0")
+		check(not f.feste_route and not f.erreichbar(), "Route wieder entfernt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts behoben: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt525("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "route print")
+	check("192.168.50.1    192.168.50.23     5" in t1 and f.befund_route, "route print: zwei Standardrouten")
+	check("Ethernet 2" in await _cmd23(bs, fos, "powershell Get-NetIPInterface -AddressFamily IPv4"), "Get-NetIPInterface: Metriken")
+	if mode == "shot":
+		await _os_bild(fos, "5_25_02_route")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Disable-NetAdapter -Name \"Ethernet 2\" -Confirm:$false")
+		check(f.erreichbar() and not f._behoben(), "Adapter aus: erreichbar, Routertest steht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Adapter abgeschaltet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt525("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		await _cmd23(bs, fos, "powershell Set-NetIPInterface -InterfaceAlias \"Ethernet 2\" -InterfaceMetric 50")
+	else:
+		await _cmd23(bs, fos, "powershell Remove-NetRoute -InterfaceAlias \"Ethernet 2\" -DestinationPrefix 0.0.0.0/0 -Confirm:$false")
+	check(f._behoben(), "Testadapter ohne Vorrang")
+	check("10.20.0.1" in await _cmd23(bs, fos, "tracert 10.40.0.31") and f.test_geraet, "tracert über 10.20.0.1")
+	check("Antwort von 192.168.50.1" in await _cmd23(bs, fos, "ping 192.168.50.1") and f.test_router, "Testrouter erreichbar")
+	if mode == "shot":
+		await _os_bild(fos, "5_25_03_test")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.zeiterfassung()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.25: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt525(r["medal"])
+	if mode == "shot":
+		await _shot("5_25_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt525(medal: String) -> void:
+	check(Auftraege.medaille("5.25") == medal, "Fortschritt gespeichert: 5.25 = %s (%s)" % [medal, Auftraege.medaille("5.25")])
+
+
+func _run457() -> void:
+	await wait(0.3)
+	var f: Fall457 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall457 and f.berger_hidden and f.winter_hidden, "Auftrag 4.57: j.berger ausgeblendet")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("Connect-ExchangeOnline" in await _cmd23(bs, fos, "powershell Get-Mailbox j.berger"), "Ohne Verbindung: Cmdlet unbekannt")
+	await _cmd23(bs, fos, "powershell Connect-ExchangeOnline -UserPrincipalName adm.systemhaus@kanzlei-berg.de")
+	check(f.verbunden, "Mit Exchange Online verbunden")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-Mailbox j.berger | Format-List Name,HiddenFromAddressListsEnabled")
+	check("HiddenFromAddressListsEnabled : True" in t0 and f.befund_mb, "j.berger ausgeblendet")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_57_01_mailbox")
+	var t1: String = await _cmd23(bs, fos, "powershell Get-Mailbox -ResultSize Unlimited | Where-Object HiddenFromAddressListsEnabled")
+	check("h.winter" in t1 and "j.berger" in t1, "Liste: j.berger und h.winter")
+	if mode == "keine":
+		f.ask_question("kontakt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "kontakt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kontakt statt Ursache: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt457("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Set-Mailbox j.berger -HiddenFromAddressListsEnabled $false")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Set-Mailbox h.winter -HiddenFromAddressListsEnabled $false")
+		check(not f.berger_hidden and not f.winter_hidden and f.malus.size() == 1, "Falle: h.winter mit eingeblendet")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.outlook_web()
+		check(not f.test_ok, "Web: Frau Winter wieder sichtbar")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Beide eingeblendet: Bronze (%s)" % rb["medal"])
+		_check_fortschritt457("bronze")
+		_finish()
+		return
+	check(f._behoben(), "Nur j.berger eingeblendet")
+	if mode == "shot":
+		await _os_bild(fos, "4_57_02_set")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.outlook_pc()
+	check(f.outlook_gesehen and not f.test_ok, "Outlook am PC: noch nicht (Offline-Adressbuch)")
+	f.outlook_web()
+	check(f.test_ok, "Outlook im Web: gefunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.57: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt457(r["medal"])
+	if mode == "shot":
+		await _shot("4_57_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt457(medal: String) -> void:
+	check(Auftraege.medaille("4.57") == medal, "Fortschritt gespeichert: 4.57 = %s (%s)" % [medal, Auftraege.medaille("4.57")])
