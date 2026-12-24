@@ -173,6 +173,14 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "7.7":
 		_run77.call_deferred()
+	elif Game.auftrag == "9.1":
+		_run91.call_deferred()
+	elif Game.auftrag == "9.2":
+		_run92.call_deferred()
+	elif Game.auftrag == "9.3":
+		_run93.call_deferred()
+	elif Game.auftrag == "9.4":
+		_run94.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
 	elif Game.auftrag == "2.9":
@@ -19397,3 +19405,477 @@ func _run451() -> void:
 
 func _check_fortschritt451(medal: String) -> void:
 	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
+
+
+# ---------------------------------------------------------------- Kapitel 9 „Notebook-Reparatur“
+
+## Notebook annehmen, an Werkbank 2 tragen, Netzteil in den Kabelkanal.
+func _nb_werkbank(f: FallNotebook) -> void:
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	f.accept_device()
+	f.carry_pc()
+	check(f.carrying, "Notebook aufgenommen")
+	f.place_pc(wb)
+	await _abgestellt(nb, wb.pc_spot())
+	check(f.pc_on_bench and f.bench == wb, "Notebook steht auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(nb.netzteil.plug_b), "Steckernetzteil in den Kabelkanal")
+
+
+func _nb_drehen(f: FallNotebook) -> void:
+	f.pc_legen()
+	var t := 0.0
+	while f.nb.rotating and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.05)
+
+
+## Stromlos machen (Netzteil am Notebook ab), umdrehen, Bodenabdeckung ab.
+func _nb_oeffnen(f: FallNotebook, matte: bool) -> void:
+	var nb: Notebook = f.nb
+	if nb.c14.plug != null:
+		nb.c14.plug.pull_out(null)
+	check(not nb.adapter_strom(), "Netzteil am Notebook abgezogen")
+	nb.deckel_sofort(false)
+	await _nb_drehen(f)
+	check(nb.liegt, "Notebook umgedreht (Unterseite oben)")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Kunststoff-Hebelwerkzeug (Spudger)")
+	if matte:
+		f.werkzeug_nehmen("Magnetmatte")
+	nb.boden_hebeln("spudger")
+	check(nb.boden == "zu", "Abdeckung hält, solange Schrauben drin sind")
+	for i in Notebook.BODEN.size():
+		nb.boden_schraube(i, "ph0")
+	check(nb.boden_schrauben_drin() == 0 and (nb.lose["3"] == 0 if matte else (nb.lose["3"] == 2 and nb.lose["5"] == 8)), "Zehn Bodenschrauben gelöst (%s)" % ("Magnetmatte" if matte else "lose: %s" % nb.lose))
+	nb.boden_hebeln("spudger")
+	check(nb.boden == "ab" and nb._innen.visible, "Bodenabdeckung abgehebelt, Innenleben sichtbar")
+
+
+## Abdeckung aufsetzen und die Bodenschrauben eindrehen (richtig = passende Länge je Loch).
+func _nb_schliessen(f: FallNotebook, richtig := true) -> void:
+	var nb: Notebook = f.nb
+	nb.boden_aufsetzen()
+	for i in Notebook.BODEN.size():
+		if nb.boden_matte[i] != "":
+			nb.boden_schraube(i, "ph0")
+		else:
+			var soll: String = Notebook.BODEN[i][2]
+			var l := soll if richtig else ("3" if soll == "5" and nb.lose["3"] > 0 else "5")
+			nb.boden_schraube(i, "s" + l)
+	check(nb.boden == "zu" and nb.boden_schrauben_drin() == 10, "Abdeckung zu, zehn Schrauben drin")
+	await _nb_drehen(f)
+	check(not nb.liegt, "Notebook wieder richtig herum")
+
+
+func _shot_nb(name: String) -> void:
+	if mode != "shot":
+		return
+	Game.hud.show_help(false)
+	var fa := f_nb().feinarbeit()
+	await wait(0.6)
+	await _shot(name)
+	if fa:
+		fa.schliessen()
+	await wait(0.2)
+
+
+func f_nb() -> Notebook:
+	return (Game.fall as FallNotebook).nb
+
+
+func _shot_nb_welt(name: String, hoehe := 0.35, abstand := 0.55) -> void:
+	if mode != "shot":
+		return
+	var nb := f_nb()
+	var zum: Vector3 = (nb.global_basis * Vector3(0, 0, -1)).normalized()
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = nb.global_position + Vector3(0, 0.09, 0)
+	cam.look_at_from_position(ziel + zum * abstand + Vector3.UP * hoehe, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt9(id: String, medal: String) -> void:
+	check(Auftraege.medaille(id) == medal, "Fortschritt gespeichert: %s = %s (%s)" % [id, medal, Auftraege.medaille(id)])
+
+
+func _nb_uefi(nb: Notebook) -> void:
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.POST, 10.0), "Notebook startet (POST)")
+	nb.tastatur_benutzen(false)
+	check(nb.uefi and nb.screen_state() == "bios", "F2: UEFI-Setup offen")
+	await wait(0.5)
+	check(nb.display.shown.begins_with("bios"), "Display zeigt das UEFI-Setup")
+
+
+func _run91() -> void:
+	await wait(0.3)
+	var f: Fall91 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	check(f is Fall91 and nb.akku_zustand == "geblaeht" and nb.c14.plug != null and nb.c14.plug.cable == nb.netzteil, "Auftrag 9.1: Notebook mit geblähtem Akku und USB-C-Netzteil")
+	check(Game.monitors.has(nb.display) and Game.pc == nb, "Notebook ist Kundengerät, Panel zählt als Bildschirm")
+	for q in Fall91.FRAGEN_91:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	if gm:
+		check("Touchpad steht vorn" in nb._ansicht() and f.gesehen, "Nahansicht: Boden gewölbt, Touchpad steht hoch")
+	check(nb.adapter_strom() and "orange" in nb._led_text(), "Netzteil steckt, Lade-LED blinkt orange")
+	await _shot_nb_welt("9_1_01_notebook")
+	await _nb_uefi(nb)
+	check(f.info_alt and "ERSETZEN" in nb.bios_text() and "(18 %)" in nb.bios_text(), "UEFI: 9,7 von 54 Wh (18 %), ERSETZEN")
+	await _shot_nb_welt("9_1_02_uefi", 0.25, 0.42)
+	if mode == "keine":
+		f.ask_question("kalibrieren")
+		f.save_doc({"fa": true, "kalib": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kalibriert statt getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.1", "keine")
+		_finish()
+		return
+	nb.tastatur_benutzen(true)
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Esc: Notebook startet bis zum Desktop")
+	await wait(0.5)
+	check(nb.display.shows_desktop(), "Eingebautes Display zeigt den Desktop")
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	await _nb_oeffnen(f, mode != "bronze")
+	await _shot_nb("9_1_03_unterseite")
+	check(nb.unter_strom(), "Akku steckt noch: Board nicht stromlos")
+	nb.akku_benutzen("hand")
+	check(nb.akku_ort == "drin", "Akku lässt sich mit Stecker und Schrauben nicht herausnehmen")
+	nb.akkustecker("hand")
+	check(not nb.akku_steckt and not nb.unter_strom(), "Akkustecker getrennt: stromlos")
+	for i in 4:
+		nb.akku_schraube(i, "ph0")
+	if mode == "bronze":
+		nb.akku_benutzen("ph0")
+		check(f.malus.any(func(m): return "geblähten Akku" in m[1]), "Falle: mit Metall am geblähten Akku – Abzug")
+	nb.akku_benutzen("hand")
+	check(nb.akku_ort == "raus" and f.werkzeug.has("Altakku (gebläht)"), "Geblähter Akku ausgebaut")
+	f.karton_dialog()
+	check("Ersatzakku" in Game.hud.dialog_text.text or Game.hud.dialog_buttons.get_child_count() >= 2, "Karton bietet den Ersatzakku an")
+	f.teil_nehmen("Ersatzakku 54 Wh")
+	check(nb.fein_werkzeuge().any(func(w): return w["id"] == "akku_neu"), "Ersatzakku steht in der Werkzeugleiste")
+	nb.akku_benutzen("akku_neu")
+	for i in 4:
+		nb.akku_schraube(i, "ph0")
+	nb.akkustecker("hand")
+	check(f._behoben() and nb.akku_schrauben_drin() == 4, "Ersatzakku eingesetzt, verschraubt, angeschlossen")
+	await _shot_nb("9_1_04_neuer_akku")
+	if mode == "bronze":
+		await _nb_schliessen(f)
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.any(func(m): return "Lithium-Akku" in m[1]), "Ohne Test, Altakku liegen gelassen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.1", "bronze")
+		_finish()
+		return
+	await _nb_schliessen(f)
+	check(f.zusammengebaut(), "Notebook vollständig zusammengebaut")
+	f.akku_entsorgen()
+	check(f.entsorgt and not f.werkzeug.has("Altakku (gebläht)"), "Altakku mit abgeklebten Polen im Sammelbehälter")
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	check("weiß" in nb._led_text(), "Lade-LED leuchtet weiß")
+	await _nb_uefi(nb)
+	check(f.info_neu and "Gut" in nb.bios_text(), "UEFI: neuer Akku, Zustand Gut")
+	nb.tastatur_benutzen(true)
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Start bis zum Desktop")
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "befund": gm, "sicher": true, "inst": true, "entsorg": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.1", r["medal"])
+	if mode == "shot":
+		await _shot("9_1_05_ergebnis")
+	_finish()
+
+
+func _run92() -> void:
+	await wait(0.3)
+	var f: Fall92 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall92 and nb.kb_fpc == "halb" and not nb.tastatur_intern(), "Auftrag 9.2: Tastatur-Flachband steckt halb")
+	for q in Fall92.FRAGEN_92:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.POST, 10.0), "POST")
+	nb.tastatur_benutzen(false)
+	check(not nb.uefi, "F2 auf der eingebauten Tastatur: keine Reaktion")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	nb.tastatur_benutzen(false)
+	check(f.intern_tot, "Testtext: eingebaute Tastatur tot")
+	check(nb.port("usb3_1").try_insert(wb.cables["kbd"].plug_a), "USB-Tastatur der Werkbank am Notebook")
+	nb.tastatur_benutzen(true)
+	check(f.extern_ok and nb.has_keyboard(), "Gegenprobe: USB-Tastatur geht")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Flachband: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.2", "keine")
+		_finish()
+		return
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	wb.cables["kbd"].plug_a.pull_out(null)
+	await _nb_oeffnen(f, true)
+	nb.akkustecker("hand")
+	check(not nb.unter_strom(), "Akku getrennt")
+	f.werkzeug_nehmen("Lupe")
+	f.werkzeug_nehmen("Pinzette")
+	if gm:
+		nb.zif_benutzen("lupe")
+		check(f.zif_befund, "Lupe: Flachband schief und halb in der ZIF-Buchse")
+		nb.ram_pruefen("lupe")
+		check(nb.ram_geprueft, "RAM-Sitz geprüft")
+	await _shot_nb("9_2_01_zif")
+	if mode == "bronze":
+		nb.band_benutzen("pinzette")
+		check(nb.kb_fpc == "gerissen" and Schadenskasse.summe() == 79, "Falle: bei geschlossener Verriegelung gezogen – Band eingerissen")
+		f.karton_dialog()
+		f.teil_nehmen("Ersatztastatur Pendel 14 (DE)")
+		nb.band_benutzen("kb_neu")
+		check(nb.kb_neu and nb.kb_fpc == "ab", "Ersatztastatur eingebaut")
+	nb.zif_benutzen("spudger")
+	check(not nb.zif_zu, "ZIF-Verriegelung aufgeklappt")
+	nb.band_benutzen("pinzette")
+	nb.zif_benutzen("spudger")
+	check(nb.tastatur_intern() and not nb.unter_strom_gearbeitet, "Flachband gerade eingeschoben, Verriegelung zu")
+	await _shot_nb("9_2_02_zif_ok")
+	nb.akkustecker("hand")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "neu": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Offen übergeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.2", "bronze")
+		_finish()
+		return
+	await _nb_schliessen(f)
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	nb.tastatur_benutzen(false)
+	check(f.test_ok, "Test: alle Tasten der eingebauten Tastatur")
+	await _shot_nb_welt("9_2_03_desktop", 0.25, 0.42)
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "test0": gm, "befund": gm, "inst": true, "ram": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.2", r["medal"])
+	if mode == "shot":
+		await _shot("9_2_04_ergebnis")
+	_finish()
+
+
+func _run93() -> void:
+	await wait(0.3)
+	var f: Fall93 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall93 and nb.panel_art == "bruch" and nb.display.bruch, "Auftrag 9.3: Panel gebrochen")
+	for q in Fall93.FRAGEN_93:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	wb.duct.sockets[1].try_insert(wb.cables["mpower"].plug_a)
+	check(nb.port("hdmi").try_insert(wb.cables["hdmi"].plug_a) and wb.monitor.port_by_type("hdmi").try_insert(wb.cables["hdmi"].plug_b), "HDMI vom Notebook an den Monitor der Werkbank")
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	await wait(0.5)
+	check(f.extern_ok and wb.monitor.shows_desktop(), "Gegenprobe: externer Monitor zeigt den Desktop fehlerfrei")
+	check(nb.display.shows_desktop() and nb.display._bruch_knoten != null and nb.display._bruch_knoten.visible, "Eingebautes Display: Bild mit Sprung und Fleck")
+	if gm:
+		nb.display._inspect()
+		check(f.gesehen, "Nahansicht des Displays")
+	await _shot_nb_welt("9_3_01_bruch", 0.22, 0.45)
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Panel: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.3", "keine")
+		_finish()
+		return
+	nb.request_restart()
+	check(await wait_state(OfficePC.S.POST, 40.0), "Neustart: POST")
+	nb.c14.plug.pull_out(null)
+	nb.tastatur_benutzen(false)
+	check(nb.uefi, "UEFI offen (läuft auf Akku)")
+	nb.tastatur_benutzen(false)
+	check(nb.akku_service and nb.state == OfficePC.S.OFF and not nb.unter_strom(), "Servicemodus: Akku vorübergehend getrennt, stromlos")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Kunststoff-Hebelwerkzeug (Spudger)")
+	f.werkzeug_nehmen("Lupe")
+	nb.blende_benutzen("ph0")
+	check(nb.blende == "dran", "Nicht mit dem Schraubendreher an die Blende")
+	nb.blende_benutzen("spudger")
+	check(nb.blende == "ab", "Blende abgehebelt")
+	for i in 4:
+		nb.panel_schraube(i, "ph0")
+	nb.panel_benutzen("hand")
+	check(nb.panel_lage == "gekippt" and nb._panel_liegend.visible, "Panel nach vorn auf die Tastatur gekippt")
+	if gm:
+		nb._panel_aufkleber()
+		check(f.aufkleber, "Aufkleber gelesen: KW140FHD-30")
+	await _shot_nb("9_3_02_gekippt")
+	nb.edp_benutzen("hand")
+	nb.panel_benutzen("hand")
+	check(nb.panel_lage == "raus" and not nb.unter_strom_gearbeitet, "Altes Panel heraus, stromlos gearbeitet")
+	if mode == "bronze":
+		f.teil_nehmen("Panel KW140FHD-40H")
+		nb.panel_benutzen("panel40")
+		nb.edp_benutzen("hand")
+		check(not nb.edp_steckt and f.malus.any(func(m): return "40-polig" in m[1]), "Falle: 40-poliges Panel passt nicht")
+		nb.panel_benutzen("hand")
+		check(nb.panel_lage == "raus", "Falsches Panel zurückgelegt")
+	f.karton_dialog()
+	f.teil_nehmen("Panel KW140FHD-30")
+	nb.panel_benutzen("panel30")
+	nb.edp_benutzen("hand")
+	nb.panel_benutzen("hand")
+	check(f._behoben() and not nb.display.bruch, "Neues Panel eingesetzt und angeschlossen")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Schrauben und Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.3", "bronze")
+		_finish()
+		return
+	for i in 4:
+		nb.panel_schraube(i, "ph0")
+	nb.panel_benutzen("hand")
+	check(nb.blende == "dran" and f.zusammengebaut(), "Verschraubt, Blende eingeclipst")
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	await wait(0.2)
+	check(not nb.akku_service, "Netzteil schaltet den Akku wieder zu")
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	await wait(0.5)
+	check(f.test_ok, "Neues Panel zeigt den Desktop")
+	await _shot_nb_welt("9_3_03_neu", 0.22, 0.45)
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	wb.cables["hdmi"].plug_a.pull_out(null)
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "extern": gm, "befund": gm, "sicher": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.3", r["medal"])
+	if mode == "shot":
+		await _shot("9_3_04_ergebnis")
+	_finish()
+
+
+func _run94() -> void:
+	await wait(0.3)
+	var f: Fall94 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	check(f is Fall94 and nb.scharnier_lose() and nb.lose_schraube_innen, "Auftrag 9.4: linkes Scharnier locker, eine Schraube lose im Gehäuse")
+	for q in Fall94.FRAGEN_94:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	f.pc_alt(null)
+	await wait(0.8)
+	check(nb.deckel_offen and nb.deckel_winkel > 130.0 and f.wackeln_gesehen and nb._spalt.visible, "Deckel kippt nach hinten, wackelt, Spalt links hinten")
+	if gm:
+		nb._ansicht()
+		check(f.spalt, "Nahansicht: Spalt am Scharnier")
+	await _shot_nb_welt("9_4_01_deckel")
+	if mode == "keine":
+		f.ask_question("kleber")
+		f.save_doc({"fa": true, "kleber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Geklebt statt geschraubt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.4", "keine")
+		_finish()
+		return
+	await _nb_oeffnen(f, true)
+	check(f.befund, "Befund: zwei Schrauben locker, eine fehlt")
+	nb.lose_schraube_aufnehmen()
+	check(nb.schrauben_25 == 1 and not nb.lose_schraube_innen, "Lose Schraube aus dem Gehäuse aufgenommen")
+	await _shot_nb("9_4_02_scharnier")
+	if mode == "bronze":
+		f.teil_nehmen("Schraube M2,5 × 8")
+		nb.scharnier_schraube(2, "s25_8")
+		check(Schadenskasse.summe() == 69, "Falle: zu lange Schraube drückt eine Beule ins Topcase")
+		nb.scharnier_schraube(0, "ph0")
+		nb.scharnier_schraube(1, "ph0")
+		check(not nb.scharnier_lose(), "Scharnier fest")
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Offen übergeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.4", "bronze")
+		_finish()
+		return
+	if gm:
+		f.karton_dialog()
+		f.teil_nehmen("Schraubensicherung mittelfest")
+		for i in 2:
+			nb.scharnier_schraube(i, "ph0", true)
+		check(nb.schrauben_25 == 3 and nb.scharnier[0] == "fehlt", "Lockere Schrauben herausgedreht")
+		for i in 3:
+			nb.scharnier_schraube(i, "sicherung")
+			nb.scharnier_schraube(i, "s25")
+		check(f._gesichert() and not nb.scharnier_lose() and nb.schrauben_25 == 0, "Schraubensicherung aufgetragen, alle drei festgezogen")
+	else:
+		nb.scharnier_schraube(0, "ph0")
+		nb.scharnier_schraube(1, "ph0")
+		nb.scharnier_schraube(2, "s25")
+		check(not nb.scharnier_lose(), "Scharnierschrauben festgezogen")
+	await _shot_nb("9_4_03_fest")
+	await _nb_schliessen(f)
+	f.pc_alt(null)
+	await wait(0.8)
+	check(f.test_ok and nb.deckel_winkel < 115.0 and not nb._spalt.visible, "Scharniertest: Deckel hält, kein Spalt")
+	await _shot_nb_welt("9_4_04_test")
+	f.pc_alt(null)
+	await wait(0.6)
+	f.save_doc({"fa": true, "befund": gm, "sicher": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.4", r["medal"])
+	if mode == "shot":
+		await _shot("9_4_05_ergebnis")
+	_finish()

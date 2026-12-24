@@ -153,12 +153,16 @@ const KATALOG := [
 	{"id": "7.6", "kapitel": 7, "titel": "„Server schreibt plötzlich langsam“", "richtzeit": 30, "spielbar": true},
 	{"id": "7.7", "kapitel": 7, "titel": "„USV piept – Batterie ersetzen“", "richtzeit": 15, "spielbar": true},
 	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
+	{"id": "9.1", "kapitel": 9, "titel": "„Akku hält nicht mehr, Touchpad klemmt“", "richtzeit": 30, "spielbar": true},
+	{"id": "9.2", "kapitel": 9, "titel": "„Tastatur geht gar nicht mehr“", "richtzeit": 25, "spielbar": true},
+	{"id": "9.3", "kapitel": 9, "titel": "„Display gesprungen“", "richtzeit": 30, "spielbar": true},
+	{"id": "9.4", "kapitel": 9, "titel": "„Display wackelt, links knackt es“", "richtzeit": 20, "spielbar": true},
 ]
 
 const KAPITEL := {1: "Kapitel 1 – Hardware-Grundlagen", 2: "Kapitel 2 – Diagnose & Komponententausch", 3: "Kapitel 3 – Betriebssystem & Software",
 	4: "Kapitel 4 – Benutzer & Domäne (Administration)",
 	5: "Kapitel 5 – Netzwerk-Fehlersuche", 6: "Kapitel 6 – Peripherie & Arbeitsplatz",
-	7: "Kapitel 7 – Server"}
+	7: "Kapitel 7 – Server", 9: "Kapitel 9 – Notebook-Reparatur"}
 const RANG := {"keine": 0, "bronze": 1, "silber": 2, "gold": 3}
 
 ## Speicherort; Tests setzen einen eigenen Pfad, damit der echte Spielstand unberührt bleibt.

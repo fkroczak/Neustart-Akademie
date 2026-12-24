@@ -26,6 +26,7 @@ var _prompt: Label
 var _leiste: HBoxContainer
 var _knoepfe: Dictionary = {}
 var _maus := Vector2(-1, -1)
+var _leiste_ids := ""
 
 
 ## Ansicht für ein Ziel öffnen. Liefert die Ansicht (für Tests).
@@ -176,6 +177,13 @@ func _markieren(t: Interactable, an: bool) -> void:
 func aktualisieren() -> void:
 	if _status == null:
 		return
+	if _ids() != _leiste_ids:
+		_leiste_fuellen()
+		var da := false
+		for w in ziel.fein_werkzeuge():
+			da = da or str(w["id"]) == werkzeug
+		if not da:
+			werkzeug = str(ziel.fein_werkzeuge()[0]["id"]) if not ziel.fein_werkzeuge().is_empty() else ""
 	_titel.text = ziel.fein_titel()
 	_status.text = ziel.fein_status()
 	if hover != null and is_instance_valid(hover):
@@ -214,6 +222,24 @@ func _aufbauen() -> void:
 	_leiste.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_leiste.add_theme_constant_override("separation", 8)
 	add_child(_leiste)
+	_leiste_fuellen()
+
+	_prompt = _text(17)
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_prompt.add_theme_color_override("font_outline_color", Color.BLACK)
+	_prompt.add_theme_constant_override("outline_size", 6)
+	_prompt.visible = false
+	add_child(_prompt)
+
+
+## Werkzeugleiste aus fein_werkzeuge() aufbauen; aktualisieren() baut sie neu, wenn sich die Auswahl ändert
+## (z. B. ein Ersatzteil aus dem Karton kommt dazu).
+func _leiste_fuellen() -> void:
+	for c in _leiste.get_children():
+		_leiste.remove_child(c)
+		c.queue_free()
+	_knoepfe.clear()
+	_leiste_ids = _ids()
 	var i := 1
 	for w in ziel.fein_werkzeuge():
 		var b := Button.new()
@@ -234,13 +260,15 @@ func _aufbauen() -> void:
 	zur.focus_mode = Control.FOCUS_NONE
 	zur.pressed.connect(schliessen)
 	_leiste.add_child(zur)
+	for k in _knoepfe:
+		_knoepfe[k].button_pressed = k == werkzeug
 
-	_prompt = _text(17)
-	_prompt.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_prompt.add_theme_color_override("font_outline_color", Color.BLACK)
-	_prompt.add_theme_constant_override("outline_size", 6)
-	_prompt.visible = false
-	add_child(_prompt)
+
+func _ids() -> String:
+	var l: Array = []
+	for w in ziel.fein_werkzeuge():
+		l.append("%s=%s" % [w["id"], w["name"]])
+	return ",".join(l)
 
 
 func _text(groesse: int, farbe := Color.WHITE) -> Label:
