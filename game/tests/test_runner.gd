@@ -19884,6 +19884,11 @@ func _run710() -> void:
 	check(not raum.alarm() and not f.srv.temperatur_warnung(), "Nach 8 min: Zuluft %.1f °C unter dem Grenzwert" % raum.zuluft_he(38))
 	f.web()
 	check(f.gegenprobe and _dialog_hat("in Ordnung"), "Umgebungsmonitor: wieder in Ordnung")
+	var steigt := true
+	for j in range(1, raum.verlauf.size()):
+		if raum.verlauf[j][0] <= raum.verlauf[j - 1][0]:
+			steigt = false
+	check(steigt and raum.verlauf.size() >= 8, "Verlauf: Zeitstempel steigen je Minute")
 	if gm:
 		check(_bmc_knopf76("E-Mail") and raum.mail_alarm, "E-Mail-Benachrichtigung aktiviert")
 	if mode == "shot":

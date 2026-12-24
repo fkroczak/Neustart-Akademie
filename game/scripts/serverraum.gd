@@ -32,6 +32,7 @@ var _tuer_scharnier: Node3D
 var _monitor_anzeige: Label3D
 var _sensor_led: MeshInstance3D
 var _t_verlauf := 0.0
+var uhr := 0.0                  ## Sekunden seit Arbeitsbeginn (folgt Fall1.game_time)
 var _anz_key := ""
 
 
@@ -62,17 +63,36 @@ func _exit_tree() -> void:
 # ---------------------------------------------------------------- Temperatur
 
 func _process(delta: float) -> void:
-	schritt(delta * Game.speed)
+	if Game.fall and not Game.fall.finished:
+		_nachziehen()
+	else:
+		schritt(delta * Game.speed)
+
+
+## Folgt der Spielzeit des Falls: auch Handgriffe, die Zeit kosten (Filter reinigen),
+## lassen den Raum weiter warm werden oder abkühlen. Große Sprünge in 10-s-Schritten.
+func _nachziehen() -> void:
+	var dt: float = Game.fall.game_time - uhr
+	if dt < 0.0:                 # neuer Fall: Uhr beginnt von vorn
+		uhr = Game.fall.game_time
+		_t_verlauf = 0.0
+		return
+	while dt > 10.0:
+		schritt(10.0)
+		dt -= 10.0
+	if dt > 0.0:
+		schritt(dt)
 
 
 func schritt(dt: float) -> void:
 	klima.schritt(dt)
 	var z := klima.ziel() + (0.6 if verkeilt else 0.0)
 	raum += (z - raum) * (1.0 - exp(-dt / TAU))
+	uhr += dt
 	_t_verlauf += dt
 	if _t_verlauf >= 60.0:
 		_t_verlauf = 0.0
-		verlauf.append([Game.fall.game_time if Game.fall else 0.0, zuluft_he(38)])
+		verlauf.append([uhr, zuluft_he(38)])
 		if verlauf.size() > 30:
 			verlauf.pop_front()
 	_anzeige()
@@ -80,8 +100,10 @@ func schritt(dt: float) -> void:
 
 ## Spielzeit vorspulen (Tests): Temperatur in 10-s-Schritten weiterrechnen.
 func vorspulen(sek: float) -> void:
-	if Game.fall:
+	if Game.fall and not Game.fall.finished:
 		Game.fall.add_time(sek)
+		_nachziehen()
+		return
 	var t := 0.0
 	while t < sek:
 		schritt(10.0)
@@ -118,7 +140,7 @@ func web_text() -> String:
 	t += "Sensor 3 Abluft hinten: %.1f °C · Luftfeuchte 41 %%\n" % abluft()
 	t += "Status: %s\n" % ("ALARM – Zuluft über dem Grenzwert" if alarm() else "in Ordnung")
 	t += "E-Mail-Benachrichtigung: %s\n\n" % ("an werkstatt@neustart-akademie.example" if mail_alarm else "deaktiviert")
-	t += "Verlauf Zuluft oben (je Minute)\n"
+	t += "Verlauf Zuluft oben (je Minute, Arbeitszeit)\n"
 	if verlauf.is_empty():
 		t += "(noch keine Messwerte seit Arbeitsbeginn)\n"
 	else:
