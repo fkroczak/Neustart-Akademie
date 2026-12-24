@@ -315,8 +315,12 @@ func _ready() -> void:
 		_run620.call_deferred()
 	elif Game.auftrag == "3.40":
 		_run340.call_deferred()
+	elif Game.auftrag == "3.41":
+		_run341.call_deferred()
 	elif Game.auftrag == "4.63":
 		_run463.call_deferred()
+	elif Game.auftrag == "4.64":
+		_run464.call_deferred()
 	elif Game.auftrag == "5.30":
 		_run530.call_deferred()
 	elif Game.auftrag == "6.21":
@@ -22422,6 +22426,195 @@ func _run621() -> void:
 
 func _check_fortschritt621(medal: String) -> void:
 	check(Auftraege.medaille("6.21") == medal, "Fortschritt gespeichert: 6.21 = %s (%s)" % [medal, Auftraege.medaille("6.21")])
+
+
+func _run464() -> void:
+	await wait(0.3)
+	var f: Fall464 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall464 and not f.mitglied("a.fuchs") and f.mitglied("s.lorenz"), "Auftrag 4.64: a.fuchs fehlt in Alle Mitarbeiter")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.testmail()
+	check("Nichts angekommen" in f.last_line, "Testmail vorher: nichts angekommen")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("Connect-MgGraph" in await _cmd23(bs, fos, "powershell Get-MgGroup"), "Ohne Verbindung: Connect-MgGraph verlangt")
+	await _cmd23(bs, fos, "powershell Connect-MgGraph -Scopes Group.Read.All,User.ReadWrite.All")
+	var g: String = await _cmd23(bs, fos, "powershell Get-MgGroup -Filter \"displayName eq 'Alle Mitarbeiter'\" -Property GroupTypes,MembershipRule,MembershipRuleProcessingState")
+	check("DynamicMembership" in g and f.befund_gruppe, "Get-MgGroup: dynamische Gruppe")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_64_01_gruppe")
+	var m: String = await _cmd23(bs, fos, "powershell Get-MgGroupMember -GroupId " + Fall464.GRUPPE_ID)
+	check("Sabine Lorenz" in m and not "Anna Fuchs" in m, "Mitglieder: Frau Fuchs fehlt")
+	check("Insufficient" in await _cmd23(bs, fos, "powershell New-MgGroupMember -GroupId %s -DirectoryObjectId a.fuchs" % Fall464.GRUPPE_ID) and f.hand_versucht, "Von Hand hinzufügen: abgelehnt")
+	await _cmd23(bs, fos, "powershell Get-MgUser -UserId a.fuchs@kanzlei-berg.de -Property DisplayName,CompanyName,Department,AccountEnabled,UserType")
+	check(f.befund_attr, "a.fuchs: CompanyName leer")
+	await _cmd23(bs, fos, "powershell Get-MgUser -UserId s.lorenz@kanzlei-berg.de -Property DisplayName,CompanyName,Department,AccountEnabled,UserType")
+	check(f.befund_vergleich, "Vergleich mit s.lorenz")
+	if mode == "shot":
+		await _os_bild(fos, "4_64_02_vergleich")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Update-MgGroup -GroupId %s -MembershipRule \"(user.accountEnabled -eq true)\"" % Fall464.GRUPPE_ID)
+		check(f.weich and f.malus.size() == 1, "Regel aufgeweicht: Abzug")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.warten()
+		f.testmail()
+		check(f.mitglied("a.fuchs") and f.mitglied("stb.krueger") and "Steuerberater" in f.last_line, "Weiche Regel: Gast wird Mitglied")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Regel aufgeweicht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt464("bronze")
+		_finish()
+		return
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "hand": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Nichts geändert, falsche Angabe: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt464("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell Update-MgUser -UserId a.fuchs@kanzlei-berg.de -CompanyName \"Kanzlei Berg\"")
+	check(f._behoben() and str(f.firma["a.fuchs"]) == "Kanzlei Berg", "Firmenname eingetragen (%s)" % f.firma["a.fuchs"])
+	check("Verarbeitung" in await _cmd23(bs, fos, "powershell Get-MgGroup -Filter \"displayName eq 'Alle Mitarbeiter'\" -Property MembershipRule") and not f.mitglied("a.fuchs"), "Verarbeitung läuft noch")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.talk_customer()
+	f.testmail()
+	check(not f.test_ok, "Sofort getestet: noch nicht angekommen")
+	f.warten()
+	f.testmail()
+	check(f.test_ok and f.mitglied("a.fuchs") and not f.mitglied("stb.krueger") and not f.mitglied("svc.scan"), "Nach der Verarbeitung: Testmail kommt an, Gast und Dienstkonto bleiben draußen")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.64: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt464(r["medal"])
+	if mode == "shot":
+		await _shot("4_64_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt464(medal: String) -> void:
+	check(Auftraege.medaille("4.64") == medal, "Fortschritt gespeichert: 4.64 = %s (%s)" % [medal, Auftraege.medaille("4.64")])
+
+
+func _run341() -> void:
+	await wait(0.3)
+	var f: Fall341 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall341 and f.aktiv == "oem23.inf" and not f.policy, "Auftrag 3.41: generischer Treiber aktiv")
+	for q in Fall341.FRAGEN_341:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("antwortet nicht" in await _cmd23(bs, fos, "krondiag /messen") and f.befund_fehler, "krondiag /messen: Fehler")
+	check("oem23.inf" in await _cmd23(bs, fos, "pnputil /enum-devices /connected") and f.befund_dev, "Gerät nutzt oem23.inf")
+	var t1: String = await _cmd23(bs, fos, "pnputil /enum-drivers")
+	check("oem17.inf" in t1 and "1.9.0.0" in t1 and f.befund_store, "Treiberspeicher: zwei Pakete")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_41_01_treiber")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "pnputil /add-driver C:\\Treiber\\kronmess\\kronmess.inf /install")
+		check(f.aktiv == "oem17.inf" and "Messung abgeschlossen" in await _cmd23(bs, fos, "krondiag /messen"), "Nur neu installiert: Messung geht")
+		await _neustart341(bs, fos)
+		check(f.aktiv == "oem23.inf", "Nach dem Neustart wieder 1.9")
+		await _cmd23(bs, fos, "pnputil /add-driver C:\\Treiber\\kronmess\\kronmess.inf /install")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Richtlinie: Bronze (%s)" % rb["medal"])
+		_check_fortschritt341("bronze")
+		_finish()
+		return
+	if mode == "keine":
+		await _cmd23(bs, fos, "sc config wuauserv start= disabled")
+		check(f.dienst_aus and f.malus.size() == 1, "Falle: Update-Dienst deaktiviert")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Dienst aus, Treiber 1.9: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt341("keine")
+		_finish()
+		return
+	check("nicht gefunden" in await _cmd23(bs, fos, "reg query HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate"), "Richtlinie fehlt")
+	await _cmd23(bs, fos, "reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate /v ExcludeWUDriversInQualityUpdate /t REG_DWORD /d 1 /f")
+	check(f.policy, "Richtlinie gesetzt")
+	check("installiert" in await _cmd23(bs, fos, "pnputil /delete-driver oem23.inf") and "oem23.inf" in f.store, "Ohne /uninstall: in Verwendung")
+	await _cmd23(bs, fos, "pnputil /delete-driver oem23.inf /uninstall")
+	check(not "oem23.inf" in f.store and f.aktiv == "oem17.inf" and f._behoben(), "oem23.inf entfernt, 2.4 aktiv")
+	check("Messung abgeschlossen" in await _cmd23(bs, fos, "krondiag /messen") and f.test_ok, "Messung erfolgreich")
+	await _neustart341(bs, fos)
+	check(f.aktiv == "oem17.inf" and not "oem23.inf" in f.store, "Nach dem Neustart bleibt 2.4")
+	await _cmd23(bs, fos, "krondiag /messen")
+	check(f.gegenprobe, "Gegenprobe nach Neustart")
+	if mode == "shot":
+		await _os_bild(fos, "3_41_02_messung")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.41: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt341(r["medal"])
+	if mode == "shot":
+		await _shot("3_41_03_ergebnis")
+	_finish()
+
+
+func _neustart341(bs: Bildschirmmodus, fos: FensterOS) -> void:
+	fos.ausfuehren("shutdown /r /t 0")
+	var w := 0.0
+	while Game.pc.state == OfficePC.S.RUNNING and w < 20.0:
+		await get_tree().process_frame
+		w += get_process_delta_time()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Neustart bis zum Desktop")
+	await wait(1.0)
+	if not bs.aktiv:
+		Game.fall.on_monitor_click(Game.benches[1].monitor)
+	await _fenster_schliessen32(fos)
+
+
+func _check_fortschritt341(medal: String) -> void:
+	check(Auftraege.medaille("3.41") == medal, "Fortschritt gespeichert: 3.41 = %s (%s)" % [medal, Auftraege.medaille("3.41")])
 
 
 func _run529() -> void:
