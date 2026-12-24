@@ -208,6 +208,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall341.new()
 		"3.42":
 			return Fall342.new()
+		"3.43":
+			return Fall343.new()
 		"4.1":
 			return Fall41.new()
 		"4.2":
@@ -314,6 +316,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall531.new()
 		"5.32":
 			return Fall532.new()
+		"5.33":
+			return Fall533.new()
 		"5.4":
 			return Fall54.new()
 		"6.1":
@@ -416,6 +420,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall464.new()
 		"4.65":
 			return Fall465.new()
+		"4.66":
+			return Fall466.new()
 		"6.9":
 			return Fall69.new()
 		"6.10":
@@ -446,6 +452,8 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall622.new()
 		"6.23":
 			return Fall623.new()
+		"6.24":
+			return Fall624.new()
 		"7.1":
 			return Fall71.new()
 		"7.2":
