@@ -307,6 +307,10 @@ func _ready() -> void:
 		_run529.call_deferred()
 	elif Game.auftrag == "6.20":
 		_run620.call_deferred()
+	elif Game.auftrag == "3.40":
+		_run340.call_deferred()
+	elif Game.auftrag == "4.63":
+		_run463.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22085,6 +22089,167 @@ func _run528() -> void:
 
 func _check_fortschritt528(medal: String) -> void:
 	check(Auftraege.medaille("5.28") == medal, "Fortschritt gespeichert: 5.28 = %s (%s)" % [medal, Auftraege.medaille("5.28")])
+
+
+func _run340() -> void:
+	await wait(0.3)
+	var f: Fall340 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall340 and not f.besitz_top and not f.kopiert, "Auftrag 3.40: Altdaten gesperrt")
+	for q in Fall340.FRAGEN_340:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "wohin"]:
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check("Zugriff verweigert" in await _cmd23(bs, fos, "dir D:\\Altdaten") and f.verweigert, "dir D:\\Altdaten: Zugriff verweigert")
+	check("Zugriff verweigert" in await _cmd23(bs, fos, "icacls D:\\Altdaten"), "icacls ohne Besitz: verweigert")
+	if gm:
+		var t0: String = await _cmd23(bs, fos, "dir D:\\ /q")
+		check(Fall340.SID_ALT in t0 and f.befund, "dir /q: Besitzer ist eine unbekannte SID")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "3_40_01_besitzer")
+	if mode == "keine":
+		await _cmd23(bs, fos, "takeown /f D:\\Altdaten")
+		await _cmd23(bs, fos, "icacls D:\\Altdaten /grant Administratoren:F")
+		check(f.recht_top and not f.recht_alle, "Nur oberster Ordner")
+		bs.verlassen()
+		f.save_doc({"fa": true, "defekt": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nicht kopiert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt340("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "takeown /f D:\\Altdaten /r")
+		check(f.besitz_top and not f.besitz_alle, "takeown /r ohne /d j: Unterordner übersprungen")
+		var tb: String = await _cmd23(bs, fos, "icacls D:\\Altdaten /grant Jeder:F /t")
+		check(f.jeder and "nicht verarbeitet" in tb and f.malus.size() == 1, "Falle: Jeder:F, Unterordner verweigert")
+		var tk: String = await _cmd23(bs, fos, "robocopy D:\\Altdaten \\\\fs01\\daten\\altpc /e")
+		check(f.teil and not f.kopiert and "FEHLER 5" in tk, "robocopy: nur Teilkopie")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Teilkopie: Bronze (%s)" % rb["medal"])
+		_check_fortschritt340("bronze")
+		_finish()
+		return
+	check("ERFOLGREICH" in await _cmd23(bs, fos, "takeown /f D:\\Altdaten /r /d j") and f.besitz_alle, "takeown /r /d j: Besitz rekursiv")
+	check("Ungültiger" in await _cmd23(bs, fos, "icacls D:\\Altdaten /grant Hausmeister:F /t"), "Unbekanntes Konto: Fehler")
+	var t2: String = await _cmd23(bs, fos, "icacls D:\\Altdaten /grant Administratoren:F /t")
+	check(f.recht_alle and "312 Dateien erfolgreich" in t2, "icacls /grant /t: alle Objekte")
+	if mode == "shot":
+		await _os_bild(fos, "3_40_02_icacls")
+	check("Angebote" in await _cmd23(bs, fos, "dir D:\\Altdaten"), "dir: Inhalt sichtbar")
+	check("FEHLER 53" in await _cmd23(bs, fos, "robocopy D:\\Altdaten \\\\fs01\\daten\\alt /e"), "Falsches Ziel: Fehler 53")
+	var t3: String = await _cmd23(bs, fos, "robocopy D:\\Altdaten \\\\fs01\\daten\\altpc /e")
+	check(f.kopiert and "310" in t3, "robocopy: 310 Dateien, 0 Fehler")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.40: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt340(r["medal"])
+	if mode == "shot":
+		await _shot("3_40_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt340(medal: String) -> void:
+	check(Auftraege.medaille("3.40") == medal, "Fortschritt gespeichert: 3.40 = %s (%s)" % [medal, Auftraege.medaille("3.40")])
+
+
+func _run463() -> void:
+	await wait(0.3)
+	var f: Fall463 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var ps := "powershell Search-ADAccount -AccountInactive -TimeSpan 90 -ComputersOnly"
+	var ziel := " | Move-ADObject -TargetPath \"OU=Ausgemustert,DC=kanzlei-berg,DC=local\""
+	check(f is Fall463 and f.geraete["NB-AYDIN-01"]["aktiv"] and f.geraete["NB-AYDIN-01"]["schluessel"], "Auftrag 4.63: alte Computer aktiv")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, ps)
+	check("NB-AYDIN-01" in t0 and "NB-SOMMER-01" in t0 and not "NB-KAISER-01" in t0 and f.befund, "Search-ADAccount: vier inaktive Computer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_63_01_inaktiv")
+	if mode == "keine":
+		f.ask_question("loeschen")
+		check("Blattobjekt" in await _cmd23(bs, fos, "powershell Remove-ADComputer -Identity NB-AYDIN-01"), "Remove-ADComputer: Unterobjekte")
+		await _cmd23(bs, fos, "powershell Remove-ADObject -Identity \"CN=NB-AYDIN-01,OU=Computer,DC=kanzlei-berg,DC=local\" -Recursive")
+		check("NB-AYDIN-01" in f.schluessel_weg and f.geraete["NB-AYDIN-01"]["weg"], "Falle: Schlüssel mit gelöscht")
+		bs.verlassen()
+		f.save_doc({"fa": true, "geloescht": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine", "Gelöscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt463("keine")
+		_finish()
+		return
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "powershell Get-ADObject -Filter \"objectClass -eq 'msFVE-RecoveryInformation'\" -SearchBase \"CN=NB-AYDIN-01,OU=Computer,DC=kanzlei-berg,DC=local\"")
+		check("msFVE-RecoveryInformation" in t1 and f.befund_schluessel, "Wiederherstellungsschlüssel von NB-AYDIN-01 gefunden")
+		if mode == "shot":
+			await _os_bild(fos, "4_63_02_schluessel")
+	check("mit $" in await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity NB-AYDIN-01"), "Ohne $: nicht gefunden, Hinweis")
+	for n in Fall463.SOLL_AUS:
+		await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity %s$" % n)
+	check(f._aus(), "Drei ausgemusterte Computer deaktiviert")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Disable-ADAccount -Identity NB-SOMMER-01$")
+		check(f.sommer_aus and f.malus.size() == 1, "Falle: NB-SOMMER-01 deaktiviert")
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nicht verschoben, Sommer aus: Bronze (%s)" % rb["medal"])
+		_check_fortschritt463("bronze")
+		_finish()
+		return
+	for n in Fall463.SOLL_AUS:
+		await _cmd23(bs, fos, "powershell Get-ADComputer " + n + ziel)
+	check(f._soll() and f.malus.is_empty(), "Verschoben nach OU Ausgemustert")
+	var t2: String = await _cmd23(bs, fos, ps)
+	check(f.test_ok and "OU=Ausgemustert" in await _cmd23(bs, fos, "powershell Get-ADComputer NB-AYDIN-01"), "Test: Search-ADAccount, Gerät in Ausgemustert")
+	check("False" in t2, "Liste zeigt Enabled False")
+	if mode == "shot":
+		await _os_bild(fos, "4_63_03_danach")
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.63: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt463(r["medal"])
+	if mode == "shot":
+		await _shot("4_63_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt463(medal: String) -> void:
+	check(Auftraege.medaille("4.63") == medal, "Fortschritt gespeichert: 4.63 = %s (%s)" % [medal, Auftraege.medaille("4.63")])
 
 
 func _run529() -> void:
