@@ -297,6 +297,10 @@ func _ready() -> void:
 		_run527.call_deferred()
 	elif Game.auftrag == "6.18":
 		_run618.call_deferred()
+	elif Game.auftrag == "3.38":
+		_run338.call_deferred()
+	elif Game.auftrag == "4.61":
+		_run461.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -21813,6 +21817,172 @@ func _run618() -> void:
 
 func _check_fortschritt618(medal: String) -> void:
 	check(Auftraege.medaille("6.18") == medal, "Fortschritt gespeichert: 6.18 = %s (%s)" % [medal, Auftraege.medaille("6.18")])
+
+
+func _run338() -> void:
+	await wait(0.3)
+	var f: Fall338 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall338 and f.standby_ac == 900 and f._schlaeft_ein(), "Auftrag 3.38: Standby nach 15 Minuten")
+	for q in Fall338.FRAGEN_338:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "type C:\\Sicherung\\robocopy.log")
+	check("FEHLER 64" in t0 and "22:15" in t0 and f.befund_log, "robocopy.log: Abbruch 22:15")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_38_01_log")
+	check("42" in await _cmd23(bs, fos, "powershell Get-WinEvent -LogName System -MaxEvents 20") and f.befund_event, "Kernel-Power 42")
+	check("0x00000384" in await _cmd23(bs, fos, "powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE") and f.befund_pwr, "STANDBYIDLE AC 900 s")
+	if mode == "shot":
+		await _os_bild(fos, "3_38_02_powercfg")
+	check("Keine" in await _cmd23(bs, fos, "powercfg /requests"), "powercfg /requests: nichts hält wach")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powercfg /change standby-timeout-ac 60")
+		check("erneut ab" in await _cmd23(bs, fos, "schtasks /run /tn \"Sicherung Werkstatt\"") and not f.test_lauf, "60 Minuten reichen nicht")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Standby 60 min: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt338("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powercfg /setactive SCHEME_MIN")
+		check(f.plan == "Höchstleistung" and not f._schlaeft_ein() and not f._behoben(), "Höchstleistung: schläft nicht, aber nicht sauber")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Höchstleistung: Bronze (%s)" % rb["medal"])
+		_check_fortschritt338("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powercfg /change standby-timeout-ac 0")
+	check(f._behoben(), "Standby im Netzbetrieb: nie")
+	check("0x00000000" in await _cmd23(bs, fos, "powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE"), "powercfg zeigt 0")
+	await _cmd23(bs, fos, "schtasks /run /tn \"Sicherung Werkstatt\"")
+	check(f.test_lauf, "Testlauf gestartet")
+	check("Beendet: nach" in await _cmd23(bs, fos, "type C:\\Sicherung\\robocopy.log") and f.test_ok, "Protokoll: ohne Fehler beendet")
+	if mode == "shot":
+		await _os_bild(fos, "3_38_03_testlauf")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.38: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt338(r["medal"])
+	if mode == "shot":
+		await _shot("3_38_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt338(medal: String) -> void:
+	check(Auftraege.medaille("3.38") == medal, "Fortschritt gespeichert: 3.38 = %s (%s)" % [medal, Auftraege.medaille("3.38")])
+
+
+func _run461() -> void:
+	await wait(0.3)
+	var f: Fall461 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var std: String = Fall461.SKU["STANDARD"][0]
+	var bas: String = Fall461.SKU["BASIC"][0]
+	check(f is Fall461 and f.lic["j.berger"] == ["BASIC"] and f.belegt("STANDARD") == 12, "Auftrag 4.61: Basic, Standard voll")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	f.word_test()
+	check("Nicht lizenziert" in f.last_line, "Word: nicht lizenziert")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	check("Connect-MgGraph" in await _cmd23(bs, fos, "powershell Get-MgSubscribedSku"), "Ohne Verbindung: Connect-MgGraph verlangt")
+	await _cmd23(bs, fos, "powershell Connect-MgGraph -Scopes User.ReadWrite.All")
+	check("WOLKE365_BASIC" in await _cmd23(bs, fos, "powershell Get-MgUserLicenseDetail -UserId j.berger@kanzlei-berg.de") and f.befund_user, "j.berger: Basic")
+	var t1: String = await _cmd23(bs, fos, "powershell Get-MgSubscribedSku")
+	check("WOLKE365_STANDARD" in t1 and f.befund_sku, "Get-MgSubscribedSku")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_61_01_sku")
+	var zu := "powershell Set-MgUserLicense -UserId j.berger@kanzlei-berg.de -AddLicenses @{SkuId=\"%s\"} -RemoveLicenses @(\"%s\")" % [std, bas]
+	check("no available licenses" in await _cmd23(bs, fos, zu), "Standard voll: Fehler")
+	if mode == "keine":
+		await _cmd23(bs, fos, "powershell Set-MgUserLicense -UserId t.kaiser@kanzlei-berg.de -AddLicenses @() -RemoveLicenses @(\"%s\")" % std)
+		await _cmd23(bs, fos, zu)
+		check(f.kaiser_entzogen and f.lic["j.berger"] == ["STANDARD"] and f.malus.size() == 1, "Falle: Lizenz von t.kaiser")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "kaiser": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].is_empty(), "Kollegen entzogen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt461("keine")
+		_finish()
+		return
+	check("p.hahn" in await _cmd23(bs, fos, "powershell Get-MgUser -Filter \"accountEnabled eq false\" -Property DisplayName,AssignedLicenses") and f.befund_frei, "Gesperrtes Konto p.hahn mit Lizenz")
+	await _cmd23(bs, fos, "powershell Set-MgUserLicense -UserId p.hahn@kanzlei-berg.de -AddLicenses @() -RemoveLicenses @(\"%s\")" % std)
+	check(f.belegt("STANDARD") == 11, "Eine Standard-Lizenz frei")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Set-MgUserLicense -UserId j.berger@kanzlei-berg.de -AddLicenses @{SkuId=\"%s\"} -RemoveLicenses @()" % std)
+		check(f.lic["j.berger"].size() == 2 and not f._behoben(), "Beide Lizenzen")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Doppelt lizenziert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt461("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, zu)
+	check(f._behoben(), "j.berger: nur Standard")
+	check("WOLKE365_STANDARD" in await _cmd23(bs, fos, "powershell Get-MgUserLicenseDetail -UserId j.berger@kanzlei-berg.de"), "Lizenzdetails: Standard")
+	if mode == "shot":
+		await _os_bild(fos, "4_61_02_lizenz")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	Game.hud.show_help(false)
+	f.talk_customer()
+	f.word_test()
+	check(f.test_ok, "Word aktiviert")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.61: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt461(r["medal"])
+	if mode == "shot":
+		await _shot("4_61_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt461(medal: String) -> void:
+	check(Auftraege.medaille("4.61") == medal, "Fortschritt gespeichert: 4.61 = %s (%s)" % [medal, Auftraege.medaille("4.61")])
 
 
 # ---------------------------------------------------------------- Serverraum (Rack 02), Aufträge 7.8 – 7.10
