@@ -177,7 +177,7 @@ static func _quadrat(w: float, h: float) -> Vector2:
 
 
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	for v in [a, b, c, a, c, d]:
+	for v in [a, c, b, a, d, c]:
 		st.add_vertex(v)
 
 
