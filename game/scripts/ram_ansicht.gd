@@ -42,8 +42,8 @@ func _ready() -> void:
 			var key: String = "%s:%s" % [sn, ende]
 			klammer_offen[key] = false
 			var k := _teil(Vector3(0.012, 0.008, 0.007), Vector3(_ix + 0.008, MITTE_Y + (ENDE if ende == "oben" else -ENDE), z))
-			Build.box(k, Vector3(0.011, 0.004, 0.0055), Vector3(0.0, 0, 0), Color(0.82, 0.82, 0.8))
-			Build.box(k, Vector3(0.003, 0.007, 0.0055), Vector3(0.0045, (0.002 if ende == "oben" else -0.002), 0), Color(0.82, 0.82, 0.8))
+			Build.box(k, Vector3(0.011, 0.004, 0.0055), Vector3(0.0, 0, 0), Color(0.5, 0.5, 0.5))
+			Build.box(k, Vector3(0.003, 0.007, 0.0055), Vector3(0.0045, (0.002 if ende == "oben" else -0.002), 0), Color(0.5, 0.5, 0.5))
 			var s: String = sn
 			var e: String = ende
 			k.prompt_cb = func(_p): return "Halteklammer %s %s (%s) – [E] %s" % [s, e, "offen" if klammer_offen[s + ":" + e] else "zu", "schließen" if klammer_offen[s + ":" + e] else "öffnen"]

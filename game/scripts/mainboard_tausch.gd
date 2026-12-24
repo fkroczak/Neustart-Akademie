@@ -78,6 +78,7 @@ func baue(p: GamingPC) -> void:
 			c.reparent(_platine)
 			if c is Label3D and (c as Label3D).text == "VALTOR B650 PRO":
 				_typ = c
+	pc.board_schrauben.visible = false
 	_baue_board_click(ix)
 	_baue_m2(ix)
 	_baue_kabel(ix)
