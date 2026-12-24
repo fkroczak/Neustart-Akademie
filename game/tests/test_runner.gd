@@ -327,6 +327,10 @@ func _ready() -> void:
 		_run342.call_deferred()
 	elif Game.auftrag == "4.65":
 		_run465.call_deferred()
+	elif Game.auftrag == "5.32":
+		_run532.call_deferred()
+	elif Game.auftrag == "6.23":
+		_run623.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22951,6 +22955,149 @@ func _run465() -> void:
 
 func _check_fortschritt465(medal: String) -> void:
 	check(Auftraege.medaille("4.65") == medal, "Fortschritt gespeichert: 4.65 = %s (%s)" % [medal, Auftraege.medaille("4.65")])
+
+
+func _run532() -> void:
+	await wait(0.3)
+	var f: Fall532 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall532 and not f._kern_root(), "Auftrag 5.32: fremder Switch ist Root")
+	for q in Fall532.FRAGEN_532:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.kopiertest()
+	check("11 MB/s" in f.last_line and f.befund_kopie, "Kopiertest: 11 MB/s")
+	Game.hud.close_dialog()
+	f.switch_konsole()
+	f._stp()
+	check(f.befund_stp and "BLK" in Game.hud.dialog_text.text, "show spanning-tree: Gi0/24 blockiert")
+	if mode == "shot":
+		await _shot("5_32_01_stp")
+	f._cdp()
+	check(f.befund_root, "show cdp neighbors: HAUPTSWITCH")
+	if mode == "keine":
+		f._stp_aus()
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.kopiertest()
+		check(f.stp_aus and f.malus.size() == 1 and "bricht ab" in f.last_line, "Falle: STP aus, Schleife")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "STP aus: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt532("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.lager_abziehen()
+		f.kopiertest()
+		check(f.lager_ab and "112 MB/s" in f.last_line and not f.test_ok, "Alter Switch abgezogen: schnell, aber Packplätze offline")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Abgezogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt532("bronze")
+		_finish()
+		return
+	f._prio(4096)
+	f._speichern()
+	f._stp()
+	check(f._behoben() and "This bridge is the root" in Game.hud.dialog_text.text, "Werkstatt-Switch ist Root")
+	if mode == "shot":
+		await _shot("5_32_02_root")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.kopiertest()
+	check(f.test_ok and "112 MB/s" in f.last_line, "Kopiertest: 112 MB/s")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.32: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt532(r["medal"])
+	if mode == "shot":
+		await _shot("5_32_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt532(medal: String) -> void:
+	check(Auftraege.medaille("5.32") == medal, "Fortschritt gespeichert: 5.32 = %s (%s)" % [medal, Auftraege.medaille("5.32")])
+
+
+func _run623() -> void:
+	await wait(0.3)
+	var f: Fall623 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall623 and not f._stabil() and f.last_ma() == 1600, "Auftrag 6.23: Hub mit 1,6 A überlastet")
+	for q in Fall623.FRAGEN_623:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.sicherung()
+	check("Überspannung" in f.last_line and f.befund_meldung, "Sicherung: Überspannung am USB-Anschluss")
+	f.aufdrucke()
+	check(f.befund_aufdruck and "900 mA" in f.last_line, "Aufdrucke: Hub 900 mA")
+	if mode == "shot":
+		await _shot("6_23_01_aufdrucke")
+	f.sparen()
+	f.sicherung()
+	check(not f._stabil() and "abgebrochen" in f.last_line, "USB-Energiesparen hilft nicht")
+	if mode == "keine":
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "sparen": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and not r0["false_claims"].is_empty(), "Nur Energiesparen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt623("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.abziehen()
+		f.sicherung()
+		check(f._stabil() and not f._behoben() and not f.test_ok, "Abgezogen: Sicherung läuft, Scanner fehlt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Geräte abgezogen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt623("bronze")
+		_finish()
+		return
+	f.netzteil()
+	f.sicherung()
+	check(f._behoben() and f.test_ok, "Mit Netzteil: Sicherung vollständig")
+	if mode == "shot":
+		await _shot("6_23_02_sicherung")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.23: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt623(r["medal"])
+	if mode == "shot":
+		await _shot("6_23_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt623(medal: String) -> void:
+	check(Auftraege.medaille("6.23") == medal, "Fortschritt gespeichert: 6.23 = %s (%s)" % [medal, Auftraege.medaille("6.23")])
 
 
 func _run529() -> void:
