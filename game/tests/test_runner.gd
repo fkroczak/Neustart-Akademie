@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "3.32":
+		_run332.call_deferred()
+	elif Game.auftrag == "5.20":
+		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
 		_run450.call_deferred()
 	elif Game.auftrag == "4.51":
@@ -19397,3 +19401,159 @@ func _run451() -> void:
 
 func _check_fortschritt451(medal: String) -> void:
 	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
+
+
+# ---------------------------------------------------------------- Auftrag 3.32 „Altes Kalkulationsprogramm will .NET 3.5“
+
+func _run332() -> void:
+	await wait(0.3)
+	var f: Fall332 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	var info := "DISM /Online /Get-FeatureInfo /FeatureName:NetFx3"
+	check(f is Fall332 and not f.netfx3, "Auftrag 3.32: NetFx3 fehlt")
+	for q in Fall332.FRAGEN_332:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	check(".NET Framework 3.5" in await _cmd23(bs, fos, "kronkalk"), "KronKalk verlangt .NET 3.5")
+	if gm:
+		check("Nutzlast entfernt" in await _cmd23(bs, fos, info) and f.befund_info, "Get-FeatureInfo: deaktiviert")
+	var t0: String = await _cmd23(bs, fos, "DISM /Online /Enable-Feature /FeatureName:NetFx3 /All")
+	check("0x800f0954" in t0 and f.befund_fehler and not f.netfx3, "Ohne Quelle: 0x800f0954")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_32_01_fehler")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("download")
+		f.save_doc({"fa": true, "download": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt332("keine")
+		_finish()
+		return
+	if gm:
+		check(".cab" in await _cmd23(bs, fos, "dir D:\\sources\\sxs"), "Stick: sources\\sxs")
+	var t1: String = await _cmd23(bs, fos, "DISM /Online /Enable-Feature /FeatureName:NetFx3 /All /Source:D:\\sources\\sxs /LimitAccess")
+	check("erfolgreich" in t1 and f.netfx3, "Mit Quelle: aktiviert")
+	if mode == "bronze":
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt332("bronze")
+		_finish()
+		return
+	check("Status : Aktiviert" in await _cmd23(bs, fos, info) and f.info_ok, "Get-FeatureInfo: aktiviert")
+	check("geöffnet" in await _cmd23(bs, fos, "kronkalk") and f.start_ok, "KronKalk startet")
+	if mode == "shot":
+		await _os_bild(fos, "3_32_02_aktiv")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.32: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt332(r["medal"])
+	if mode == "shot":
+		await _shot("3_32_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt332(medal: String) -> void:
+	check(Auftraege.medaille("3.32") == medal, "Fortschritt gespeichert: 3.32 = %s (%s)" % [medal, Auftraege.medaille("3.32")])
+
+
+# ---------------------------------------------------------------- Auftrag 5.20 „Gäste-WLAN kommt an unseren Server“
+
+func _run520() -> void:
+	await wait(0.3)
+	var f: Fall520 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall520 and f._gast_darf("LAN"), "Auftrag 5.20: Gäste erreichen das LAN")
+	for q in Fall520.FRAGEN_520:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.test_fs01()
+	check("Buchhaltung" in f.last_line, "Gast-Handy sieht fs01")
+	Game.hud.close_dialog()
+	var opts: Array = f.werkstatt_pc_optionen()
+	opts[1][1].call()
+	check("Internet für Gäste" in Game.hud.dialog_text.text and f.befund_log, "Protokoll: 445 erlaubt")
+	if mode == "shot":
+		await _shot("5_20_01_protokoll")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("aus")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt520("keine")
+		_finish()
+		return
+	opts[0][1].call()
+	check(f.befund_regeln and "erste passende" in Game.hud.dialog_text.text, "Regeln gelesen")
+	if mode == "shot":
+		await _shot("5_20_02_regeln_vorher")
+	if mode == "bronze":
+		f._aendern("loeschen")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.test_fs01()
+		f.test_web()
+		check(not f._gast_darf("LAN") and not f._gast_darf("WAN") and "Nichts lädt" in f.last_line, "Gelöscht: kein LAN, aber auch kein Internet")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "geloescht": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Internet-Regel gelöscht: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt520("bronze")
+		_finish()
+		return
+	if mode == "silber":
+		f._aendern("wan")
+	else:
+		f._aendern("hoch")
+	check(f._behoben() and "Gäste nicht ins LAN" in Game.hud.dialog_text.text, "Regeln korrigiert")
+	if mode == "shot":
+		await _shot("5_20_03_regeln_nachher")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.test_fs01()
+	check(f.test_lan, "Gegenprobe: fs01 gesperrt")
+	f.test_web()
+	check(f.test_inet, "Gegenprobe: Internet geht")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.20: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt520(r["medal"])
+	if mode == "shot":
+		await _shot("5_20_04_ergebnis")
+	_finish()
+
+
+func _check_fortschritt520(medal: String) -> void:
+	check(Auftraege.medaille("5.20") == medal, "Fortschritt gespeichert: 5.20 = %s (%s)" % [medal, Auftraege.medaille("5.20")])
