@@ -237,6 +237,10 @@ func _ready() -> void:
 		_run440.call_deferred()
 	elif Game.auftrag == "6.15":
 		_run615.call_deferred()
+	elif Game.auftrag == "4.50":
+		_run450.call_deferred()
+	elif Game.auftrag == "4.51":
+		_run451.call_deferred()
 	elif Game.auftrag == "3.31":
 		_run331.call_deferred()
 	elif Game.auftrag == "5.19":
@@ -19239,3 +19243,157 @@ func _run331() -> void:
 
 func _check_fortschritt331(medal: String) -> void:
 	check(Auftraege.medaille("3.31") == medal, "Fortschritt gespeichert: 3.31 = %s (%s)" % [medal, Auftraege.medaille("3.31")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.50 „Webseiten gehen nicht, Intranet schon“
+
+func _run450() -> void:
+	await wait(0.3)
+	var f: Fall450 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall450 and not f.extern_ok(), "Auftrag 4.50: Weiterleitung auf den alten Anbieter")
+	for q in Fall450.FRAGEN_450:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "nslookup www.teilekontor.de")
+	check("Server failed" in t0 and f.befund_ns, "nslookup extern: Server failed")
+	if gm:
+		check("TTL=117" in await _cmd23(bs, fos, "ping 8.8.8.8"), "ping 8.8.8.8 geht")
+		check("Zeitüberschreitung" in await _cmd23(bs, fos, "nslookup www.teilekontor.de 192.0.2.53"), "Alter DNS antwortet nicht")
+		var t1: String = await _cmd23(bs, fos, "powershell Get-DnsServerForwarder -ComputerName SRV-DC01")
+		check("192.0.2.53" in t1 and f.befund_fw, "Weiterleitung 192.0.2.53/.54")
+		if mode == "shot":
+			Engine.time_scale = 1.0
+			await _os_bild(fos, "4_50_01_weiterleitung")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("google")
+		f.save_doc({"fa": true, "clients": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöst: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt450("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Add-DnsServerForwarder -ComputerName SRV-DC01 -IPAddress 192.168.50.1")
+		check(f.extern_ok() and not f._behoben(), "Zusätzlich eingetragen: geht, alte bleiben")
+		bs.verlassen()
+		f.talk_customer()
+		f.webtest()
+		check("hängt" in f.last_line and not f.web_ok, "Webseite langsam")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "add": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Add statt Set: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt450("bronze")
+		_finish()
+		return
+	var t2: String = await _cmd23(bs, fos, "powershell Set-DnsServerForwarder -IPAddress 192.168.50.1")
+	check("-ComputerName SRV-DC01" in t2 and not f._behoben(), "Ohne -ComputerName abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-DnsServerForwarder -ComputerName SRV-DC01 -IPAddress 192.168.50.1")
+	check(f._behoben() and f.weiterleitungen == ["192.168.50.1"], "Weiterleitung auf den neuen Router")
+	var t3: String = await _cmd23(bs, fos, "nslookup www.teilekontor.de")
+	check("203.0.113.10" in t3 and f.ns_ok, "nslookup extern: Antwort")
+	if mode == "shot":
+		await _cmd23(bs, fos, "nslookup www.teilekontor.de")
+		await _os_bild(fos, "4_50_02_nslookup")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.webtest()
+	check(f.web_ok, "Webseite bei Frau Lorenz lädt")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.50: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt450(r["medal"])
+	if mode == "shot":
+		await _shot("4_50_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt450(medal: String) -> void:
+	check(Auftraege.medaille("4.50") == medal, "Fortschritt gespeichert: 4.50 = %s (%s)" % [medal, Auftraege.medaille("4.50")])
+
+
+# ---------------------------------------------------------------- Auftrag 4.51 „Versicherung: Kennwörter dürfen nicht ewig gelten“
+
+func _run451() -> void:
+	await wait(0.3)
+	var f: Fall451 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var suche := "powershell Search-ADAccount -PasswordNeverExpires -UsersOnly"
+	check(f is Fall451 and f._treffer().size() == 6, "Auftrag 4.51: sechs Konten mit „läuft nie ab“")
+	for q in Fall451.FRAGEN_451:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, suche)
+	check("a.hahn" in t0 and "svc.scan" in t0 and f.befund_suche, "Suche: sechs Treffer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_51_01_suche")
+	if mode == "keine":
+		bs.verlassen()
+		f.ask_question("alle")
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt451("keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, suche + " | Set-ADUser -PasswordNeverExpires $false")
+		check(f._personen_aus() and not f._behoben() and f.dienst_kaputt, "Pipeline: auch Dienstkonten (Falle)")
+		bs.verlassen()
+		f.save_doc({"fa": true, "alle": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and rb["false_claims"].is_empty(), "Alle geändert: Bronze (%s %s)" % [rb["medal"], rb["false_claims"]])
+		_check_fortschritt451("bronze")
+		_finish()
+		return
+	if gm:
+		check("14.02.2025" in await _cmd23(bs, fos, "powershell Get-ADUser a.hahn"), "Get-ADUser a.hahn: altes Kennwort")
+	for sam in ["t.kaiser", "s.lorenz", "a.hahn"]:
+		await _cmd23(bs, fos, "powershell Set-ADUser %s -PasswordNeverExpires $false" % sam)
+	check(f._behoben() and not f.dienst_kaputt, "Nur Personenkonten geändert")
+	var t1: String = await _cmd23(bs, fos, suche)
+	check(not "a.hahn" in t1 and "svc.backup" in t1 and f.test_ok, "Kontrolle: nur Ausnahmen")
+	if mode == "shot":
+		await _os_bild(fos, "4_51_02_kontrolle")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.51: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt451(r["medal"])
+	if mode == "shot":
+		await _shot("4_51_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt451(medal: String) -> void:
+	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
