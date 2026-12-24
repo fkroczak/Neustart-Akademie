@@ -305,6 +305,10 @@ func _ready() -> void:
 		_run528.call_deferred()
 	elif Game.auftrag == "6.19":
 		_run619.call_deferred()
+	elif Game.auftrag == "3.39":
+		_run339.call_deferred()
+	elif Game.auftrag == "4.62":
+		_run462.call_deferred()
 	elif Game.auftrag == "5.20":
 		_run520.call_deferred()
 	elif Game.auftrag == "4.50":
@@ -22085,6 +22089,170 @@ func _run528() -> void:
 
 func _check_fortschritt528(medal: String) -> void:
 	check(Auftraege.medaille("5.28") == medal, "Fortschritt gespeichert: 5.28 = %s (%s)" % [medal, Auftraege.medaille("5.28")])
+
+
+func _run339() -> void:
+	await wait(0.3)
+	var f: Fall339 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	var pc: OfficePC = Game.pc
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall339 and f.alt_da and f.rechnungen_da, "Auftrag 3.39: Altsystem-Ordner vorhanden")
+	for q in Fall339.FRAGEN_339:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	pc.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Werkstatt-PC startet bis zum Desktop")
+	await wait(1.5)
+	f.on_monitor_click(wb.monitor)
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "dir C:\\Export\\Altsystem /s")
+	check("zu lang" in t0 and f.befund_tief, "dir /s: Pfad zu lang")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_39_01_dir")
+	check("zu lang" in await _cmd23(bs, fos, "rd /s /q C:\\Export\\Altsystem") and f.alt_da, "rd /s /q scheitert")
+	await _cmd23(bs, fos, "reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f")
+	check(f.longpaths and "zu lang" in await _cmd23(bs, fos, "rd /s /q C:\\Export\\Altsystem"), "LongPathsEnabled hilft cmd nicht")
+	check("FEHLER 2" in await _cmd23(bs, fos, "robocopy C:\\Leer C:\\Export\\Altsystem /mir"), "Ohne C:\\Leer: Fehler 2")
+	await _cmd23(bs, fos, "md C:\\Leer")
+	check(f.leer_da, "Leerer Ordner angelegt")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "robocopy C:\\Leer C:\\Export /mir")
+		check(not f.alt_da and not f.rechnungen_da and f.malus.size() == 1, "Falle: robocopy auf C:\\Export löscht die Rechnungen")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Rechnungen gelöscht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt339("bronze")
+		_finish()
+		return
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "longpath": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts gelöscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt339("keine")
+		_finish()
+		return
+	var t1: String = await _cmd23(bs, fos, "robocopy C:\\Leer C:\\Export\\Altsystem /mir")
+	check(f.alt_leer and f.alt_da and "EXTRA-Verzeichnis" in t1, "robocopy /mir leert den Ordner")
+	if mode == "shot":
+		await _os_bild(fos, "3_39_02_robocopy")
+	await _cmd23(bs, fos, "rd C:\\Export\\Altsystem")
+	check(not f.alt_da and f.rechnungen_da and f._behoben(), "Altsystem entfernt, Rechnungen bleiben")
+	var t2: String = await _cmd23(bs, fos, "dir C:\\Export")
+	check(f.test_ok and "Rechnungen" in t2 and not "Altsystem" in t2, "Gegenprobe dir C:\\Export")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.39: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt339(r["medal"])
+	if mode == "shot":
+		await _shot("3_39_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt339(medal: String) -> void:
+	check(Auftraege.medaille("3.39") == medal, "Fortschritt gespeichert: 3.39 = %s (%s)" % [medal, Auftraege.medaille("3.39")])
+
+
+func _run462() -> void:
+	await wait(0.3)
+	var f: Fall462 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall462 and f.home_dir == "" and not f.ordner_da, "Auftrag 4.62: kein Basisordner")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	var t0: String = await _cmd23(bs, fos, "powershell Get-ADUser s.lorenz -Properties HomeDirectory,HomeDrive")
+	check("home$\\s.lorenz" in t0 and f.befund_vorlage, "Vorlage s.lorenz: H:")
+	await _cmd23(bs, fos, "powershell Get-ADUser k.wolf -Properties HomeDirectory,HomeDrive")
+	check(f.befund_wolf, "k.wolf: HomeDirectory leer")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_62_01_vorlage")
+	await _cmd23(bs, fos, "powershell Set-ADUser k.wolf -HomeDrive \"H:\" -HomeDirectory \"\\\\srv-dc01\\home$\\k.wolf\"")
+	check(f._pfad_ok(), "Basisordner eingetragen")
+	check("False" in await _cmd23(bs, fos, "powershell Test-Path \\\\srv-dc01\\home$\\k.wolf"), "Test-Path: Ordner fehlt")
+	if mode == "keine":
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.anmeldetest()
+		check(not f.test_ok and "nicht gefunden" in f.last_line, "Ohne Ordner: Netzwerkpfad nicht gefunden")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "inst": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur Pfad eingetragen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt462("keine")
+		_finish()
+		return
+	await _cmd23(bs, fos, "powershell New-Item -ItemType Directory -Path \\\\srv-dc01\\home$\\k.wolf")
+	check(f.ordner_da and "True" in await _cmd23(bs, fos, "powershell Test-Path \\\\srv-dc01\\home$\\k.wolf"), "Ordner angelegt")
+	if mode == "bronze":
+		await _cmd23(bs, fos, "icacls \\\\srv-dc01\\home$\\k.wolf /grant Jeder:(OI)(CI)F")
+		check(f.jeder and f.malus.size() == 1, "Falle: Jeder mit Vollzugriff")
+		await _cmd23(bs, fos, "icacls \\\\srv-dc01\\home$\\k.wolf /grant kanzlei-berg\\k.wolf:(OI)(CI)M")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.von_hand()
+		check(f.hand, "H: von Hand verbunden")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Jeder-Recht, von Hand verbunden: Bronze (%s)" % rb["medal"])
+		_check_fortschritt462("bronze")
+		_finish()
+		return
+	await _cmd23(bs, fos, "icacls \\\\srv-dc01\\home$\\k.wolf /grant kanzlei-berg\\k.wolf:(OI)(CI)M")
+	var t1: String = await _cmd23(bs, fos, "icacls \\\\srv-dc01\\home$\\k.wolf")
+	check(f.recht == "M" and "k.wolf:(OI)(CI)(M)" in t1 and f._behoben(), "Ändern-Recht für k.wolf")
+	if mode == "shot":
+		await _os_bild(fos, "4_62_02_icacls")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.anmeldetest()
+	check(f.test_ok, "Anmeldetest: H: verbunden")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.62: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt462(r["medal"])
+	if mode == "shot":
+		await _shot("4_62_03_ergebnis")
+	_finish()
+
+
+func _check_fortschritt462(medal: String) -> void:
+	check(Auftraege.medaille("4.62") == medal, "Fortschritt gespeichert: 4.62 = %s (%s)" % [medal, Auftraege.medaille("4.62")])
 
 
 func _run619() -> void:
