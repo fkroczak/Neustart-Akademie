@@ -263,7 +263,9 @@ const KATALOG := [
 	{"id": "7.5", "kapitel": 7, "titel": "„Datensicherung schlägt seit Tagen fehl“", "richtzeit": 60, "spielbar": true},
 	{"id": "7.6", "kapitel": 7, "titel": "„Server schreibt plötzlich langsam“", "richtzeit": 30, "spielbar": true},
 	{"id": "7.7", "kapitel": 7, "titel": "„USV piept – Batterie ersetzen“", "richtzeit": 15, "spielbar": true},
-	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 30, "spielbar": false},
+	{"id": "7.8", "kapitel": 7, "titel": "„Netzteil-Redundanz verloren“", "richtzeit": 20, "spielbar": true},
+	{"id": "7.9", "kapitel": 7, "titel": "„Neuen Server ins Rack einbauen“", "richtzeit": 45, "spielbar": true},
+	{"id": "7.10", "kapitel": 7, "titel": "„Serverraum wird zu warm“", "richtzeit": 30, "spielbar": true},
 	{"id": "8.1", "kapitel": 8, "titel": "„Alle Dateien auf dem Server heißen .skrypt“", "richtzeit": 90, "spielbar": true},
 	{"id": "8.2", "kapitel": 8, "titel": "„Server fs01 ist aus – keiner kann arbeiten“", "richtzeit": 60, "spielbar": true},
 ]
