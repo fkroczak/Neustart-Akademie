@@ -337,6 +337,22 @@ func _ready() -> void:
 		_run344.call_deferred()
 	elif Game.auftrag == "3.45":
 		_run345.call_deferred()
+	elif Game.auftrag == "3.46":
+		_run346.call_deferred()
+	elif Game.auftrag == "3.47":
+		_run347.call_deferred()
+	elif Game.auftrag == "4.69":
+		_run469.call_deferred()
+	elif Game.auftrag == "4.70":
+		_run470.call_deferred()
+	elif Game.auftrag == "5.36":
+		_run536.call_deferred()
+	elif Game.auftrag == "5.37":
+		_run537.call_deferred()
+	elif Game.auftrag == "6.27":
+		_run627.call_deferred()
+	elif Game.auftrag == "6.28":
+		_run628.call_deferred()
 	elif Game.auftrag == "4.68":
 		_run468.call_deferred()
 	elif Game.auftrag == "5.35":
@@ -24119,6 +24135,677 @@ func _run626() -> void:
 	_check_fortschritt_id("6.26", r["medal"])
 	if mode == "shot":
 		await _shot("6_26_03_ergebnis")
+	_finish()
+
+
+func _run346() -> void:
+	await wait(0.3)
+	var f: Fall346 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall346 and f.kaputt and f.angebot == "papierkorb", "Auftrag 3.46: Papierkorb beschädigt, Angebot drin")
+	for q in Fall346.FRAGEN_346:
+		if (gm and not q.get("falle", false)) or q["id"] == "was" or (mode == "silber" and q["id"] == "inhalt"):
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.loeschen()
+	check("beschädigt" in f.last_line and not f.test_ok, "Löschen vorher: Meldung")
+	Game.hud.close_dialog()
+	await _wb2_start(f)
+	var d0: String = await _cmd23(bs, fos, "dir C:\\$Recycle.Bin")
+	check("versteckt" in d0, "dir ohne /a: versteckt")
+	var d1: String = await _cmd23(bs, fos, "dir C:\\$Recycle.Bin /a")
+	check(Fall346.SID_ORDNER in d1, "dir /a: Benutzerordner")
+	var d2: String = await _cmd23(bs, fos, "dir C:\\$Recycle.Bin\\" + Fall346.SID_ORDNER + " /a")
+	check("$RX0Z8PA" in d2 and "$RK7Q2LM" in d2 and f.befund_dir, "Benutzerordner: verwaister Eintrag")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_46_01_dir")
+	if mode == "keine":
+		f.ask_question("neu")
+		await _cmd23(bs, fos, "chkdsk C: /r")
+		check(f.chkdsk and f.malus.size() == 2 and f.kaputt, "Fallen: Fangfrage, chkdsk /r")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Neuinstallation: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("3.46", "keine")
+		_finish()
+		return
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	if mode == "bronze":
+		f.ja_leeren()
+		check(f.angebot == "weg" and not f.kaputt and f.malus.size() == 1, "Falle: mit Ja geleert, Angebot weg")
+		f.loeschen()
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Angebot verloren: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("3.46", "bronze")
+		_finish()
+		return
+	f.papierkorb()
+	check("Angebot_Lager.xlsx" in f.last_line, "Papierkorb zeigt das Angebot")
+	f.wiederherstellen()
+	check(f.angebot == "desktop", "Angebot wiederhergestellt")
+	Game.hud.close_dialog()
+	f.on_monitor_click(Game.benches[1].monitor)
+	await _fenster_schliessen32(fos)
+	if mode == "silber":
+		var r1: String = await _cmd23(bs, fos, "rd C:\\$Recycle.Bin")
+		check("nicht leer" in r1 and f.kaputt, "rd ohne /s: nicht leer")
+	await _cmd23(bs, fos, "rd /s /q C:\\$Recycle.Bin")
+	check(not f.kaputt and f.malus.is_empty(), "Papierkorb gelöscht")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.loeschen()
+	check("keine Meldung" in f.last_line and f.test_ok, "Test: Löschen ohne Meldung")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("3_46_02_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.46: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("3.46", r["medal"])
+	if mode == "shot":
+		await _shot("3_46_03_ergebnis")
+	_finish()
+
+
+func _run469() -> void:
+	await wait(0.3)
+	var f: Fall469 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall469 and f.empf_kaiser == 36, "Auftrag 4.69: Empfangsgrenze 36 MB")
+	for q in f.fragen():
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.ndr()
+	check("5.2.3" in f.last_line and f.befund_ndr, "Bericht: 550 5.2.3, 64 MB")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("4_69_01_ndr")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	await _cmd23(bs, fos, "powershell Connect-ExchangeOnline")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-Mailbox t.kaiser | Format-List MaxSendSize,MaxReceiveSize")
+	check("36 MB" in t0 and "37.748.736" in t0 and f.befund_mb, "Get-Mailbox: 36 MB")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_69_02_grenze")
+	if mode == "keine":
+		f.ask_question("zip")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "zip": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Zippen: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("4.69", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Get-Mailbox | Set-Mailbox -MaxReceiveSize 150MB")
+		check(f.empf_alle == 150 and f.empf_kaiser == 150, "Grenze für alle 150 MB")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.erneut()
+		check("Da sind sie" in f.last_line, "Pläne kommen an")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Alle Postfächer: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("4.69", "bronze")
+		_finish()
+		return
+	if mode == "silber":
+		await _cmd23(bs, fos, "powershell Set-Mailbox t.kaiser -MaxReceiveSize 50MB")
+		check(f.empf_kaiser == 50, "Grenze 50 MB")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.erneut()
+		check("Wieder zurück" in f.last_line and not f.test_ok, "50 MB reicht nicht (Kodierung)")
+		Game.hud.close_dialog()
+		f.on_monitor_click(Game.benches[1].monitor)
+		await _fenster_schliessen32(fos)
+	if gm:
+		var t1: String = await _cmd23(bs, fos, "powershell Set-Mailbox t.kaiser -MaxReceiveSize 200MB")
+		check("150 MB" in t1 and f.empf_kaiser == 36, "200 MB abgelehnt")
+	await _cmd23(bs, fos, "powershell Set-Mailbox t.kaiser -MaxReceiveSize 70MB")
+	check(f.empf_kaiser == 70 and f._behoben(), "Grenze für t.kaiser 70 MB")
+	var t2: String = await _cmd23(bs, fos, "powershell Get-Mailbox")
+	check("Sabine Lorenz  s.lorenz  36 MB" in t2, "Andere Postfächer unverändert")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.erneut()
+	check("Da sind sie" in f.last_line and f.test_ok, "Test: Pläne angekommen")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.69: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("4.69", r["medal"])
+	if mode == "shot":
+		await _shot("4_69_03_ergebnis")
+	_finish()
+
+
+func _run536() -> void:
+	await wait(0.3)
+	var f: Fall536 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall536 and not f.gebuendelt(), "Auftrag 5.36: kein Port-Channel")
+	for q in Fall536.FRAGEN_536:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.kopiertest()
+	check("Zusammen wie immer" in f.last_line, "Kopiertest vorher: zusammen 1 Gbit/s")
+	Game.hud.close_dialog()
+	f.switch_konsole()
+	f._cdp()
+	check(f.befund_cdp and "Gig 0/20" in Game.hud.dialog_text.text, "show cdp neighbors: zwei Ports")
+	f._stp()
+	check(f.befund_stp and "Altn BLK" in Game.hud.dialog_text.text, "show spanning-tree: Gi0/20 blockiert")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("5_36_01_stp")
+	if mode == "keine":
+		f.ask_question("tausch")
+		f._stp_aus()
+		check(f.stp_aus and f.malus.size() == 2, "Fallen: Kabeltausch-Frage, BPDU-Filter")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.kopiertest()
+		check("flackern" in f.last_line and not f.test_ok, "Schleife: Kopien brechen ab")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "tausch": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Schleife: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("5.36", "keine")
+		_finish()
+		return
+	if mode == "silber":
+		f._modus("on")
+		check(f.err_disabled and f.malus.size() == 1, "mode on: err-disabled")
+		f._summary()
+		check("Po1(SD)" in Game.hud.dialog_text.text, "Po1 down")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.kopiertest()
+		check("kein Netz" in f.last_line, "Lager offline")
+		Game.hud.close_dialog()
+		f.switch_konsole()
+		f._modus("")
+		check(not f.err_disabled, "Bündel entfernt, Ports wieder an")
+	f._modus("active")
+	f._summary()
+	check(f.gebuendelt() and "Po1(SU)" in Game.hud.dialog_text.text, "Po1 mit LACP gebündelt")
+	if mode == "shot":
+		await _shot("5_36_02_po1")
+	if mode != "bronze":
+		f._speichern()
+		check(f._behoben(), "Gespeichert")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.kopiertest()
+	check("112 MB/s" in f.last_line and f.test_ok, "Kopiertest: zwei volle Ströme")
+	Game.hud.close_dialog()
+	if mode == "bronze":
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ungespeichert: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("5.36", "bronze")
+		_finish()
+		return
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.36: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("5.36", r["medal"])
+	if mode == "shot":
+		await _shot("5_36_03_ergebnis")
+	_finish()
+
+
+func _run627() -> void:
+	await wait(0.3)
+	var f: Fall627 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall627 and f.maus == "alt", "Auftrag 6.27: alte Maus")
+	for q in Fall627.FRAGEN_627:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.ausprobieren()
+	check("Ordner geht auf" in f.last_line, "Vorführung: Ordner geht auf")
+	Game.hud.close_dialog()
+	f.klicktest()
+	check(f.befund_test and "27" in Game.hud.dialog_text.text, "Klicktest: 27 Ereignisse")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("6_27_01_klicktest")
+	Game.hud.close_dialog()
+	if mode == "keine":
+		f.ask_question("neu")
+		f.mauseigenschaften()
+		f._dk(true)
+		check(f.dk_verstellt and f.malus.size() == 2, "Fallen: Fangfrage, Doppelklickgeschwindigkeit")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur verstellt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("6.27", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.mauseigenschaften()
+		f._dk(true)
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.tauschen()
+		check(f.maus == "neu" and not f._behoben(), "Getauscht, Einstellung verstellt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Einstellung verstellt: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("6.27", "bronze")
+		_finish()
+		return
+	f.talk_customer()
+	if mode == "silber":
+		f.treiber_neu()
+		check(f.treiber and "Gleich wie vorher" in f.last_line, "Treiber: keine Wirkung")
+	f.gegen()
+	Game.hud.close_dialog()
+	f.klicktest()
+	check(f.gegen_ok and "Doppelereignisse:    0" in Game.hud.dialog_text.text, "Gegenprobe: Werkstatt-Maus sauber")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.gegen()
+	f.tauschen()
+	check(f._behoben(), "Maus getauscht, Gegenprobe-Maus ab")
+	Game.hud.close_dialog()
+	f.klicktest()
+	check(f.test_ok and "Ersatzmaus" in Game.hud.dialog_text.text, "Test: Ersatzmaus 20 von 20")
+	if mode == "shot":
+		await _shot("6_27_02_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm, "treiber": mode == "silber"})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.27: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("6.27", r["medal"])
+	if mode == "shot":
+		await _shot("6_27_03_ergebnis")
+	_finish()
+
+
+func _run347() -> void:
+	await wait(0.3)
+	var f: Fall347 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall347 and not f.installiert(), "Auftrag 3.47: Schrift nur im Benutzerprofil")
+	for q in Fall347.FRAGEN_347:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.testetikett()
+	check("Arial" in f.last_line and not f.test_ok, "Testetikett vorher: Klartext")
+	Game.hud.close_dialog()
+	await _wb2_start(f)
+	var t0: String = await _cmd23(bs, fos, "sc qc KronLabel")
+	check("LocalSystem" in t0 and f.befund_dienst, "sc qc: LocalSystem")
+	var t1: String = await _cmd23(bs, fos, "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts\" /v \"Kronwerk Barcode 39 (TrueType)\"")
+	check("nicht gefunden" in t1 and f.befund_reg, "reg query HKLM: Schrift fehlt")
+	var t2: String = await _cmd23(bs, fos, "dir C:\\Users\\schroeder\\AppData\\Local\\Microsoft\\Windows\\Fonts")
+	check("KWBC39.TTF" in t2 and f.befund_dir, "dir Profil: Schrift nur dort")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "3_47_01_dienst")
+	if mode == "keine":
+		f.ask_question("internet")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.eigenes()
+		f.testetikett()
+		check(f.eigenes_konto and not f.installiert() and "Arial" in f.last_line, "Eigenes Profil: wirkt nicht")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "internet": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nur Profil: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("3.47", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "copy C:\\Users\\schroeder\\AppData\\Local\\Microsoft\\Windows\\Fonts\\KWBC39.TTF C:\\Windows\\Fonts")
+		await _cmd23(bs, fos, "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts\" /v \"Kronwerk Barcode 39 (TrueType)\" /t REG_SZ /d KWBC39.TTF /f")
+		check(f.installiert() and not f.dienst_neu, "Schrift für alle, Dienst noch alt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.testetikett()
+		check("merkt" in f.last_line and not f.test_ok, "Ohne Dienstneustart: weiter Text")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Neustart: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("3.47", "bronze")
+		_finish()
+		return
+	var t3: String = await _cmd23(bs, fos, "copy C:\\Users\\schroeder\\AppData\\Local\\Microsoft\\Windows\\Fonts\\KWBC39.TTF C:\\Windows\\Fonts")
+	check("kopiert" in t3 and f.kopiert, "Schrift nach C:\\Windows\\Fonts kopiert")
+	var t4: String = await _cmd23(bs, fos, "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts\" /v \"Kronwerk Barcode 39 (TrueType)\" /t REG_SZ /d KWBC39.TTF /f")
+	check("erfolgreich" in t4 and f.installiert(), "Schrift unter HKLM registriert")
+	await _cmd23(bs, fos, "net stop KronLabel")
+	var t5: String = await _cmd23(bs, fos, "net start KronLabel")
+	check("gestartet" in t5 and f.dienst_sieht(), "Dienst neu gestartet, sieht die Schrift")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.testetikett()
+	check("4711-0815" in f.last_line and f.test_ok, "Testetikett: Barcode gelesen")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("3_47_02_etikett")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 3.47: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("3.47", r["medal"])
+	if mode == "shot":
+		await _shot("3_47_03_ergebnis")
+	_finish()
+
+
+func _run470() -> void:
+	await wait(0.3)
+	var f: Fall470 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	check(f is Fall470 and f.sprache == "en-US" and f.zone == "UTC", "Auftrag 4.70: Postfach en-US/UTC")
+	for q in Fall470.FRAGEN_470:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.nachsehen()
+	check("Inbox" in f.last_line and "9:00 AM" in f.last_line, "Vorher: Inbox, Termin 9:00 AM")
+	Game.hud.close_dialog()
+	await _admin_start()
+	await _fenster_schliessen32(fos)
+	await _cmd23(bs, fos, "powershell Connect-ExchangeOnline")
+	var t0: String = await _cmd23(bs, fos, "powershell Get-MailboxRegionalConfiguration m.roth")
+	check("en-US" in t0 and "UTC" in t0 and f.befund_region, "Get: en-US, UTC")
+	var t1: String = await _cmd23(bs, fos, "powershell Get-MailboxRegionalConfiguration s.lorenz")
+	check("de-DE" in t1 and f.befund_vergleich, "Vergleich s.lorenz: de-DE")
+	var t2: String = await _cmd23(bs, fos, "powershell Set-MailboxRegionalConfiguration m.roth -Language de-DE")
+	check("ungültig" in t2 and f.sprache == "en-US", "Nur Sprache: DateFormat ungültig")
+	if mode == "shot":
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "4_70_01_region")
+	if mode == "keine":
+		f.ask_question("neu")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.save_doc({"fa": true, "neu": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1 and f.malus.size() == 1, "Fangfrage, nichts geändert: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("4.70", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		await _cmd23(bs, fos, "powershell Set-MailboxRegionalConfiguration m.roth -TimeZone \"W. Europe Standard Time\"")
+		check(f.zone == "W. Europe Standard Time" and f.sprache == "en-US", "Nur Zeitzone gesetzt")
+		await _fenster_schliessen32(fos)
+		bs.verlassen()
+		f.talk_customer()
+		f.nachsehen()
+		check("Inbox" in f.last_line and "10:00" in f.last_line and not f.test_ok, "Termin richtig, Ordner englisch")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Nur Zeitzone: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("4.70", "bronze")
+		_finish()
+		return
+	var t3: String = await _cmd23(bs, fos, "powershell Set-MailboxRegionalConfiguration m.roth -Language de-DE -TimeZone \"W. Europe Standard Time\" -DateFormat \"dd.MM.yyyy\" -TimeFormat \"HH:mm\"")
+	check(t3 == "" or not "ungültig" in t3, "Set ohne Ordner: ok")
+	check(f.sprache == "de-DE" and not f.ordner_de, "Sprache deutsch, Ordner noch englisch")
+	await _cmd23(bs, fos, "powershell Set-MailboxRegionalConfiguration m.roth -Language de-DE -TimeZone \"W. Europe Standard Time\" -DateFormat \"dd.MM.yyyy\" -TimeFormat \"HH:mm\" -LocalizeDefaultFolderName")
+	check(f._behoben(), "Ordner lokalisiert")
+	var t4: String = await _cmd23(bs, fos, "powershell Get-MailboxRegionalConfiguration m.roth")
+	check("W. Europe Standard Time" in t4 and "dd.MM.yyyy" in t4, "Get nachher: de-DE, W. Europe")
+	await _fenster_schliessen32(fos)
+	bs.verlassen()
+	f.talk_customer()
+	f.nachsehen()
+	check("Posteingang" in f.last_line and "10:00" in f.last_line and f.test_ok, "Nachher: Posteingang, 10:00")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("4_70_02_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 4.70: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("4.70", r["medal"])
+	if mode == "shot":
+		await _shot("4_70_03_ergebnis")
+	_finish()
+
+
+func _run537() -> void:
+	await wait(0.3)
+	var f: Fall537 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall537 and not f.internet_ok(), "Auftrag 5.37: BESPR ohne Internet")
+	for q in Fall537.FRAGEN_537:
+		if (gm and not q.get("falle", false)) or q["id"] == "was":
+			f.ask_question(q["id"])
+	f.accept_device()
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.webtest()
+	check("Zeitüberschreitung" in f.last_line, "Webtest vorher: Zeitüberschreitung")
+	Game.hud.close_dialog()
+	f.live()
+	check(f.befund_log and "10.70.0.23:51544     93.184" in Game.hud.dialog_text.text, "Live-Protokoll: private Quelle auf WAN")
+	if mode == "shot":
+		Game.hud.show_help(false)
+		await _shot("5_37_01_live")
+	f.nat()
+	check(f.befund_nat and "Mailrelay" in Game.hud.dialog_text.text and not "10.70.0.0/24" in Game.hud.dialog_text.text, "NAT: Manuell, keine BESPR-Regel")
+	if mode == "keine":
+		f.ask_question("dns")
+		f._alles()
+		check(f.alles_erlaubt and f.malus.size() == 2 and not f.internet_ok(), "Fallen: DNS, alles erlauben")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "dns": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Falsche Regel: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("5.37", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f._modus("automatisch")
+		f._anwenden()
+		check(f.internet_ok() and not f.mailrelay_ok(), "Automatik: Internet, Mailrelay ohne feste Adresse")
+		Game.hud.close_dialog()
+		f.talk_customer()
+		f.webtest()
+		f.mailtest()
+		check("SPF fail" in f.last_line and not f.test_ok, "Mailtest: SPF fail")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Automatik: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("5.37", "bronze")
+		_finish()
+		return
+	f._regel()
+	check(f.regel and f.vorgemerkt and not f.internet_ok(), "Regel vorgemerkt, noch nicht wirksam")
+	f._anwenden()
+	check(f._behoben() and "10.70.0.0/24" in Game.hud.dialog_text.text, "Regel angewendet")
+	if mode == "shot":
+		await _shot("5_37_02_nat")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.webtest()
+	check("Startseite" in f.last_line and f.test_ok, "Webtest: geht")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 5.37: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("5.37", r["medal"])
+	if mode == "shot":
+		await _shot("5_37_03_ergebnis")
+	_finish()
+
+
+func _run628() -> void:
+	await wait(0.3)
+	var f: Fall628 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	check(f is Fall628 and not f.kopf_neu, "Auftrag 6.28: Heizpunkt offen")
+	for q in Fall628.FRAGEN_628:
+		if (gm and not q.get("falle", false)) or q["id"] == "seit":
+			f.ask_question(q["id"])
+	f.accept_device()
+	f.talk_customer()
+	if mode == "shot":
+		Game.hud.show_help(false)
+	f.etikett()
+	check(f.befund_etikett and "weißer Strich" in f.last_line, "Etikett: weißer Längsstrich")
+	f.konfig_etikett()
+	check(f.befund_konfig and "Spalte" in f.last_line, "Konfigurationsetikett: Spalte fehlt")
+	if mode == "shot":
+		await _shot("6_28_01_konfig")
+	Game.hud.close_dialog()
+	f.druckkopf_status()
+	check(f.befund_status and "Punkt 412 offen" in Game.hud.dialog_text.text, "Druckkopfstatus: Punkt 412")
+	if mode == "shot":
+		await _shot("6_28_02_status")
+	Game.hud.close_dialog()
+	f.talk_customer()
+	f.reinigen()
+	f.testdruck()
+	check("auch nach dem Reinigen" in f.last_line and not f.test_ok, "Reinigen hilft nicht")
+	if mode == "keine":
+		f.ask_question("neu")
+		check(f.malus.size() == 1, "Fangfrage: neuer Drucker")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true, "rolle": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Nichts getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt_id("6.28", "keine")
+		_finish()
+		return
+	if mode == "bronze":
+		f.drehen()
+		f.testdruck()
+		check(f.gedreht and "liest" in f.last_line and not f.test_ok, "Barcode gedreht: lesbar, Strich bleibt")
+		Game.hud.close_dialog()
+		f.save_doc({"fa": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Gedreht: Bronze (%s)" % rb["medal"])
+		_check_fortschritt_id("6.28", "bronze")
+		_finish()
+		return
+	if mode == "silber":
+		f.tauschen()
+		check(f.kopf_neu and f.malus.size() == 2, "Tausch unter Spannung ohne Armband: zwei Abzüge")
+	else:
+		f.ausschalten()
+		f.armband()
+		f.tauschen()
+		check(f.kopf_neu and f.malus.is_empty(), "Tausch ausgeschaltet mit Armband")
+		f.einschalten()
+	f.testdruck()
+	check("kalibrieren" in f.last_line and not f.test_ok, "Ohne Kalibrierung: Versatz")
+	f.kalibrieren()
+	f.testdruck()
+	check("piept" in f.last_line and f.test_ok, "Testetikett: gelesen")
+	if mode == "shot":
+		await _shot("6_28_03_test")
+	Game.hud.close_dialog()
+	f.save_doc({"fa": true, "befund": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.talk_customer()
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 6.28: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	var soll := "gold" if gm else "silber"
+	check(r["medal"] == soll, "Medaille %s (%s) %s" % [soll, r["medal"], r["false_claims"]])
+	_check_fortschritt_id("6.28", r["medal"])
+	if mode == "shot":
+		await _shot("6_28_04_ergebnis")
 	_finish()
 
 
