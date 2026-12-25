@@ -76,8 +76,17 @@ static func label(parent: Node3D, text: String, pos: Vector3, font_size := 32, c
 	l.modulate = color
 	l.outline_size = 0
 	l.position = pos
+	l.visibility_range_end = sichtweite(font_size * pixel)
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Aufschriften liegen auf Flächen
 	parent.add_child(l)
 	return l
+
+
+## Entfernung, ab der ein Objekt dieser Größe (m) nur noch wenige Pixel groß wäre und nicht mehr
+## gezeichnet wird (0 = immer). Spart Draw-Calls für Beschriftungen, Buchsen und Kleinteile.
+static func sichtweite(groesse: float) -> float:
+	var d := groesse * 400.0
+	return 0.0 if d > 40.0 else maxf(d, 2.5)
 
 
 static var _glows := {}

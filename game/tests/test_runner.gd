@@ -32,6 +32,9 @@ func _ready() -> void:
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
 		return
+	if mode == "perf":
+		_perf.call_deferred()
+		return
 	if mode == "tages":
 		Tagesauftraege.zuruecksetzen()
 		_tages_test.call_deferred()
@@ -636,6 +639,7 @@ func _run() -> void:
 	_check_laden()
 	_check_poster()
 	_check_steckerform()
+	await _check_verdichter()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
@@ -1871,6 +1875,49 @@ func _check_laden() -> void:
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, -4.5), Vector3(x, 1.2, -5.6))
 		var hit := space.intersect_ray(q)
 		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
+
+
+## Verdichter: Kulisse und Baugruppen sind zusammengefasst, Kabel sind ein Mesh, Logik bleibt unberührt.
+func _check_verdichter() -> void:
+	var st: Dictionary = Verdichter.statistik
+	check(int(st.get("vorher", 0)) > 2000 and int(st.get("meshes_neu", 0)) * 4 < int(st.get("vorher", 0)),
+		"Verdichter fasst Tausende Einzel-Meshes zu wenigen zusammen (%s)" % st)
+	var main := get_parent()
+	check(main.get_node_or_null("Verdichtet") != null and main.get_node("Verdichtet").get_child_count() > 10, "Kulisse liegt in Zellen unter „Verdichtet“")
+	var pw: Cable = Game.cables["power"]
+	var meshes := pw.get_children().filter(func(c): return c is MeshInstance3D)
+	check(meshes.size() == 1 and (meshes[0] as MeshInstance3D).mesh.get_surface_count() == 1, "Kabel ist ein durchgehender Schlauch (ein Mesh)")
+	# Buchsen: Hervorhebungsrahmen (Variable _hl) bleibt eigenständig und schaltbar
+	var hp: Port = Game.pc.port("hdmi")
+	check(hp._hl != null and hp._hl.get_parent() == hp, "Hervorhebung der Buchse bleibt erhalten")
+	check(hp.get_children().any(func(c): return c is MeshInstance3D and c.name.begins_with("Verdichtet")), "Buchse ist zu einem Mesh zusammengefasst")
+	# Metallteile werden ab Mittel metallisch
+	var vc_metall := false
+	for c in main.get_node("Verdichtet").get_children():
+		var m: Material = (c as MeshInstance3D).mesh.surface_get_material(0)
+		if m.get_meta("metall", false):
+			vc_metall = true
+	check(vc_metall, "Metallfarben bekommen ein eigenes Material")
+	check(Grafik.ist_metall(Steckerform.METALL) and not Grafik.ist_metall(Color(0.88, 0.88, 0.86)), "Metallfarben erkannt, Wandfarbe nicht")
+	# Kabel folgt dem Stecker und kommt zur Ruhe
+	var pl: Plug = pw.plug_a
+	await wait(2.0)
+	check(pw._ruhig, "Ruhendes Kabel wird nicht in jedem Bild neu gebaut")
+	var alt: AABB = (meshes[0] as MeshInstance3D).mesh.get_aabb()
+	var versatz := Transform3D(Basis.IDENTITY, Vector3(0.1, 0, 0))
+	if pl.rest_node:
+		pl._rest_local = versatz * pl._rest_local
+	else:
+		pl.rest_xform = versatz * pl.rest_xform
+	await wait(0.5)
+	for i in 3:
+		await get_tree().process_frame   # langsame Bilder (Software-Rendering): mindestens drei Bilder
+	check(pl.state == "rest" and not (meshes[0] as MeshInstance3D).mesh.get_aabb().is_equal_approx(alt), "Kabel baut sich neu, wenn ein Ende bewegt wird (%s)" % pl.state)
+	if pl.rest_node:
+		pl._rest_local = versatz.affine_inverse() * pl._rest_local
+	else:
+		pl.rest_xform = versatz.affine_inverse() * pl.rest_xform
+	await wait(0.3)
 
 
 ## Werkstatt-Poster: hängen an den Wänden und erklären in der Nahansicht den Fachbegriff.
@@ -3581,6 +3628,102 @@ func _shot18_kabel() -> void:
 	Engine.time_scale = 4.0
 
 
+## Leistungsmessung (nur mit Grafik, z. B. xvfb-run): Draw-Calls, Objekte, Knoten und Bildzeit je Ansicht
+## und Detailstufe. Start: xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=perf
+func _perf() -> void:
+	Engine.time_scale = 1.0
+	Game.speed = 1.0
+	Game.hud.show_help(false)
+	await wait(0.5)
+	var meshes := 0
+	var knoten := 0
+	var prozess := 0
+	var proz_je := {}
+	var stapel: Array[Node] = [get_tree().root]
+	while not stapel.is_empty():
+		var n: Node = stapel.pop_back()
+		knoten += 1
+		if n is MeshInstance3D and n.is_visible_in_tree():
+			meshes += 1
+		if n.is_processing() or n.is_physics_processing():
+			prozess += 1
+			var pk: String = n.get_script().get_global_name() if n.get_script() else n.get_class()
+			proz_je[pk] = proz_je.get(pk, 0) + 1
+		stapel.append_array(n.get_children())
+	print("PERF knoten=%d meshes=%d mit_process=%d verdichter=%s" % [knoten, meshes, prozess, Verdichter.statistik])
+	print("PERF process je Klasse: ", proz_je)
+	# Sichtbare Meshes je nächstem Vorfahren mit Skript (wer erzeugt die meisten Objekte?)
+	var je := {}
+	var dreiecke := {}
+	stapel = [get_tree().root]
+	while not stapel.is_empty():
+		var n: Node = stapel.pop_back()
+		stapel.append_array(n.get_children())
+		if not (n is MeshInstance3D and n.is_visible_in_tree()):
+			continue
+		var a: Node = n.get_parent()
+		while a and a.get_script() == null:
+			a = a.get_parent()
+		var k: String = a.get_script().get_global_name() if a else "?"
+		if k == "":
+			k = a.name
+		if a is Clickable:
+			var b: Node = a.get_parent()
+			while b and b.get_script() == null:
+				b = b.get_parent()
+			k = "Clickable in %s (%s)" % [b.get_script().get_global_name() if b else "?", a.display_name.left(20)]
+		je[k] = je.get(k, 0) + 1
+		var mm: Mesh = (n as MeshInstance3D).mesh
+		if mm:
+			var tri := 0
+			for si in mm.get_surface_count():
+				var ar := mm.surface_get_arrays(si)
+				tri += (ar[Mesh.ARRAY_INDEX].size() if ar[Mesh.ARRAY_INDEX] != null else ar[Mesh.ARRAY_VERTEX].size()) / 3
+			dreiecke[k] = dreiecke.get(k, 0) + tri
+	var ks := je.keys()
+	ks.sort_custom(func(x, y): return je[x] > je[y])
+	for k in ks.slice(0, 25):
+		print("PERF   %-24s %5d  Dreiecke %7d" % [k, je[k], dreiecke.get(k, 0)])
+	if DisplayServer.get_name() == "headless":
+		_finish()
+		return
+	var views := [
+		["tresen", Vector3(0, 0, -1.6), Vector3(0, 1.3, -3.2)],
+		["werkstatt", Vector3(0.3, 0, -0.4), Vector3(0, 1.0, 3.5)],
+		["werkbank", Vector3(0.1, 0, 2.45), Vector3(0.1, 1.05, 3.65)],
+		["laden", Vector3(0, 0, 0.5), Vector3(0, 1.4, -8.0)],
+		["server", Vector3(-3.55, 0, 0.9), Vector3(-4.8, 1.0, 0.9)],
+	]
+	var stufen := [0, 1, 2]
+	if OS.get_environment("PERF_STUFEN") != "":
+		stufen = Array(OS.get_environment("PERF_STUFEN").split(",")).map(func(x): return int(x))
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	for st in stufen:
+		Einstellungen.detailstufe = st
+		Grafik.aktiv.anwenden()
+		for v in views:
+			aim(v[1], v[2])
+			await wait(0.4)
+			var t0 := Time.get_ticks_usec()
+			var frames := 0
+			var dc := 0
+			var obj := 0
+			var prim := 0
+			while frames < 30:
+				await RenderingServer.frame_post_draw
+				frames += 1
+				dc = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+				obj = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+				prim = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+			var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
+			print("PERF stufe=%d %-10s drawcalls=%6d objekte=%6d prim=%8d ms/frame=%6.1f render_cpu=%.2f ms" % [st, v[0], dc, obj, prim, ms,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)])
+			if OS.get_environment("SHOT_DIR") != "":
+				get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("perf_%d_%s.png" % [st, v[0]]))
+	_finish()
+
+
 func _finish() -> void:
 	print("FERTIG: %d Fehler" % fails.size())
 	get_tree().quit(1 if fails.size() > 0 else 0)
@@ -4633,7 +4776,12 @@ func _grafik_test() -> void:
 	var boden: StandardMaterial3D = Tex.mat("tiles", 0.6)
 	var vorher := Einstellungen.detailstufe
 	var bilder := OS.get_environment("SHOT_DIR") != "" and DisplayServer.get_name() != "headless"
-	for st in [0, 1, 2]:
+	var stufen := [0, 1, 2]
+	if OS.get_environment("PERF_STUFEN") != "":
+		stufen = Array(OS.get_environment("PERF_STUFEN").split(",")).map(func(x): return int(x))
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	for st in stufen:
 		Einstellungen.detailstufe = st
 		Einstellungen.anwenden()
 		await get_tree().process_frame

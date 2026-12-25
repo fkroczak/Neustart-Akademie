@@ -14,12 +14,33 @@ enum Stufe { NIEDRIG, MITTEL, HOCH }
 const NAMEN := ["Niedrig", "Mittel", "Hoch"]
 const BESCHREIBUNG := [
 	"Ohne Schatten und Effekte, für schwache Grafik und ältere Notebooks.",
-	"Gerichtetes Werkstattlicht, Spiegelungen, Relief auf Boden und Lochwand, 2× Kantenglättung. Für integrierte Grafik und Browser.",
-	"Zusätzlich weiche Schatten, Oberflächenstruktur und 4× Kantenglättung. Für eigene Grafikkarte.",
+	"Gerichtetes Werkstattlicht mit Schatten an den Werkbänken, Spiegelungen, Metall, Relief auf Boden und Lochwand, 2× Kantenglättung. Für integrierte Grafik und Browser.",
+	"Zusätzlich Schatten im ganzen Raum, Oberflächenstruktur und 4× Kantenglättung. Für eigene Grafikkarte.",
 ]
+
+## Farben, die metallische Teile tragen (Steckerkragen, Kontakte, Griffe, Aluprofile, Rack-Schienen).
+## Ab Mittel werden sie metallisch und glatter und spiegeln über die Raumprobe die Werkstatt.
+const METALLFARBEN := [
+	Steckerform.METALL, Steckerform.METALL_DUNKEL, Steckerform.GOLD, Plug.SILVER,
+	Color(0.7, 0.71, 0.72), Color(0.7, 0.72, 0.74), Color(0.75, 0.76, 0.78), Color(0.75, 0.75, 0.76),
+	Color(0.75, 0.75, 0.77), Color(0.55, 0.56, 0.58), Color(0.55, 0.57, 0.6), Color(0.6, 0.6, 0.62),
+]
+static var _metall_keys := {}
+
+
+## Gehört die Farbe zu einem metallischen Teil? (Vergleich über den HTML-Code, Build.mat speichert genauso)
+static func ist_metall(c: Color) -> bool:
+	if _metall_keys.is_empty():
+		for m in METALLFARBEN:
+			_metall_keys[(m as Color).to_html()] = true
+	return _metall_keys.has(c.to_html())
 
 ## Die Instanz der laufenden Szene (für Einstellungen, die sofort wirken sollen)
 static var aktiv: Grafik = null
+## Ein Licht mit Schatten wird im Compatibility-Renderer in einem eigenen additiven Pass gezeichnet und wirkt
+## dabei deutlich heller als dasselbe Licht ohne Schatten (gemessen an der Werkbank etwa das Doppelte).
+## Schattenlichter bekommen deshalb weniger Energie, damit Mittel und Hoch so hell bleiben wie ohne Schatten.
+const SCHATTEN_AUSGLEICH := 0.38
 
 var stufe := Stufe.MITTEL
 var probe: ReflectionProbe = null
@@ -184,8 +205,8 @@ func _raumlicht() -> void:
 		if int(sp.get_meta("ab_stufe")) < 0:
 			continue
 		sp.visible = stufe >= int(sp.get_meta("ab_stufe"))
-		sp.light_energy = 0.5
 		sp.shadow_enabled = stufe == Stufe.HOCH
+		sp.light_energy = 0.5 * (SCHATTEN_AUSGLEICH if sp.shadow_enabled else 1.0)
 		sp.shadow_blur = 2.0
 
 
@@ -202,8 +223,11 @@ func _licht(l: Light3D) -> void:
 		var sp: SpotLight3D = l.get_meta("grafik_spot")
 		l.visible = stufe == Stufe.NIEDRIG
 		sp.visible = stufe != Stufe.NIEDRIG
-		sp.shadow_enabled = stufe == Stufe.HOCH
-		sp.shadow_blur = 2.0
+		# Seit der Verdichtung (Verdichter) kostet ein Schattenlicht nur noch wenige Dutzend Draw-Calls:
+		# die drei Werkbank-Leuchten werfen schon ab Mittel Schatten
+		sp.shadow_enabled = stufe >= Stufe.MITTEL
+		sp.shadow_blur = 1.5 if stufe == Stufe.MITTEL else 2.0
+		sp.light_energy = float(sp.get_meta("energie")) * (SCHATTEN_AUSGLEICH if sp.shadow_enabled else 1.0)
 		return
 	if stufe == Stufe.NIEDRIG:
 		return
@@ -216,6 +240,7 @@ func _licht(l: Light3D) -> void:
 		sp.spot_angle = 72.0
 		sp.spot_angle_attenuation = 0.8
 		sp.light_energy = _licht_orig[id] * 0.9
+		sp.set_meta("energie", sp.light_energy)
 		sp.light_color = l.light_color
 		sp.shadow_enabled = true
 		sp.shadow_bias = 0.05
@@ -252,7 +277,7 @@ func _material(m: BaseMaterial3D) -> void:
 	if m.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL or m.no_depth_test:
 		return
 	if not m.has_meta("grafik_orig"):
-		m.set_meta("grafik_orig", {"roughness": m.roughness, "metallic_specular": m.metallic_specular,
+		m.set_meta("grafik_orig", {"roughness": m.roughness, "metallic": m.metallic, "metallic_specular": m.metallic_specular,
 			"normal_enabled": m.normal_enabled, "normal_texture": m.normal_texture, "normal_scale": m.normal_scale,
 			"uv1_triplanar": m.uv1_triplanar, "uv1_scale": m.uv1_scale})
 	var o: Dictionary = m.get_meta("grafik_orig")
@@ -276,6 +301,11 @@ func _material(m: BaseMaterial3D) -> void:
 		if hell > 0.55 and hell < 0.8:
 			m.roughness = 0.4   # Bodenfliesen (Kunststein, gewischt)
 		return
+	if m.albedo_texture == null and m.metallic == 0.0 and (m.get_meta("metall", false) or ist_metall(m.albedo_color)):
+		# Blank- und Aluteile: metallisch, leicht gebürstet
+		m.metallic = 0.55
+		m.roughness = 0.3
+		m.metallic_specular = 0.65
 	if m.albedo_texture != null or stufe != Stufe.HOCH:
 		return
 	# Hoch: feine Oberflächenstruktur auf einfarbigen Flächen (Pulverlack, Kunststoff, Putz)

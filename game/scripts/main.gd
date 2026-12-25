@@ -74,6 +74,7 @@ func _ready() -> void:
 	_player()
 	_shop()
 	hud.show_help(true)
+	Verdichter.szene(self)
 	if FreiesSpiel.aktiv():
 		Game.msg("Freies Spiel: Kunde %d der Schicht · bisher %d € verdient" % [Game.frei["nr"], Game.frei["lohn"]])
 	_add_runner()
@@ -584,6 +585,7 @@ func _menu() -> void:
 	cam.look_at(Vector3(-0.6, 1.0, 3.0))
 	cam.current = true
 	add_child(Hauptmenue.new())
+	Verdichter.szene(self)
 	# Startbildschirm nur beim ersten Menü nach dem Programmstart, nicht in Tests
 	if mode == "" and not Splashscreen.gezeigt:
 		add_child(Splashscreen.new())
@@ -636,6 +638,8 @@ func _environment() -> void:
 	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
+	# Die Sonne steht hinter dem Haus: nur die Außenkulisse (mit Schattenhülle des Ladens) wirft Schatten
+	sun.shadow_caster_mask = Aussenbereich.EBENE
 	add_child(sun)
 	# Innen fällt die Sonne nur durch die Glasfront; die Deckenpanels tragen das Raumlicht
 	for p in [Vector3(0, 2.75, -3.0), Vector3(-2.5, 2.75, 1.0), Vector3(2.5, 2.75, 1.0), Vector3(0, 2.75, 2.4)]:
