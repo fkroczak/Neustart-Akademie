@@ -26,7 +26,7 @@ static func _neu(os, f: FensterOSFenster, app: String) -> void:
 	f.schliessen()
 	var n: FensterOSFenster = os.starten(app)
 	if n:
-		n.position = pos
+		n.an_stelle(pos)
 
 
 static func sound(os) -> FensterOSFenster:

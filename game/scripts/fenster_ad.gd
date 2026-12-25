@@ -172,7 +172,9 @@ static func oeffnen(os) -> FensterOSFenster:
 		var s: String = gewaehlt.call()
 		if s != "":
 			loeschen_dialog(os, s, neu_laden))
-	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_grp, k_kw, k_gr, k_mit, k_akt, k_ver, k_eig, k_del]))
+	# Zwei Zeilen, damit das Fenster auf den Bildschirm passt (1280 px)
+	rechts.add_child(FensterKonsolen._knopfleiste([k_neu, k_grp, k_kw, k_gr, k_mit]))
+	rechts.add_child(FensterKonsolen._knopfleiste([k_akt, k_ver, k_eig, k_del]))
 	if Game.fall and Game.fall.has_method("ad_geoeffnet"):
 		Game.fall.ad_geoeffnet()
 	return f
