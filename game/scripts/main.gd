@@ -791,6 +791,7 @@ func _network() -> void:
 
 func _lab_details() -> void:
 	add_child(WerkstattPoster.new())
+	add_child(AusbauRaum.new())   # gekaufter Werkstatt-Ausbau (WerkstattAusbau)
 	# ESD-Zone: gelb-schwarze Bodenmarkierung vor den Werkbänken
 	var x0 := -3.4
 	var x1 := 3.4

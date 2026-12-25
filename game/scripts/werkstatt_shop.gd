@@ -1,7 +1,7 @@
 class_name WerkstattShop
 extends Node3D
 ## Werkstatt-PC am Stehpult (rechte Wand der Werkstatt): öffnet den Shop für Tastatur-Maus-Sets,
-## Boot-Sticks und Werkzeug (Werkzeuge).
+## Boot-Sticks, Werkzeug (Werkzeuge) und den Werkstatt-Ausbau (WerkstattAusbau, AusbauRaum).
 ## Bestellte Teile sind sofort da und liegen danach an allen drei Werkbänken.
 ## Lokal wie ein Gerät: Vorderseite (Spielerseite) −Z, Wand +Z; main.gd dreht das Pult so, dass
 ## −Z in den Raum zeigt. Pultfuß bei y = 0.
@@ -24,7 +24,7 @@ func _ready() -> void:
 	Build.box(self, Vector3(0.2, 0.012, 0.16), Vector3(0, H + 0.006, 0.16), Color(0.1, 0.1, 0.1))
 	Build.box(self, Vector3(0.54, 0.32, 0.03), mon, Color(0.08, 0.08, 0.09))
 	Build.box(self, Vector3(0.5, 0.28, 0.004), mon + Vector3(0, 0, -0.016), Color(0.16, 0.36, 0.5), 0.6)
-	var t := Build.label(self, "Werkstatt-Shop\nWerkzeug · Tastatur & Maus · Boot-Sticks", mon + Vector3(0, 0.02, -0.019), 40, Color(1, 1, 1), 0.0009)
+	var t := Build.label(self, "Werkstatt-Shop\nWerkzeug · Ausbau · Tastatur & Maus · Boot-Sticks", mon + Vector3(0, 0.02, -0.019), 40, Color(1, 1, 1), 0.0009)
 	t.rotation_degrees.y = 180
 	# Tastatur und Maus (Standardset, fest am Pult)
 	var kb := Node3D.new()
@@ -63,6 +63,9 @@ func oeffnen() -> void:
 	var n := Werkzeuge.alle_gekauften().size()
 	text += "\n\nWerkzeug – %d von %d gekauft" % [n, Werkzeuge.KATALOG.size()]
 	opts.insert(0, ["Werkzeug", werkzeug_zeigen])
+	var na := WerkstattAusbau.alle_gekauften().size()
+	text += "\n\nWerkstatt ausbauen – %d von %d Teilen (Arbeitsplätze, Messgeräte, Deko)" % [na, WerkstattAusbau.KATALOG.size()]
+	opts.insert(1, ["Werkstatt ausbauen", ausbau_zeigen])
 	# Fälle können eigene Aufgaben am Werkstatt-PC anbieten (z. B. BIOS-Datei laden, Auftrag 2.4)
 	if Game.fall and Game.fall.has_method("werkstatt_pc_optionen"):
 		opts = Game.fall.werkstatt_pc_optionen() + opts
@@ -151,4 +154,56 @@ func werkzeug_kaufen(id: String) -> bool:
 			b.werkzeuge_zeigen()
 	if Game.hud.dialog_panel.visible:
 		werkzeug_zeigen()
+	return fehler == ""
+
+
+## Shop-Seite Werkstatt ausbauen: Bereiche Arbeitsplätze, Messgeräte, Deko.
+func ausbau_zeigen() -> void:
+	_kat = "ausbau"
+	var text := "Werkstattkasse: %d €. Ausbau-Teile werden sofort aufgebaut und bleiben für immer im Laden.\n" % Peripherie.kasse()
+	var opts: Array = []
+	for b in WerkstattAusbau.BEREICHE:
+		var liste := WerkstattAusbau.im_bereich(b)
+		var n := liste.filter(func(a): return WerkstattAusbau.gekauft(a["id"])).size()
+		text += "\n%s – %d von %d gekauft" % [WerkstattAusbau.BEREICHE[b], n, liste.size()]
+		opts.append([WerkstattAusbau.BEREICHE[b], func(): ausbau_bereich(b)])
+	var p := roundi((WerkstattAusbau.lohn_faktor() - 1.0) * 100)
+	text += "\n\nLaufkunden zahlen durch die Deko %d %% mehr (höchstens %d %%)" % [p, roundi(WerkstattAusbau.LOHN_MAX * 100)]
+	if WerkstattAusbau.azubi_betrag() > 0:
+		text += ", der Azubi bringt %d € je Kunde" % WerkstattAusbau.azubi_betrag()
+	text += "."
+	opts.append(["Zurück", oeffnen])
+	Game.hud.show_dialog("Werkstatt-Shop · Werkstatt ausbauen", text, opts, "", "Ausbau aus der Werkstattkasse")
+
+
+## Shop-Seite eines Ausbau-Bereichs: ein Eintrag je Teil.
+func ausbau_bereich(b: String) -> void:
+	_kat = "ausbau:" + b
+	var text := "Werkstattkasse: %d €\n" % Peripherie.kasse()
+	var opts: Array = []
+	for a in WerkstattAusbau.im_bereich(b):
+		var id: String = a["id"]
+		text += "\n%s: %s Wirkung: %s" % [a["name"], a["kurz"], a["effekt"]]
+		if WerkstattAusbau.gekauft(id):
+			opts.append(["%s – steht im Laden" % a["name"], func(): ausbau_bereich(b)])
+		else:
+			opts.append(["%s kaufen – %d €" % [a["name"], a["preis"]], func(): ausbau_kaufen(id)])
+	opts.append(["Zurück", ausbau_zeigen])
+	Game.hud.show_dialog("Werkstatt ausbauen · %s" % WerkstattAusbau.BEREICHE[b], text.strip_edges(), opts, "", "Ausbau aus der Werkstattkasse")
+
+
+## Ausbau-Teil kaufen und im Laden aufbauen. Rückgabe: true bei Erfolg.
+func ausbau_kaufen(id: String) -> bool:
+	var a := WerkstattAusbau.daten(id)
+	var fehler := WerkstattAusbau.kaufen(id)
+	if fehler != "":
+		Game.msg(fehler)
+	else:
+		Game.msg("Geliefert und aufgebaut: %s (−%d €). %s" % [a["name"], a["preis"], a["effekt"]])
+		if Game.fall:
+			Game.fall.log_event("Werkstatt ausgebaut: %s" % a["name"])
+		for r in get_tree().get_nodes_in_group("ausbau_raum"):
+			r.aufbauen()
+	if Game.hud.dialog_panel.visible and not a.is_empty():
+		ausbau_bereich(a["bereich"])
 	return fehler == ""

@@ -146,7 +146,7 @@ static func faktor(art: String) -> float:
 
 ## Dauer eines Handgriffs nach Skills und gekauften Werkzeugen.
 static func zeit(art: String, sek: float) -> float:
-	return sek * faktor(art) * Werkzeuge.faktor(art)
+	return sek * faktor(art) * Werkzeuge.faktor(art) * WerkstattAusbau.faktor(art)
 
 
 ## Lohnfaktor durch Skills (Beratung & Angebot).
