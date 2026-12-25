@@ -186,7 +186,7 @@ func cmd_eigen(prog: String, args: Array) -> Variant:
 		Game.add_time(30, "sicht")
 		gescannt = true
 		log_event("fsscan Preisliste: keine Bedrohung")
-		return "Werkstatt-Scanner 4.2 – Prüfe C:\\Users\\schroeder\\Downloads\\Preisliste_2027.xlsm …\n\nMakros: 6 Module, signiert: nein\nBekannte Schadmuster: keine\nErgebnis: Keine Bedrohung gefunden."
+		return "Werkstatt-Scanner 4.2 – Prüfe C:\\Users\\schroeder\\Downloads\\Preisliste_2027.xlsm ...\n\nMakros: 6 Module, signiert: nein\nBekannte Schadmuster: keine\nErgebnis: Keine Bedrohung gefunden."
 	if p != "powershell" or args.is_empty():
 		return null
 	var cmdlet := str(args[0]).to_lower()
