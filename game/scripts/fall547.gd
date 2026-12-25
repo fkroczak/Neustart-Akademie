@@ -147,7 +147,7 @@ func _logging() -> void:
 	if not befund_log:
 		befund_log = true
 		log_event("show logging: PSECURE_VIOLATION")
-	_zurueck("NetLine# show logging\n\nDec 25 08:12:40: %LINK-3-UPDOWN: Interface Gi0/14, changed state to up\nDec 25 08:12:44: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address\n  0011.a7c3.5e10 on port GigabitEthernet0/14.\nDec 25 08:12:44: %PM-4-ERR_DISABLE: psecure-violation error detected on Gi0/14, putting Gi0/14 in err-disable state")
+	_zurueck("NetLine# show logging\n\n%s 08:12:40: %%LINK-3-UPDOWN: Interface Gi0/14, changed state to up\n%s 08:12:44: %%PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address\n  0011.a7c3.5e10 on port GigabitEthernet0/14.\n%s 08:12:44: %%PM-4-ERR_DISABLE: psecure-violation error detected on Gi0/14, putting Gi0/14 in err-disable state" % [_tag_en(), _tag_en(), _tag_en()])
 
 
 func _ps() -> void:
@@ -334,6 +334,11 @@ func evaluate() -> Dictionary:
 	var aw := int(ceil(game_time / (AW_MINUTEN * 60.0)))
 	return {"medal": medal, "criteria": crit, "false_claims": false_claims, "points": points,
 		"aw": aw, "preis": aw * AW_PREIS, "good_cycles": 0, "time": game_time}
+
+
+func _tag_en() -> String:
+	var d := Time.get_date_dict_from_system()
+	return "%s %2d" % [["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][int(d["month"]) - 1], d["day"]]
 
 
 func _idealer_weg() -> String:
