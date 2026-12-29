@@ -2138,7 +2138,7 @@ func _screenshots_ausbau(dir: String) -> void:
 		["41_ausbau_kaffee", Vector3(2.4, 0, -1.9), Vector3(4.7, 1.0, -3.9)],
 		["42_ausbau_annahme", Vector3(1.4, 0, -2.15), Vector3(1.6, 1.2, -3.2)],
 		["43_ausbau_azubi", Vector3(2.9, 0, 0.9), Vector3(4.6, 0.9, -0.3)],
-		["44_ausbau_messplatz", Vector3(-3.3, 0, 2.5), Vector3(-4.66, 1.0, 3.4)],
+		["44_ausbau_messplatz", Vector3(-3.3, 0, -0.9), Vector3(-4.66, 1.0, 0.03)],
 		["45_ausbau_magazin", Vector3(3.5, 0, 2.0), Vector3(4.95, 1.25, 2.52)],
 	]
 	for v in views:

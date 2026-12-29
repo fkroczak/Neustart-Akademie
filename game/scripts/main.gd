@@ -937,9 +937,9 @@ func _lab_details() -> void:
 	var lager := Build.label(self, "Ersatzteillager", Vector3(4.94, 2.3, 1.4), 56, Color(0.2, 0.2, 0.2), 0.0022)
 	lager.rotation_degrees.y = -90
 	# Feuerlöscher (CO2, für Elektronik) und Elektroschrott-Tonne
-	Build.cylinder(self, 0.07, 0.5, Vector3(-4.85, 0.35, -0.6), Color(0.8, 0.1, 0.08))
-	Build.cylinder(self, 0.03, 0.08, Vector3(-4.85, 0.64, -0.6), Color(0.1, 0.1, 0.1))
-	var fl := Build.label(self, "CO2", Vector3(-4.78, 0.4, -0.6), 32, Color(1, 1, 1), 0.0008)
+	Build.cylinder(self, 0.07, 0.5, Vector3(-4.85, 0.35, -0.8), Color(0.8, 0.1, 0.08))
+	Build.cylinder(self, 0.03, 0.08, Vector3(-4.85, 0.64, -0.8), Color(0.1, 0.1, 0.1))
+	var fl := Build.label(self, "CO2", Vector3(-4.78, 0.4, -0.8), 32, Color(1, 1, 1), 0.0008)
 	fl.rotation_degrees.y = 90
 	Build.cylinder(self, 0.25, 0.8, Vector3(3.75, 0.4, 2.8), Color(0.1, 0.35, 0.2))
 	var wl := Build.label(self, "Elektroschrott\n(WEEE)", Vector3(3.75, 0.6, 2.54), 32, Color(1, 1, 1), 0.0012)
