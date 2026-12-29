@@ -8,6 +8,10 @@ extends Node3D
 ## Alles ist reine Kulisse ohne Kollision; der Spieler bleibt im Laden.
 
 const BODEN_Y := -0.06   ## Außenpflaster eine Stufe tiefer als der Ladenboden
+## Render-Ebene der Außenkulisse (Bitmaske, Ebene 2). Nur sie wirft Sonnenschatten (shadow_caster_mask der
+## Sonne): Die Sonne steht hinter dem Haus (+Z), der Laden liegt immer im Schatten seiner Hülle. So zeichnet
+## der Renderer für die Schattenkaskaden nur die Kulisse statt jedes Bauteils in der Werkstatt.
+const EBENE := 2
 
 var _rng := RandomNumberGenerator.new()
 var _fenster_glas: StandardMaterial3D
@@ -26,6 +30,14 @@ func _ready() -> void:
 	_kirche()
 	_baeume()
 	_moeblierung()
+	_ebene(self)
+
+
+func _ebene(n: Node) -> void:
+	for c in n.get_children():
+		if c is VisualInstance3D:
+			(c as VisualInstance3D).layers = EBENE
+		_ebene(c)
 
 
 # ---------------------------------------------------------------- Boden
@@ -59,6 +71,12 @@ func _eigenes_haus() -> void:
 	dach.position = Vector3(0, og_unten + hoehe + 2.0, z + 3.8)
 	dach.material_override = Build.mat(Color(0.28, 0.27, 0.28))
 	add_child(dach)
+	# Schattenhülle des Ladens (unsichtbar, wirft nur Schatten): Decke, Rück- und Seitenwände wie in main.gd
+	for h in [[Vector3(10.4, 0.2, 9.4), Vector3(0, 3.14, -0.5)], [Vector3(10.4, 3.2, 0.2), Vector3(0, 1.6, 4.1)],
+			[Vector3(0.2, 3.2, 9.4), Vector3(5.1, 1.6, -0.5)], [Vector3(0.2, 3.2, 9.4), Vector3(-5.1, 1.6, -0.5)]]:
+		var hm := Build.box(self, h[0], h[1], Color.BLACK)
+		hm.name = "Schattenhuelle"
+		hm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	var front := Node3D.new()
 	front.position = Vector3(0, 0, z - 0.1)
 	front.rotation_degrees.y = 180

@@ -14,7 +14,7 @@ const KRON := "C:\\Programme\\KronDiag\\bin"
 const SYSTEM := "C:\\Windows\\system32;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\"
 const EXTERN := ["ping", "ipconfig", "nslookup", "tracert", "net", "sc", "powershell", "robocopy", "chkdsk", "sfc", "where",
 	"setx", "whoami", "netsh", "schtasks", "systeminfo", "powercfg", "tzutil", "w32tm", "klist", "nltest", "icacls", "tasklist",
-	"taskkill", "find", "findstr", "hostname", "gpresult", "gpupdate", "xcopy", "smartctl", "shutdown", "timeout", "more", "sort"]
+	"taskkill", "find", "findstr", "hostname", "netstat", "route", "arp", "getmac", "gpresult", "gpupdate", "xcopy", "smartctl", "shutdown", "timeout", "more", "sort"]
 
 const FRAGEN_322 := [
 	{"id": "was", "frage": "Was passiert genau?",
