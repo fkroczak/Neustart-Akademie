@@ -94,6 +94,8 @@ static func _spec(conn: String, col: Color) -> Dictionary:
 			return {"shell": Vector3(0.012, 0.0045, 0.012), "body": Vector3(0.016, 0.0085, 0.022), "color": col, "label": "USB"}
 		"c13":
 			return {"shell": Vector3.ZERO, "body": Vector3(0.027, 0.02, 0.035), "color": col, "label": "C13"}
+		"c14":
+			return {"shell": Vector3.ZERO, "body": Vector3(0.029, 0.021, 0.035), "color": col, "label": "C14"}
 		"schuko":
 			return {"shell": Vector3.ZERO, "body": Vector3(0.036, 0.036, 0.03), "color": col, "label": ""}
 		"rj45":
