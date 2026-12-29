@@ -99,6 +99,8 @@ static func abrechnen(fall: Fall1, r: Dictionary) -> int:
 	if fall is FallTages:
 		l = roundi(l * Ruf.lohn_faktor(int(fall.auftrag.get("stufe", 0))))
 	l = roundi(l * Skills.lohn_faktor())
+	# Werkstatt-Ausbau: Deko bringt Trinkgeld, der Azubi-Platz Kleinaufträge nebenher
+	l = WerkstattAusbau.lohn(l)
 	if not fall is FallTages:
 		Auftraege.eintragen(fall.auftrag_id(), medal)
 	Tagesauftraege.einzahlen(l)
