@@ -15,7 +15,7 @@ const POSTER := [
 	[Vector3(LINKS, 1.62, 2.0), 90.0, Vector2(0.66, 0.92), "hell", "Der TCP-Witz",
 		"„Hallo, willst du einen TCP-Witz hören?“\n„Ja, ich will einen TCP-Witz hören.“\n„Okay, ich erzähle dir einen TCP-Witz.“\n„Okay, ich höre mir den TCP-Witz an.“\n„Bist du bereit für den TCP-Witz?“\n„Ja, ich bin bereit …“",
 		"TCP (Transmission Control Protocol) ist verbindungsorientiert: erst Drei-Wege-Handschlag (SYN, SYN-ACK, ACK), dann wird jedes Segment bestätigt und bei Verlust neu gesendet. Zuverlässig und in richtiger Reihenfolge, dafür mehr Verwaltungsaufwand.\nBeispiele: HTTPS, E-Mail, SSH, Dateiübertragung."],
-	[Vector3(LINKS, 1.7, 3.15), 90.0, Vector2(0.66, 0.52), "hell", "Der UDP-Witz",
+	[Vector3(LINKS, 2.42, 2.0), 90.0, Vector2(0.66, 0.52), "hell", "Der UDP-Witz",
 		"Ich würde dir ja einen UDP-Witz erzählen …\n… aber ob er ankommt, ist mir egal.",
 		"UDP (User Datagram Protocol) ist verbindungslos: kein Handschlag, keine Bestätigung, keine Wiederholung. Pakete können verloren gehen oder vertauscht ankommen. Dafür schnell und schlank.\nBeispiele: DNS-Anfragen, DHCP, Videotelefonie, Online-Spiele, Streaming."],
 	[Vector3(-4.15, 1.55, RUECKWAND), 180.0, Vector2(0.72, 0.95), "dunkel", "KABELMANAGEMENT",

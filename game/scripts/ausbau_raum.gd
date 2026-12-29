@@ -7,7 +7,7 @@ extends Node3D
 ## die Drehung um Y bringt −Z in den Raum. aufbauen() baut nach jedem Kauf alles neu.
 
 const TRESEN := 1.05          ## Oberkante Tresen (main.COUNTER_TOP)
-const MESSPLATZ := Vector3(-4.66, 0, 3.4)
+const MESSPLATZ := Vector3(-4.66, 0, 0.03)   ## neben Rack 01; z 2,95 … 3,85 ist die Tür zum Serverraum
 const MESS_TOP := 0.9
 
 var teile := {}   ## id -> Clickable (bei mehreren Teilen das erste)

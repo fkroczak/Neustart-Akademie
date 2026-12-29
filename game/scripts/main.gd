@@ -611,6 +611,12 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall75.new()
 		"7.7":
 			return Fall77.new()
+		"7.8":
+			return Fall78.new()
+		"7.9":
+			return Fall79.new()
+		"7.10":
+			return Fall710.new()
 		"7.6":
 			return Fall76.new()
 		"8.1":
@@ -714,10 +720,14 @@ func _room() -> void:
 	Build.box(self, Vector3(9.9, 0.01, 3.9), Vector3(0, 0.005, -3.0), Color(0.33, 0.24, 0.22))
 	# Vorderwand ist die Schaufensterfront (Ladenfront)
 	Build.solid(self, Vector3(10, 3, 0.1), Vector3(0, 1.5, 4.0), wall)
-	Build.solid(self, Vector3(0.1, 3, 9), Vector3(-5.0, 1.5, -0.5), wall)
+	# linke Wand mit Türöffnung zum Serverraum (z 2,95 … 3,85, Serverraum)
+	Build.solid(self, Vector3(0.1, 3, 7.95), Vector3(-5.0, 1.5, -1.025), wall)
+	Build.solid(self, Vector3(0.1, 3, 0.15), Vector3(-5.0, 1.5, 3.925), wall)
+	Build.solid(self, Vector3(0.1, 3 - Serverraum.TUER_H, 0.9), Vector3(-5.0, (3 + Serverraum.TUER_H) / 2, 3.4), wall)
+	add_child(Serverraum.new())
 	Build.solid(self, Vector3(0.1, 3, 9), Vector3(5.0, 1.5, -0.5), wall)
 	# Sockelleisten
-	for s in [[Vector3(10, 0.08, 0.02), Vector3(0, 0.04, 3.94)], [Vector3(0.02, 0.08, 9), Vector3(-4.94, 0.04, -0.5)], [Vector3(0.02, 0.08, 9), Vector3(4.94, 0.04, -0.5)]]:
+	for s in [[Vector3(10, 0.08, 0.02), Vector3(0, 0.04, 3.94)], [Vector3(0.02, 0.08, 7.95), Vector3(-4.94, 0.04, -1.025)], [Vector3(0.02, 0.08, 9), Vector3(4.94, 0.04, -0.5)]]:
 		Build.box(self, s[0], s[1], Color(0.3, 0.3, 0.32))
 	# Rasterdecke mit LED-Panels
 	Build.box_m(self, Vector3(10, 0.04, 9), Vector3(0, 3.02, -0.5), Tex.mat("ceiling", 0.625))
@@ -927,9 +937,9 @@ func _lab_details() -> void:
 	var lager := Build.label(self, "Ersatzteillager", Vector3(4.94, 2.3, 1.4), 56, Color(0.2, 0.2, 0.2), 0.0022)
 	lager.rotation_degrees.y = -90
 	# Feuerlöscher (CO2, für Elektronik) und Elektroschrott-Tonne
-	Build.cylinder(self, 0.07, 0.5, Vector3(-4.85, 0.35, -0.6), Color(0.8, 0.1, 0.08))
-	Build.cylinder(self, 0.03, 0.08, Vector3(-4.85, 0.64, -0.6), Color(0.1, 0.1, 0.1))
-	var fl := Build.label(self, "CO2", Vector3(-4.78, 0.4, -0.6), 32, Color(1, 1, 1), 0.0008)
+	Build.cylinder(self, 0.07, 0.5, Vector3(-4.85, 0.35, -0.8), Color(0.8, 0.1, 0.08))
+	Build.cylinder(self, 0.03, 0.08, Vector3(-4.85, 0.64, -0.8), Color(0.1, 0.1, 0.1))
+	var fl := Build.label(self, "CO2", Vector3(-4.78, 0.4, -0.8), 32, Color(1, 1, 1), 0.0008)
 	fl.rotation_degrees.y = 90
 	Build.cylinder(self, 0.25, 0.8, Vector3(3.75, 0.4, 2.8), Color(0.1, 0.35, 0.2))
 	var wl := Build.label(self, "Elektroschrott\n(WEEE)", Vector3(3.75, 0.6, 2.54), 32, Color(1, 1, 1), 0.0012)
