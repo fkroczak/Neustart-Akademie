@@ -55,6 +55,7 @@ var ram_zustand := {"A2": "ok", "B2": "ok"}
 var ram_ablage: Array = []     ## ausgebaute Riegel (Zustände), liegen auf der ESD-Matte
 var _ram_neu_benutzt := false
 var _riegel: Dictionary = {}
+var board_schrauben: Node3D   ## Zierschrauben in den ATX-Bohrungen (2.12: ersetzt durch lösbare Schrauben)
 var board_optik: Node3D   ## Kühlkörper, Spulen und Aufdrucke auf dem Mainboard (wandern beim Boardtausch mit)
 var ram_ansicht: RamAnsicht = null   ## Feinarbeit an den DIMM-Steckplätzen
 var _atx_clk: Clickable = null
@@ -241,9 +242,7 @@ func _build() -> void:
 func _g_front() -> void:
 	var fz := -GD / 2
 	# Mesh-Front mit senkrechten Leuchtstreifen links und rechts
-	Build.box(self, Vector3(GW - 0.004, GH - 0.004, 0.006), Vector3(0, GH / 2, fz - 0.003), Color(0.12, 0.12, 0.13))
-	for i in 26:
-		Build.box(self, Vector3(GW - 0.04, 0.004, 0.002), Vector3(0, 0.03 + i * 0.015, fz - 0.0065), Color(0.05, 0.05, 0.055))
+	PcDetails.gehaeuse(self, GW, GH, GD)
 	for x in [-GW / 2 + 0.008, GW / 2 - 0.008]:
 		_rgb.append(Build.box(self, Vector3(0.004, GH - 0.06, 0.002), Vector3(x, GH / 2, fz - 0.0068), Color(0.2, 0.2, 0.22)))
 	var brand := Build.label(self, "AERION", Vector3(0, 0.035, fz - 0.0075), 40, Color(0.75, 0.77, 0.8), 0.0004)
@@ -327,7 +326,7 @@ func _g_rear() -> void:
 	Build.box(self, Vector3(0.1, SLOT * 2 - 0.002, 0.002), Vector3(sx, by, rz + 0.001), Color(0.2, 0.2, 0.22))
 	for i in 6:
 		Build.box(self, Vector3(0.004, SLOT * 0.6, 0.002), Vector3(sx - 0.04 + i * 0.01, slot_y.call(2), rz + 0.0022), Color(0.05, 0.05, 0.05))
-	Build.label(self, "GRAFIKKARTE", Vector3(sx + 0.03, slot_y.call(2), rz + 0.0025), 20, Color(0.85, 0.85, 0.85), 0.00032)
+	Build.label(self, "GRAFIKKARTE", Vector3(sx + 0.027, slot_y.call(2), rz + 0.0025), 20, Color(0.85, 0.85, 0.85), 0.00018)
 	# Ausgänge der Grafikkarte: in einer waagerechten Reihe, jede Buchse steht hochkant
 	var gy: float = slot_y.call(1)
 	var gpu := "\nAusgang der Grafikkarte (Nordlicht GX 7700, fiktiv). Bei verbauter Grafikkarte gehört der Monitor hierhin."
@@ -378,7 +377,6 @@ func _g_side() -> void:
 	licht.omni_attenuation = 0.0   # sonst steigt die Helligkeit auf wenige Zentimeter Abstand stark an (CPU weiß)
 	licht.light_energy = 1.5
 	interior.add_child(licht)
-	Build.box(interior, Vector3(0.006, 0.03, 0.03), Vector3(ix + 0.005, 0.36, 0.205), Color(0.3, 0.3, 0.32))   # I/O-Abdeckung
 	_g_stecker(ix)
 	_g_kuehlung(ix)
 	# Vier DIMM-Steckplätze (von der CPU aus A1, A2, B1, B2), Riegel DDR5 in A2 und B2 (Dual-Channel laut Handbuch)
@@ -392,13 +390,7 @@ func _g_side() -> void:
 		riegel.display_name = "RAM-Riegel (DIMM %s)" % sn
 		riegel.position = Vector3(ix + 0.021, 0.35, slots[sn])
 		interior.add_child(riegel)
-		# Platine (grün, Rand sichtbar über dem Slot), Heatspreader beidseitig mit Kamm oben
-		Build.box(riegel, Vector3(0.031, 0.133, 0.0012), Vector3(-0.001, 0, 0), Color(0.08, 0.3, 0.15))
-		for sz in [-0.0022, 0.0022]:
-			Build.box(riegel, Vector3(0.026, 0.131, 0.0016), Vector3(0.002, 0, sz), Color(0.1, 0.1, 0.12))
-		for i in 6:
-			Build.box(riegel, Vector3(0.003, 0.004, 0.0062), Vector3(0.0135, -0.05 + i * 0.02, 0), Color(0.16, 0.16, 0.18))
-		Build.box(riegel, Vector3(0.012, 0.05, 0.0002), Vector3(0.0, 0.03, 0.0031), Color(0.75, 0.75, 0.72))   # Typenschild
+		PcDetails.ram(riegel)
 		_rgb.append(Build.box(riegel, Vector3(0.004, 0.128, 0.007), Vector3(0.017, 0, 0), Color(0.2, 0.2, 0.22)))
 		Build.collider(riegel, Vector3(0.036, 0.135, 0.016))
 		var slot_name: String = sn
@@ -415,22 +407,13 @@ func _g_side() -> void:
 	_gpu_knoten = gpu
 	gpu.position = Vector3(-0.035, gy, 0.065)
 	interior.add_child(gpu)
-	# Lüfterabdeckung unten, Lamellenpaket in der Mitte, schwarze Platine, Backplate oben
-	Build.box(gpu, Vector3(0.1, 0.014, 0.31), Vector3(0, -0.013, 0), Color(0.13, 0.13, 0.15))
-	Build.box(gpu, Vector3(0.003, 0.004, 0.3), Vector3(0.0495, -0.0045, 0), Color(0.55, 0.56, 0.6))   # Zierleiste
+	PcDetails.grafikkarte(gpu)
 	# Lamellenpaket mit Aussparung für den Stromanschluss an der Kante zur Glasseite (GpuStrom.ORT)
 	for teil in [[-0.149, GpuStrom.ORT.z - 0.017], [GpuStrom.ORT.z + 0.017, 0.147]]:
 		var lg: float = teil[1] - teil[0]
-		var lz: float = (teil[0] + teil[1]) / 2
-		Build.box(gpu, Vector3(0.094, 0.021, lg), Vector3(-0.002, 0.005, lz), Color(0.05, 0.05, 0.06))   # Innenraum hinter den Lamellen
-		PcOptik.lamellen(gpu, Vector3(0.0, 0.005, lz), Vector3(0.096, 0.02, lg - 0.004), 2, int(lg / 0.004))
-	Build.box(gpu, Vector3(0.07, 0.021, 0.036), Vector3(-0.014, 0.005, GpuStrom.ORT.z), Color(0.03, 0.03, 0.035))   # Grund der Aussparung
+		PcOptik.lamellen(gpu, Vector3(0.0, 0.005, (teil[0] + teil[1]) / 2), Vector3(0.096, 0.02, lg - 0.004), 2, int(lg / 0.004))
 	for hz in [-0.06, -0.02, 0.02]:
 		PcOptik.heatpipe(gpu, -0.048, 0.049, 0.0, hz, 0.0025)
-	Build.box(gpu, Vector3(0.1, 0.0016, 0.305), Vector3(0, 0.0163, 0), Color(0.04, 0.05, 0.05))   # Platine
-	Build.box(gpu, Vector3(0.1, 0.003, 0.31), Vector3(0, 0.021, 0), Color(0.2, 0.21, 0.23))   # Backplate
-	for i in 9:
-		Build.box(gpu, Vector3(0.06, 0.0005, 0.004), Vector3(-0.01, 0.0227, -0.12 + i * 0.008), Color(0.06, 0.06, 0.07))   # Lüftungsschlitze
 	_rgb.append(Build.box(gpu, Vector3(0.002, 0.003, 0.25), Vector3(0.0512, -0.0175, -0.01), Color(0.2, 0.2, 0.22)))
 	var gl := Build.label(gpu, "NORDLICHT GX 7700", Vector3(0.0515, -0.0115, -0.01), 22, Color(0.85, 0.87, 0.9), 0.00045)
 	gl.rotation_degrees.y = 90
@@ -457,8 +440,7 @@ func _g_side() -> void:
 		stecker_ansicht[n] = sa
 	# Netzteilabdeckung oben (die abnehmbare Blende zur Glasseite baut Netzteil) und zwei Frontlüfter mit Leuchtring
 	Build.box(interior, Vector3(GW - 0.008, 0.003, GD - 0.008), Vector3(0, 0.1025, 0), Color(0.09, 0.09, 0.1))
-	for i in 12:
-		Build.box(interior, Vector3(0.05, 0.0006, 0.004), Vector3(-0.06, 0.1042, -0.02 + i * 0.012), Color(0.03, 0.03, 0.035))
+	PcDetails.lochblech(interior, Vector3(-0.06, 0.1042, 0.075), Vector2(0.06, 0.2), Vector3(-90, 0, 0))
 	for fy in [0.19, 0.33]:
 		fans.append(_luefter(interior, Vector3(0, fy, -GD / 2 + 0.03), 0.055, Basis.IDENTITY))
 		PcOptik.rahmen(interior, Vector3(0, fy, -GD / 2 + 0.035), Basis.IDENTITY, 0.12, 0.058, 0.025)
@@ -468,36 +450,20 @@ func _g_side() -> void:
 		_staub.append(Build.box(interior, Vector3(0.1, 0.1, 0.002), Vector3(0, fy, -GD / 2 + 0.036), STAUB))
 
 
-## Sichtbare Bauteile des Mainboards: Spannungswandler-Kühler links und über dem Sockel mit Spulenreihe,
-## Chipsatz-Kühler unter dem PCIe-Slot. Nur Optik, keine Logik.
+## Sichtbare Bauteile des Mainboards (Leiterbild, Kühlkörper, Slots, Kleinteile). Nur Optik, keine Logik.
 func _board_details(ix: float) -> void:
 	board_optik = Node3D.new()
 	board_optik.name = "BoardOptik"
 	interior.add_child(board_optik)
-	var kk := Color(0.22, 0.23, 0.25)
-	# Spannungswandler: Spulen (Chokes) in einer Reihe, darüber gerippte Kühlkörper
-	for i in 7:
-		Build.box(board_optik, Vector3(0.006, 0.008, 0.008), Vector3(ix + 0.0045, 0.318 + i * 0.012, 0.124), Color(0.28, 0.28, 0.3))
-	for i in 6:
-		Build.box(board_optik, Vector3(0.006, 0.008, 0.008), Vector3(ix + 0.0045, 0.392, 0.068 + i * 0.012), Color(0.28, 0.28, 0.3))
-	Build.box(board_optik, Vector3(0.016, 0.1, 0.018), Vector3(ix + 0.0095, 0.355, 0.142), kk)
-	PcOptik.lamellen(board_optik, Vector3(ix + 0.019, 0.355, 0.142), Vector3(0.005, 0.1, 0.018), 1, 14, kk.lightened(0.15), 0.003)
-	Build.box(board_optik, Vector3(0.014, 0.016, 0.07), Vector3(ix + 0.0085, 0.405, 0.1), kk)
-	PcOptik.lamellen(board_optik, Vector3(ix + 0.017, 0.405, 0.1), Vector3(0.004, 0.016, 0.07), 2, 10, kk.lightened(0.15), 0.003)
-	var vl := Build.label(board_optik, "VALTOR", Vector3(ix + 0.0222, 0.355, 0.142), 22, Color(0.8, 0.8, 0.82), 0.0003)
-	vl.rotation_degrees.y = 90
-	vl.rotation_degrees.z = 90
-	# Chipsatz-Kühler unten mittig, mit Logo
-	Build.box(board_optik, Vector3(0.007, 0.04, 0.045), Vector3(ix + 0.005, 0.18, 0.03), kk)
-	var cl := Build.label(board_optik, "B650", Vector3(ix + 0.0087, 0.18, 0.03), 24, Color(0.75, 0.76, 0.8), 0.0003)
-	cl.rotation_degrees.y = 90
+	PcDetails.mainboard(board_optik, ix)
+	board_schrauben = PcDetails.boardschrauben(board_optik, ix)
 
 
 ## Stromstecker am Mainboard (EPS oben links, ATX-24-Pin vorn) und Debug-LEDs.
 func _g_stecker(ix: float) -> void:
 	var schwarz := Color(0.04, 0.04, 0.045)
 	# EPS-12-V-Buchse (8-polig) oben hinten am Mainboard, Kabelstrang zur Netzteilabdeckung
-	Build.box(interior, Vector3(0.006, 0.01, 0.02), Vector3(ix + 0.004, 0.4, 0.17), Color(0.85, 0.85, 0.82))
+	Build.box(interior, Vector3(0.006, 0.01, 0.02), Vector3(ix + 0.004, 0.4, 0.17), Color(0.05, 0.05, 0.055))
 	var eps := Clickable.new()
 	eps.display_name = "EPS-12-V-Stecker (CPU)"
 	eps.position = Vector3(ix + 0.012, 0.4, 0.17)
@@ -1109,6 +1075,7 @@ func _anschluss(id: String, type: String, lbl: String, pos: Vector3, size: Vecto
 	p.short_label = kurz
 	add_child(p)
 	p.build_face(size, color, type == "klinke")
+	MeshBau.verschmelzen(p)
 	ports[id] = p
 	return p
 

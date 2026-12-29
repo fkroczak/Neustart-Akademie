@@ -406,6 +406,15 @@ Drucker (Papierstau, Treiber, Netzwerkdrucker per IP einrichten, Toner/Trommel),
 | Fernwartung | BMC (fiktiv, iDRAC/iLO-artig): Sensoren, Ereignisprotokoll, Remote-Konsole |
 | Firmware | BIOS/BMC/Controller-Firmware in richtiger Reihenfolge |
 
+### Kapitel 8 – Notfalltage
+
+Ein Ausfall legt die Werkstatt lahm: Die Uhr zählt Stillstand und Ausfallkosten (6 Kollegen × 55 €/h), Gold verlangt den Wiederanlauf innerhalb der Wiederanlaufzeit (RTO) aus dem Notfallhandbuch. Ablauf wie im IT-Notfallmanagement: erkennen, eindämmen, wiederherstellen, prüfen, melden.
+
+| Nr. | Notfall | Lernziel |
+|---|---|---|
+| 8.1 | „Alle Dateien auf dem Server heißen .skrypt“ (Ransomware) | Quelle über geöffnete Dateien finden, vom Netz trennen statt ausschalten, Beweise sichern, erst nach der Eindämmung aus dem letzten sauberen Punkt wiederherstellen (nur verschlüsselte Dateien), PC offline neu aufsetzen, Meldepflicht (Art. 33 DSGVO, 72 h), kein Lösegeld |
+| 8.2 | „Server fs01 ist aus – keiner kann arbeiten“ (Serverausfall) | Fernwartung lesen, einmal Kaltstart, Sofortwiederherstellung als VM auf dem Sicherungs-NAS mit Original-Netzwerk, Test vom Arbeitsplatz, Garantiefall, Rückmigration planen |
+
 ---
 
 ## 10. Arbeitssicherheit & ESD

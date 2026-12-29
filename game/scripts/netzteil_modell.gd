@@ -21,6 +21,7 @@ static func neu(alt: bool, kabel := false) -> NetzteilModell:
 	m._baue(alt)
 	if kabel:
 		m._kabelbuendel()
+	MeshBau.verschmelzen(m)
 	return m
 
 

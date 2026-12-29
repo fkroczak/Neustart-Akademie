@@ -60,7 +60,7 @@ func baue(pc_) -> BiosFlashback:
 	t.inspect_text = "USB-BIOS-Flashback: schreibt die UEFI-Firmware vom USB-Stick neu, ganz ohne CPU, RAM und Bild.\nVoraussetzung: PC aus, Netzteil an (Standby-Strom), Datei VALTOR.ROM im Hauptverzeichnis eines FAT32-Sticks im weiß umrandeten Port.\nLED blinkt = schreibt, LED aus = fertig, LED dauerhaft an = Datei ungültig."
 	# Typenschild auf dem Mainboard (durch das Glas lesbar)
 	var ix := -GamingPC.GW / 2 + 0.006
-	var tl := Build.label(pc.interior, "VALTOR B650 PRO", Vector3(ix + 0.0022, 0.43, 0.16), 26, Color(0.85, 0.87, 0.9), 0.00035)
+	var tl := Build.label(pc.interior, "VALTOR B650 PRO", Vector3(ix + 0.0022, 0.4225, 0.13), 26, Color(0.85, 0.87, 0.9), 0.00035)
 	tl.rotation_degrees.y = 90
 	return self
 

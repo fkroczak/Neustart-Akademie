@@ -61,7 +61,7 @@ func baue(p: GamingPC) -> void:
 	_slot_click.display_name = "PCIe-x16-Steckplatz"
 	_slot_click.position = Vector3(-0.035, 0.262 - 1.5 * GamingPC.SLOT, 0.065)
 	add_child(_slot_click)
-	Build.box(_slot_click, Vector3(0.008, 0.006, 0.09), Vector3(ix + 0.039, 0.022, 0), schwarz)
+	Build.box(_slot_click, Vector3(0.001, 0.002, 0.08), Vector3(ix + 0.038, 0.0163, PcDetails.X16_Z - 0.065), schwarz)
 	Build.collider(_slot_click, Vector3(0.1, 0.04, 0.31))
 	_slot_click.prompt_cb = func(_p): return "PCIe-x16-Steckplatz (leer) – [E] Grafikkarte einsetzen und verschrauben"
 	_slot_click.on_interact = func(_p): gpu_einsetzen()

@@ -28,7 +28,7 @@ func baue(p: GamingPC, ix: float) -> void:
 	add_child(c)
 	_stecker = Build.box(c, Vector3(0.008, 0.024, 0.008), Vector3.ZERO, Color(0.08, 0.08, 0.09))
 	# dickes Rundkabel zur Gehäusefront
-	Build.box(_stecker, Vector3(0.006, 0.006, 0.06), Vector3(0.002, 0, -0.033), Color(0.15, 0.3, 0.65))
+	Build.box(_stecker, Vector3(0.006, 0.006, 0.142), Vector3(0.002, 0, -0.074), Color(0.1, 0.2, 0.42))
 	Build.collider(c, Vector3(0.02, 0.035, 0.025))
 	c.prompt_cb = func(_p): return "USB-3.2-Header (U32G1_12) – %s" % ("Stecker sitzt" if sitzt else "[E] Stecker gerade aufstecken (Codierung beachten)")
 	c.on_interact = func(_p): aufstecken()
