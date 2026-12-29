@@ -354,6 +354,7 @@ func peripherie_setzen(id: String) -> void:
 		var m := Node3D.new()
 		dev.add_child(m)
 		var g: Vector3 = PeripherieModell.tastatur(m, id) if art == "tastatur" else PeripherieModell.maus(m, id)
+		Verdichter.modell(m)
 		e["modell"] = m
 		e["form"] = Build.collider(dev, g + Vector3(0, 0.01, 0), Vector3(0, g.y / 2, 0))
 		_huelle(dev, g)
