@@ -179,6 +179,12 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "7.7":
 		_run77.call_deferred()
+	elif Game.auftrag == "7.8":
+		_run78.call_deferred()
+	elif Game.auftrag == "7.9":
+		_run79.call_deferred()
+	elif Game.auftrag == "7.10":
+		_run710.call_deferred()
 	elif Game.auftrag == "9.1":
 		_run91.call_deferred()
 	elif Game.auftrag == "9.2":
@@ -30703,9 +30709,3 @@ func _run710() -> void:
 
 func _check_fortschritt710(medal: String) -> void:
 	check(Auftraege.medaille("7.10") == medal, "Fortschritt gespeichert: 7.10 = %s (%s)" % [medal, Auftraege.medaille("7.10")])
-	elif Game.auftrag == "7.8":
-		_run78.call_deferred()
-	elif Game.auftrag == "7.9":
-		_run79.call_deferred()
-	elif Game.auftrag == "7.10":
-		_run710.call_deferred()
