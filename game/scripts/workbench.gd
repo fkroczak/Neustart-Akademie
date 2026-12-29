@@ -130,7 +130,7 @@ func _fill_drawers() -> void:
 		w.add_item("Schraubendreher", Vector3(0.018, 0.018, 0.2), Vector3(-0.2 + i * 0.035, 0, 0.12), Color(0.85, 0.2, 0.15),
 			"Schraubendreher-Set: PH0, PH1, PH2, TX10, TX15, TX25.\nKreuzschlitz PH2 passt auf die meisten Gehäuse- und Netzteilschrauben.", _nehmen("Schraubendreher"))
 	w.add_item("Kunststoff-Hebelwerkzeug (Spudger)", Vector3(0.012, 0.006, 0.15), Vector3(0.05, 0, 0.12), Color(0.15, 0.15, 0.15),
-		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.")
+		"Zum Lösen von Clips und Steckern ohne Kurzschlussgefahr.", _nehmen("Kunststoff-Hebelwerkzeug (Spudger)"))
 	w.add_item("Netzteiltester", Vector3(0.06, 0.025, 0.1), Vector3(0.0, 0, 0.32), Color(0.85, 0.8, 0.2),
 		"ATX-Netzteiltester: misst +12 V, +5 V, +3,3 V, +5 V Standby und Power Good. Wird statt des Mainboards an den ATX-24-Pin gesteckt.", _nehmen("Netzteiltester"))
 	w.add_item("Multimeter", Vector3(0.08, 0.035, 0.15), Vector3(0.16, 0, 0.32), Color(0.95, 0.75, 0.1),
