@@ -31,10 +31,12 @@ func _ready() -> void:
 	kb.position = Vector3(0.05, H, -0.12)
 	add_child(kb)
 	PeripherieModell.tastatur(kb, "standard")
+	Verdichter.modell(kb)
 	var ms := Node3D.new()
 	ms.position = Vector3(-0.3, H, -0.12)
 	add_child(ms)
 	PeripherieModell.maus(ms, "standard")
+	Verdichter.modell(ms)
 	# Bedienung: Monitor anvisieren
 	terminal = Clickable.new()
 	terminal.display_name = "Werkstatt-PC"
