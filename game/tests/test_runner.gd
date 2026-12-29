@@ -32,6 +32,9 @@ func _ready() -> void:
 	if mode == "praktikum":
 		_praktikum_test.call_deferred()
 		return
+	if mode == "perf":
+		_perf.call_deferred()
+		return
 	if mode == "tages":
 		Tagesauftraege.zuruecksetzen()
 		_tages_test.call_deferred()
@@ -45,6 +48,9 @@ func _ready() -> void:
 		_frei_test.call_deferred()
 		return
 	Auftraege.zuruecksetzen()
+	if mode == "osfuzz":
+		_os_fuzz.call_deferred()
+		return
 	if Game.auftrag == "1.2":
 		_run12.call_deferred()
 	elif Game.auftrag == "1.3":
@@ -173,12 +179,14 @@ func _ready() -> void:
 		_run75.call_deferred()
 	elif Game.auftrag == "7.7":
 		_run77.call_deferred()
-	elif Game.auftrag == "7.8":
-		_run78.call_deferred()
-	elif Game.auftrag == "7.9":
-		_run79.call_deferred()
-	elif Game.auftrag == "7.10":
-		_run710.call_deferred()
+	elif Game.auftrag == "9.1":
+		_run91.call_deferred()
+	elif Game.auftrag == "9.2":
+		_run92.call_deferred()
+	elif Game.auftrag == "9.3":
+		_run93.call_deferred()
+	elif Game.auftrag == "9.4":
+		_run94.call_deferred()
 	elif Game.auftrag == "7.6":
 		_run76.call_deferred()
 	elif Game.auftrag == "8.1":
@@ -690,6 +698,7 @@ func _run() -> void:
 	_check_laden()
 	_check_poster()
 	_check_steckerform()
+	await _check_verdichter()
 	var f: Fall1 = Game.fall
 	var pc: OfficePC = Game.pc
 	var pw: Cable = Game.cables["power"]
@@ -1053,6 +1062,35 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 	bs.tippen("cls")
 	bs.taste(KEY_ENTER, true)
 	check(aus.text == "", "cls leert die Ausgabe")
+	# Grundbefehle, die auf jedem PC gehen (auch ohne eigenen Auftrag)
+	var prompt_vorher: String = cmd.get_meta("fokus").get_parent().get_child(0).text
+	for paar in [["echo %USERNAME% auf %COMPUTERNAME%", "albers auf PC-ALBERS"], ["echo Hallo Welt", "Hallo Welt"],
+			["set user", "USERNAME=albers\nUSERPROFILE=C:\\Users\\albers"], ["path", "PATH=C:\\Windows\\system32;"],
+			["dir", "Verzeichnis von C:\\Users\\albers"], ["cd Documents", ""], ["dir", "Kundenliste.xlsx"], ["cd \\windows\\system32\\drivers\\etc", ""],
+			["type hosts", "# Hosts-Datei von Fenster OS"], ["cd gibtsnicht", "Das System kann den angegebenen Pfad nicht finden."],
+			["systeminfo", "Betriebssystemname:          Fenster OS Pro"], ["tasklist", "explorer.exe"], ["netstat -ano", "0.0.0.0:445"],
+			["route print", "0.0.0.0          0.0.0.0        10.30.0.1"], ["arp -a", "10.30.0.1"], ["getmac", "02-4B-57-1A-3C-5E"],
+			["net user", "Administrator"], ["net start", "Druckwarteschlange"], ["sc query spooler", "STATE              : 4  RUNNING"],
+			["powercfg /a", "Schnellstart"], ["tzutil /g", "W. Europe Standard Time"], ["date /t", "."], ["w32tm /query /status", "Quelle: 10.20.0.1"]]:
+		bs.tippen(paar[0])
+		bs.taste(KEY_ENTER, true)
+		check(paar[1] == "" or paar[1] in aus.text, "cmd: %s (%s)" % [paar[0], aus.text.right(160).replace("\n", " | ")])
+	var prompt_jetzt: String = cmd.get_meta("fokus").get_parent().get_child(0).text
+	if mode == "shot":
+		bs.tippen("cls")
+		bs.taste(KEY_ENTER, true)
+		for c in ["cd Documents", "dir", "echo %USERNAME% auf %COMPUTERNAME%", "tzutil /g"]:
+			bs.tippen(c)
+			bs.taste(KEY_ENTER, true)
+		var ts := Engine.time_scale
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "1_1_os_cmd_grundbefehle")
+		Engine.time_scale = ts
+		bs.tippen("cd \\windows\\system32\\drivers\\etc")
+		bs.taste(KEY_ENTER, true)
+	check(prompt_vorher == "C:\\Users\\albers>" and prompt_jetzt == "C:\\Windows\\System32\\drivers\\etc>", "cd ändert den Prompt (%s)" % prompt_jetzt)
+	bs.tippen("cls")
+	bs.taste(KEY_ENTER, true)
 	bs.tippen("diskmgmt.msc")
 	bs.taste(KEY_ENTER, true)
 	check(fos.oberstes() != null and fos.oberstes().id == "diskmgmt", "diskmgmt.msc aus cmd öffnet die Datenträgerverwaltung")
@@ -1090,6 +1128,63 @@ func _fenster_os_test(bs: Bildschirmmodus, fos: FensterOS) -> void:
 		fos.oberstes().schliessen()
 		await get_tree().process_frame
 	check(fos.offene_fenster().is_empty(), "Alle Fenster geschlossen")
+	# Fensterverwaltung: Taskleiste, nach vorn holen, verschieben, Desktop anzeigen
+	var w1 := fos.starten("devmgmt")
+	var w2 := fos.starten("services")
+	fos._leiste_fenster_aktualisieren()
+	check(fos._leiste_fenster.get_child_count() == 2 and fos.oberstes() == w2, "Taskleiste zeigt zwei offene Fenster")
+	var klick := InputEventMouseButton.new()
+	klick.button_index = MOUSE_BUTTON_LEFT
+	klick.pressed = true
+	w2.verschieben_nach(w1.position + Vector2(300, 200))
+	klick.position = w1.position + Vector2(20, 12)
+	klick.global_position = klick.position
+	w1._input(klick)
+	w2._input(klick)
+	check(fos.oberstes() == w1, "Klick ins hintere Fenster holt es nach vorn")
+	w1.verschieben_nach(Vector2(-2000, 900))
+	check(w1.position.x + w1.size.x >= 80 and w1.position.y <= FensterOS.HOEHE - FensterOS.LEISTE - 32, "Verschobenes Fenster bleibt erreichbar (%s)" % w1.position)
+	var ziehen := InputEventMouseButton.new()
+	ziehen.button_index = MOUSE_BUTTON_LEFT
+	ziehen.pressed = true
+	ziehen.global_position = Vector2(300, 100)
+	w2._titelleiste_eingabe(ziehen)
+	var bewegung := InputEventMouseMotion.new()
+	bewegung.button_mask = MOUSE_BUTTON_MASK_LEFT
+	bewegung.global_position = Vector2(350, 140)
+	var p_vorher := w2.position
+	w2._titelleiste_eingabe(bewegung)
+	check(w2.position == p_vorher + Vector2(50, 40), "Fenster an der Titelleiste verschoben")
+	if mode == "shot":
+		w1.verschieben_nach(Vector2(60, 40))
+		w2.verschieben_nach(Vector2(420, 160))
+		fos._leiste_fenster_aktualisieren()
+		var ts2 := Engine.time_scale
+		Engine.time_scale = 1.0
+		await _os_bild(fos, "1_1_os_taskleiste_fenster")
+		Engine.time_scale = ts2
+	fos.ausfuehren("desktop")
+	check(fos.offene_fenster().is_empty() and not w1.visible, "Desktop anzeigen blendet alle Fenster aus")
+	fos._leiste_fenster_aktualisieren()
+	for kn in fos._leiste_fenster.get_children():
+		if kn.get_meta("fenster") == w1:
+			(kn as Button).pressed.emit()
+	check(w1.visible and fos.oberstes() == w1, "Klick in der Taskleiste holt das Fenster zurück")
+	fos.ausfuehren("desktop")
+	fos.ausfuehren("desktop")
+	check(w1.visible and w2.visible, "Zweites Desktop anzeigen blendet die Fenster wieder ein")
+	fos.ausfuehren("desktop")
+	check(fos.starten("services") == w2 and w2.visible, "Erneut gestartete App erscheint wieder")
+	fos._leiste_fenster_aktualisieren()
+	w1.schliessen()
+	w2.schliessen()
+	await get_tree().process_frame
+	# Lange Meldung (Netzwerkdetails) mit Bildlauf: OK bleibt auf dem Bildschirm
+	var lang := fos.meldung("Test", "Zeile\n".repeat(60))
+	await get_tree().process_frame
+	check(lang.position.y >= 0 and lang.position.y + lang.size.y <= FensterOS.HOEHE - FensterOS.LEISTE, "Lange Meldung passt auf den Bildschirm (%s)" % Rect2(lang.position, lang.size))
+	lang.schliessen()
+	await get_tree().process_frame
 	Game.fall.game_time = zeit_vorher
 
 
@@ -1927,6 +2022,49 @@ func _check_laden() -> void:
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, -4.5), Vector3(x, 1.2, -5.6))
 		var hit := space.intersect_ray(q)
 		check(not hit.is_empty() and hit["position"].z > -5.3, "Glasfront bei x = %.1f hält den Spieler im Laden" % x)
+
+
+## Verdichter: Kulisse und Baugruppen sind zusammengefasst, Kabel sind ein Mesh, Logik bleibt unberührt.
+func _check_verdichter() -> void:
+	var st: Dictionary = Verdichter.statistik
+	check(int(st.get("vorher", 0)) > 2000 and int(st.get("meshes_neu", 0)) * 4 < int(st.get("vorher", 0)),
+		"Verdichter fasst Tausende Einzel-Meshes zu wenigen zusammen (%s)" % st)
+	var main := get_parent()
+	check(main.get_node_or_null("Verdichtet") != null and main.get_node("Verdichtet").get_child_count() > 10, "Kulisse liegt in Zellen unter „Verdichtet“")
+	var pw: Cable = Game.cables["power"]
+	var meshes := pw.get_children().filter(func(c): return c is MeshInstance3D)
+	check(meshes.size() == 1 and (meshes[0] as MeshInstance3D).mesh.get_surface_count() == 1, "Kabel ist ein durchgehender Schlauch (ein Mesh)")
+	# Buchsen: Hervorhebungsrahmen (Variable _hl) bleibt eigenständig und schaltbar
+	var hp: Port = Game.pc.port("hdmi")
+	check(hp._hl != null and hp._hl.get_parent() == hp, "Hervorhebung der Buchse bleibt erhalten")
+	check(hp.get_children().any(func(c): return c is MeshInstance3D and c.name.begins_with("Verdichtet")), "Buchse ist zu einem Mesh zusammengefasst")
+	# Metallteile werden ab Mittel metallisch
+	var vc_metall := false
+	for c in main.get_node("Verdichtet").get_children():
+		var m: Material = (c as MeshInstance3D).mesh.surface_get_material(0)
+		if m.get_meta("metall", false):
+			vc_metall = true
+	check(vc_metall, "Metallfarben bekommen ein eigenes Material")
+	check(Grafik.ist_metall(Steckerform.METALL) and not Grafik.ist_metall(Color(0.88, 0.88, 0.86)), "Metallfarben erkannt, Wandfarbe nicht")
+	# Kabel folgt dem Stecker und kommt zur Ruhe
+	var pl: Plug = pw.plug_a
+	await wait(2.0)
+	check(pw._ruhig, "Ruhendes Kabel wird nicht in jedem Bild neu gebaut")
+	var alt: AABB = (meshes[0] as MeshInstance3D).mesh.get_aabb()
+	var versatz := Transform3D(Basis.IDENTITY, Vector3(0.1, 0, 0))
+	if pl.rest_node:
+		pl._rest_local = versatz * pl._rest_local
+	else:
+		pl.rest_xform = versatz * pl.rest_xform
+	await wait(0.5)
+	for i in 3:
+		await get_tree().process_frame   # langsame Bilder (Software-Rendering): mindestens drei Bilder
+	check(pl.state == "rest" and not (meshes[0] as MeshInstance3D).mesh.get_aabb().is_equal_approx(alt), "Kabel baut sich neu, wenn ein Ende bewegt wird (%s)" % pl.state)
+	if pl.rest_node:
+		pl._rest_local = versatz.affine_inverse() * pl._rest_local
+	else:
+		pl.rest_xform = versatz.affine_inverse() * pl.rest_xform
+	await wait(0.3)
 
 
 ## Werkstatt-Poster: hängen an den Wänden und erklären in der Nahansicht den Fachbegriff.
@@ -3637,6 +3775,102 @@ func _shot18_kabel() -> void:
 	Engine.time_scale = 4.0
 
 
+## Leistungsmessung (nur mit Grafik, z. B. xvfb-run): Draw-Calls, Objekte, Knoten und Bildzeit je Ansicht
+## und Detailstufe. Start: xvfb-run -a godot --path game --rendering-driver opengl3 -- --test=perf
+func _perf() -> void:
+	Engine.time_scale = 1.0
+	Game.speed = 1.0
+	Game.hud.show_help(false)
+	await wait(0.5)
+	var meshes := 0
+	var knoten := 0
+	var prozess := 0
+	var proz_je := {}
+	var stapel: Array[Node] = [get_tree().root]
+	while not stapel.is_empty():
+		var n: Node = stapel.pop_back()
+		knoten += 1
+		if n is MeshInstance3D and n.is_visible_in_tree():
+			meshes += 1
+		if n.is_processing() or n.is_physics_processing():
+			prozess += 1
+			var pk: String = n.get_script().get_global_name() if n.get_script() else n.get_class()
+			proz_je[pk] = proz_je.get(pk, 0) + 1
+		stapel.append_array(n.get_children())
+	print("PERF knoten=%d meshes=%d mit_process=%d verdichter=%s" % [knoten, meshes, prozess, Verdichter.statistik])
+	print("PERF process je Klasse: ", proz_je)
+	# Sichtbare Meshes je nächstem Vorfahren mit Skript (wer erzeugt die meisten Objekte?)
+	var je := {}
+	var dreiecke := {}
+	stapel = [get_tree().root]
+	while not stapel.is_empty():
+		var n: Node = stapel.pop_back()
+		stapel.append_array(n.get_children())
+		if not (n is MeshInstance3D and n.is_visible_in_tree()):
+			continue
+		var a: Node = n.get_parent()
+		while a and a.get_script() == null:
+			a = a.get_parent()
+		var k: String = a.get_script().get_global_name() if a else "?"
+		if k == "":
+			k = a.name
+		if a is Clickable:
+			var b: Node = a.get_parent()
+			while b and b.get_script() == null:
+				b = b.get_parent()
+			k = "Clickable in %s (%s)" % [b.get_script().get_global_name() if b else "?", a.display_name.left(20)]
+		je[k] = je.get(k, 0) + 1
+		var mm: Mesh = (n as MeshInstance3D).mesh
+		if mm:
+			var tri := 0
+			for si in mm.get_surface_count():
+				var ar := mm.surface_get_arrays(si)
+				tri += (ar[Mesh.ARRAY_INDEX].size() if ar[Mesh.ARRAY_INDEX] != null else ar[Mesh.ARRAY_VERTEX].size()) / 3
+			dreiecke[k] = dreiecke.get(k, 0) + tri
+	var ks := je.keys()
+	ks.sort_custom(func(x, y): return je[x] > je[y])
+	for k in ks.slice(0, 25):
+		print("PERF   %-24s %5d  Dreiecke %7d" % [k, je[k], dreiecke.get(k, 0)])
+	if DisplayServer.get_name() == "headless":
+		_finish()
+		return
+	var views := [
+		["tresen", Vector3(0, 0, -1.6), Vector3(0, 1.3, -3.2)],
+		["werkstatt", Vector3(0.3, 0, -0.4), Vector3(0, 1.0, 3.5)],
+		["werkbank", Vector3(0.1, 0, 2.45), Vector3(0.1, 1.05, 3.65)],
+		["laden", Vector3(0, 0, 0.5), Vector3(0, 1.4, -8.0)],
+		["server", Vector3(-3.55, 0, 0.9), Vector3(-4.8, 1.0, 0.9)],
+	]
+	var stufen := [0, 1, 2]
+	if OS.get_environment("PERF_STUFEN") != "":
+		stufen = Array(OS.get_environment("PERF_STUFEN").split(",")).map(func(x): return int(x))
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	for st in stufen:
+		Einstellungen.detailstufe = st
+		Grafik.aktiv.anwenden()
+		for v in views:
+			aim(v[1], v[2])
+			await wait(0.4)
+			var t0 := Time.get_ticks_usec()
+			var frames := 0
+			var dc := 0
+			var obj := 0
+			var prim := 0
+			while frames < 30:
+				await RenderingServer.frame_post_draw
+				frames += 1
+				dc = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+				obj = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+				prim = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+			var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
+			print("PERF stufe=%d %-10s drawcalls=%6d objekte=%6d prim=%8d ms/frame=%6.1f render_cpu=%.2f ms" % [st, v[0], dc, obj, prim, ms,
+				RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)])
+			if OS.get_environment("SHOT_DIR") != "":
+				get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join("perf_%d_%s.png" % [st, v[0]]))
+	_finish()
+
+
 func _finish() -> void:
 	print("FERTIG: %d Fehler" % fails.size())
 	get_tree().quit(1 if fails.size() > 0 else 0)
@@ -4689,7 +4923,12 @@ func _grafik_test() -> void:
 	var boden: StandardMaterial3D = Tex.mat("tiles", 0.6)
 	var vorher := Einstellungen.detailstufe
 	var bilder := OS.get_environment("SHOT_DIR") != "" and DisplayServer.get_name() != "headless"
-	for st in [0, 1, 2]:
+	var stufen := [0, 1, 2]
+	if OS.get_environment("PERF_STUFEN") != "":
+		stufen = Array(OS.get_environment("PERF_STUFEN").split(",")).map(func(x): return int(x))
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	for st in stufen:
 		Einstellungen.detailstufe = st
 		Einstellungen.anwenden()
 		await get_tree().process_frame
@@ -19866,6 +20105,618 @@ func _check_fortschritt451(medal: String) -> void:
 	check(Auftraege.medaille("4.51") == medal, "Fortschritt gespeichert: 4.51 = %s (%s)" % [medal, Auftraege.medaille("4.51")])
 
 
+# ---------------------------------------------------------------- Kapitel 9 „Notebook-Reparatur“
+
+## Notebook annehmen, an Werkbank 2 tragen, Netzteil in den Kabelkanal.
+func _nb_werkbank(f: FallNotebook) -> void:
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	f.accept_device()
+	f.carry_pc()
+	check(f.carrying, "Notebook aufgenommen")
+	f.place_pc(wb)
+	await _abgestellt(nb, wb.pc_spot())
+	check(f.pc_on_bench and f.bench == wb, "Notebook steht auf Werkbank 2")
+	check(wb.duct.sockets[0].try_insert(nb.netzteil.plug_b), "Steckernetzteil in den Kabelkanal")
+
+
+func _nb_drehen(f: FallNotebook) -> void:
+	f.pc_legen()
+	var t := 0.0
+	while f.nb.rotating and t < 5.0:
+		await wait(0.05)
+		t += 0.05
+	await wait(0.05)
+
+
+## Stromlos machen (Netzteil am Notebook ab), umdrehen, Bodenabdeckung ab.
+func _nb_oeffnen(f: FallNotebook, matte: bool) -> void:
+	var nb: Notebook = f.nb
+	if nb.c14.plug != null:
+		nb.c14.plug.pull_out(null)
+	check(not nb.adapter_strom(), "Netzteil am Notebook abgezogen")
+	nb.deckel_sofort(false)
+	await _nb_drehen(f)
+	check(nb.liegt, "Notebook umgedreht (Unterseite oben)")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Kunststoff-Hebelwerkzeug (Spudger)")
+	if matte:
+		f.werkzeug_nehmen("Magnetmatte")
+	nb.boden_hebeln("spudger")
+	check(nb.boden == "zu", "Abdeckung hält, solange Schrauben drin sind")
+	for i in Notebook.BODEN.size():
+		nb.boden_schraube(i, "ph0")
+	check(nb.boden_schrauben_drin() == 0 and (nb.lose["3"] == 0 if matte else (nb.lose["3"] == 2 and nb.lose["5"] == 8)), "Zehn Bodenschrauben gelöst (%s)" % ("Magnetmatte" if matte else "lose: %s" % nb.lose))
+	nb.boden_hebeln("spudger")
+	check(nb.boden == "ab" and nb._innen.visible, "Bodenabdeckung abgehebelt, Innenleben sichtbar")
+
+
+## Abdeckung aufsetzen und die Bodenschrauben eindrehen (richtig = passende Länge je Loch).
+func _nb_schliessen(f: FallNotebook, richtig := true) -> void:
+	var nb: Notebook = f.nb
+	nb.boden_aufsetzen()
+	for i in Notebook.BODEN.size():
+		if nb.boden_matte[i] != "":
+			nb.boden_schraube(i, "ph0")
+		else:
+			var soll: String = Notebook.BODEN[i][2]
+			var l := soll if richtig else ("3" if soll == "5" and nb.lose["3"] > 0 else "5")
+			nb.boden_schraube(i, "s" + l)
+	check(nb.boden == "zu" and nb.boden_schrauben_drin() == 10, "Abdeckung zu, zehn Schrauben drin")
+	await _nb_drehen(f)
+	check(not nb.liegt, "Notebook wieder richtig herum")
+
+
+func _shot_nb(name: String) -> void:
+	if mode != "shot":
+		return
+	Game.hud.show_help(false)
+	var fa := f_nb().feinarbeit()
+	await wait(0.6)
+	await _shot(name)
+	if fa:
+		fa.schliessen()
+	await wait(0.2)
+
+
+func f_nb() -> Notebook:
+	return (Game.fall as FallNotebook).nb
+
+
+func _shot_nb_welt(name: String, hoehe := 0.35, abstand := 0.55) -> void:
+	if mode != "shot":
+		return
+	var nb := f_nb()
+	var zum: Vector3 = (nb.global_basis * Vector3(0, 0, -1)).normalized()
+	var cam := Camera3D.new()
+	get_tree().root.add_child(cam)
+	var ziel: Vector3 = nb.global_position + Vector3(0, 0.09, 0)
+	cam.look_at_from_position(ziel + zum * abstand + Vector3.UP * hoehe, ziel, Vector3.UP)
+	cam.fov = 45
+	cam.current = true
+	Game.hud.root.visible = false
+	await wait(0.4)
+	await _shot(name)
+	Game.hud.root.visible = true
+	cam.queue_free()
+	await get_tree().process_frame
+
+
+func _check_fortschritt9(id: String, medal: String) -> void:
+	check(Auftraege.medaille(id) == medal, "Fortschritt gespeichert: %s = %s (%s)" % [id, medal, Auftraege.medaille(id)])
+
+
+func _nb_uefi(nb: Notebook) -> void:
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.POST, 10.0), "Notebook startet (POST)")
+	nb.tastatur_benutzen(false)
+	check(nb.uefi and nb.screen_state() == "bios", "F2: UEFI-Setup offen")
+	await wait(0.5)
+	check(nb.display.shown.begins_with("bios"), "Display zeigt das UEFI-Setup")
+
+
+func _run91() -> void:
+	await wait(0.3)
+	var f: Fall91 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	check(f is Fall91 and nb.akku_zustand == "geblaeht" and nb.c14.plug != null and nb.c14.plug.cable == nb.netzteil, "Auftrag 9.1: Notebook mit geblähtem Akku und USB-C-Netzteil")
+	check(Game.monitors.has(nb.display) and Game.pc == nb, "Notebook ist Kundengerät, Panel zählt als Bildschirm")
+	for q in Fall91.FRAGEN_91:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	if gm:
+		check("Touchpad steht vorn" in nb._ansicht() and f.gesehen, "Nahansicht: Boden gewölbt, Touchpad steht hoch")
+	check(nb.adapter_strom() and "orange" in nb._led_text(), "Netzteil steckt, Lade-LED blinkt orange")
+	await _shot_nb_welt("9_1_01_notebook")
+	await _nb_uefi(nb)
+	check(f.info_alt and "ERSETZEN" in nb.bios_text() and "(18 %)" in nb.bios_text(), "UEFI: 9,7 von 54 Wh (18 %), ERSETZEN")
+	await _shot_nb_welt("9_1_02_uefi", 0.25, 0.42)
+	if mode == "keine":
+		f.ask_question("kalibrieren")
+		f.save_doc({"fa": true, "kalib": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Kalibriert statt getauscht: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.1", "keine")
+		_finish()
+		return
+	nb.tastatur_benutzen(true)
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Esc: Notebook startet bis zum Desktop")
+	await wait(0.5)
+	check(nb.display.shows_desktop(), "Eingebautes Display zeigt den Desktop")
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	await _nb_oeffnen(f, mode != "bronze")
+	await _shot_nb("9_1_03_unterseite")
+	check(nb.unter_strom(), "Akku steckt noch: Board nicht stromlos")
+	nb.akku_benutzen("hand")
+	check(nb.akku_ort == "drin", "Akku lässt sich mit Stecker und Schrauben nicht herausnehmen")
+	nb.akkustecker("hand")
+	check(not nb.akku_steckt and not nb.unter_strom(), "Akkustecker getrennt: stromlos")
+	for i in 4:
+		nb.akku_schraube(i, "ph0")
+	if mode == "bronze":
+		nb.akku_benutzen("ph0")
+		check(f.malus.any(func(m): return "geblähten Akku" in m[1]), "Falle: mit Metall am geblähten Akku – Abzug")
+	nb.akku_benutzen("hand")
+	check(nb.akku_ort == "raus" and f.werkzeug.has("Altakku (gebläht)"), "Geblähter Akku ausgebaut")
+	f.karton_dialog()
+	check("Ersatzakku" in Game.hud.dialog_text.text or Game.hud.dialog_buttons.get_child_count() >= 2, "Karton bietet den Ersatzakku an")
+	f.teil_nehmen("Ersatzakku 54 Wh")
+	check(nb.fein_werkzeuge().any(func(w): return w["id"] == "akku_neu"), "Ersatzakku steht in der Werkzeugleiste")
+	nb.akku_benutzen("akku_neu")
+	for i in 4:
+		nb.akku_schraube(i, "ph0")
+	nb.akkustecker("hand")
+	check(f._behoben() and nb.akku_schrauben_drin() == 4, "Ersatzakku eingesetzt, verschraubt, angeschlossen")
+	await _shot_nb("9_1_04_neuer_akku")
+	if mode == "bronze":
+		await _nb_schliessen(f)
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze" and f.malus.any(func(m): return "Lithium-Akku" in m[1]), "Ohne Test, Altakku liegen gelassen: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.1", "bronze")
+		_finish()
+		return
+	await _nb_schliessen(f)
+	check(f.zusammengebaut(), "Notebook vollständig zusammengebaut")
+	f.akku_entsorgen()
+	check(f.entsorgt and not f.werkzeug.has("Altakku (gebläht)"), "Altakku mit abgeklebten Polen im Sammelbehälter")
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	check("weiß" in nb._led_text(), "Lade-LED leuchtet weiß")
+	await _nb_uefi(nb)
+	check(f.info_neu and "Gut" in nb.bios_text(), "UEFI: neuer Akku, Zustand Gut")
+	nb.tastatur_benutzen(true)
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Start bis zum Desktop")
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "befund": gm, "sicher": true, "inst": true, "entsorg": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.1: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.1", r["medal"])
+	if mode == "shot":
+		await _shot("9_1_05_ergebnis")
+	_finish()
+
+
+func _run92() -> void:
+	await wait(0.3)
+	var f: Fall92 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall92 and nb.kb_fpc == "halb" and not nb.tastatur_intern(), "Auftrag 9.2: Tastatur-Flachband steckt halb")
+	for q in Fall92.FRAGEN_92:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.POST, 10.0), "POST")
+	nb.tastatur_benutzen(false)
+	check(not nb.uefi, "F2 auf der eingebauten Tastatur: keine Reaktion")
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	nb.tastatur_benutzen(false)
+	check(f.intern_tot, "Testtext: eingebaute Tastatur tot")
+	check(nb.port("usb3_1").try_insert(wb.cables["kbd"].plug_a), "USB-Tastatur der Werkbank am Notebook")
+	nb.tastatur_benutzen(true)
+	check(f.extern_ok and nb.has_keyboard(), "Gegenprobe: USB-Tastatur geht")
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Flachband: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.2", "keine")
+		_finish()
+		return
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	wb.cables["kbd"].plug_a.pull_out(null)
+	await _nb_oeffnen(f, true)
+	nb.akkustecker("hand")
+	check(not nb.unter_strom(), "Akku getrennt")
+	f.werkzeug_nehmen("Lupe")
+	f.werkzeug_nehmen("Pinzette")
+	if gm:
+		nb.zif_benutzen("lupe")
+		check(f.zif_befund, "Lupe: Flachband schief und halb in der ZIF-Buchse")
+		nb.ram_pruefen("lupe")
+		check(nb.ram_geprueft, "RAM-Sitz geprüft")
+	await _shot_nb("9_2_01_zif")
+	if mode == "bronze":
+		nb.band_benutzen("pinzette")
+		check(nb.kb_fpc == "gerissen" and Schadenskasse.summe() == 79, "Falle: bei geschlossener Verriegelung gezogen – Band eingerissen")
+		f.karton_dialog()
+		f.teil_nehmen("Ersatztastatur Pendel 14 (DE)")
+		nb.band_benutzen("kb_neu")
+		check(nb.kb_neu and nb.kb_fpc == "ab", "Ersatztastatur eingebaut")
+	nb.zif_benutzen("spudger")
+	check(not nb.zif_zu, "ZIF-Verriegelung aufgeklappt")
+	nb.band_benutzen("pinzette")
+	nb.zif_benutzen("spudger")
+	check(nb.tastatur_intern() and not nb.unter_strom_gearbeitet, "Flachband gerade eingeschoben, Verriegelung zu")
+	await _shot_nb("9_2_02_zif_ok")
+	nb.akkustecker("hand")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "neu": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Offen übergeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.2", "bronze")
+		_finish()
+		return
+	await _nb_schliessen(f)
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	nb.tastatur_benutzen(false)
+	check(f.test_ok, "Test: alle Tasten der eingebauten Tastatur")
+	await _shot_nb_welt("9_2_03_desktop", 0.25, 0.42)
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "test0": gm, "befund": gm, "inst": true, "ram": gm, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.2: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.2", r["medal"])
+	if mode == "shot":
+		await _shot("9_2_04_ergebnis")
+	_finish()
+
+
+func _run93() -> void:
+	await wait(0.3)
+	var f: Fall93 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	var wb: Workbench = Game.benches[1]
+	check(f is Fall93 and nb.panel_art == "bruch" and nb.display.bruch, "Auftrag 9.3: Panel gebrochen")
+	for q in Fall93.FRAGEN_93:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was", "ersatz"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	wb.duct.sockets[1].try_insert(wb.cables["mpower"].plug_a)
+	check(nb.port("hdmi").try_insert(wb.cables["hdmi"].plug_a) and wb.monitor.port_by_type("hdmi").try_insert(wb.cables["hdmi"].plug_b), "HDMI vom Notebook an den Monitor der Werkbank")
+	nb.deckel_sofort(true)
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	await wait(0.5)
+	check(f.extern_ok and wb.monitor.shows_desktop(), "Gegenprobe: externer Monitor zeigt den Desktop fehlerfrei")
+	check(nb.display.shows_desktop() and nb.display._bruch_knoten != null and nb.display._bruch_knoten.visible, "Eingebautes Display: Bild mit Sprung und Fleck")
+	if gm:
+		nb.display._inspect()
+		check(f.gesehen, "Nahansicht des Displays")
+	await _shot_nb_welt("9_3_01_bruch", 0.22, 0.45)
+	if mode == "keine":
+		f.ask_question("treiber")
+		f.save_doc({"fa": true, "treiber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Treiber statt Panel: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.3", "keine")
+		_finish()
+		return
+	nb.request_restart()
+	check(await wait_state(OfficePC.S.POST, 40.0), "Neustart: POST")
+	nb.c14.plug.pull_out(null)
+	nb.tastatur_benutzen(false)
+	check(nb.uefi, "UEFI offen (läuft auf Akku)")
+	nb.tastatur_benutzen(false)
+	check(nb.akku_service and nb.state == OfficePC.S.OFF and not nb.unter_strom(), "Servicemodus: Akku vorübergehend getrennt, stromlos")
+	f.werkzeug_nehmen("Schraubendreher")
+	f.werkzeug_nehmen("Kunststoff-Hebelwerkzeug (Spudger)")
+	f.werkzeug_nehmen("Lupe")
+	nb.blende_benutzen("ph0")
+	check(nb.blende == "dran", "Nicht mit dem Schraubendreher an die Blende")
+	nb.blende_benutzen("spudger")
+	check(nb.blende == "ab", "Blende abgehebelt")
+	for i in 4:
+		nb.panel_schraube(i, "ph0")
+	nb.panel_benutzen("hand")
+	check(nb.panel_lage == "gekippt" and nb._panel_liegend.visible, "Panel nach vorn auf die Tastatur gekippt")
+	if gm:
+		nb._panel_aufkleber()
+		check(f.aufkleber, "Aufkleber gelesen: KW140FHD-30")
+	await _shot_nb("9_3_02_gekippt")
+	nb.edp_benutzen("hand")
+	nb.panel_benutzen("hand")
+	check(nb.panel_lage == "raus" and not nb.unter_strom_gearbeitet, "Altes Panel heraus, stromlos gearbeitet")
+	if mode == "bronze":
+		f.teil_nehmen("Panel KW140FHD-40H")
+		nb.panel_benutzen("panel40")
+		nb.edp_benutzen("hand")
+		check(not nb.edp_steckt and f.malus.any(func(m): return "40-polig" in m[1]), "Falle: 40-poliges Panel passt nicht")
+		nb.panel_benutzen("hand")
+		check(nb.panel_lage == "raus", "Falsches Panel zurückgelegt")
+	f.karton_dialog()
+	f.teil_nehmen("Panel KW140FHD-30")
+	nb.panel_benutzen("panel30")
+	nb.edp_benutzen("hand")
+	nb.panel_benutzen("hand")
+	check(f._behoben() and not nb.display.bruch, "Neues Panel eingesetzt und angeschlossen")
+	if mode == "bronze":
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Ohne Schrauben und Test: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.3", "bronze")
+		_finish()
+		return
+	for i in 4:
+		nb.panel_schraube(i, "ph0")
+	nb.panel_benutzen("hand")
+	check(nb.blende == "dran" and f.zusammengebaut(), "Verschraubt, Blende eingeclipst")
+	check(nb.c14.try_insert(nb.netzteil.plug_a), "Netzteil wieder am Notebook")
+	await wait(0.2)
+	check(not nb.akku_service, "Netzteil schaltet den Akku wieder zu")
+	nb.press_power()
+	check(await wait_state(OfficePC.S.RUNNING, 60.0), "Desktop")
+	await wait(0.5)
+	check(f.test_ok, "Neues Panel zeigt den Desktop")
+	await _shot_nb_welt("9_3_03_neu", 0.22, 0.45)
+	nb.request_shutdown()
+	check(await wait_state(OfficePC.S.OFF), "Heruntergefahren")
+	wb.cables["hdmi"].plug_a.pull_out(null)
+	nb.deckel_sofort(false)
+	f.save_doc({"fa": true, "extern": gm, "befund": gm, "sicher": true, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.3: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.3", r["medal"])
+	if mode == "shot":
+		await _shot("9_3_04_ergebnis")
+	_finish()
+
+
+func _run94() -> void:
+	await wait(0.3)
+	var f: Fall94 = Game.fall
+	var gm: bool = mode == "gold" or mode == "shot"
+	var nb: Notebook = f.nb
+	check(f is Fall94 and nb.scharnier_lose() and nb.lose_schraube_innen, "Auftrag 9.4: linkes Scharnier locker, eine Schraube lose im Gehäuse")
+	for q in Fall94.FRAGEN_94:
+		if (gm and not q.get("falle", false)) or q["id"] in ["was"]:
+			f.ask_question(q["id"])
+	await _nb_werkbank(f)
+	f.pc_alt(null)
+	await wait(0.8)
+	check(nb.deckel_offen and nb.deckel_winkel > 130.0 and f.wackeln_gesehen and nb._spalt.visible, "Deckel kippt nach hinten, wackelt, Spalt links hinten")
+	if gm:
+		nb._ansicht()
+		check(f.spalt, "Nahansicht: Spalt am Scharnier")
+	await _shot_nb_welt("9_4_01_deckel")
+	if mode == "keine":
+		f.ask_question("kleber")
+		f.save_doc({"fa": true, "kleber": true})
+		var r0 := f.handover()
+		check(r0["medal"] == "keine" and r0["false_claims"].size() == 1, "Geklebt statt geschraubt: keine Medaille (%s)" % r0["medal"])
+		_check_fortschritt9("9.4", "keine")
+		_finish()
+		return
+	await _nb_oeffnen(f, true)
+	check(f.befund, "Befund: zwei Schrauben locker, eine fehlt")
+	nb.lose_schraube_aufnehmen()
+	check(nb.schrauben_25 == 1 and not nb.lose_schraube_innen, "Lose Schraube aus dem Gehäuse aufgenommen")
+	await _shot_nb("9_4_02_scharnier")
+	if mode == "bronze":
+		f.teil_nehmen("Schraube M2,5 × 8")
+		nb.scharnier_schraube(2, "s25_8")
+		check(Schadenskasse.summe() == 69, "Falle: zu lange Schraube drückt eine Beule ins Topcase")
+		nb.scharnier_schraube(0, "ph0")
+		nb.scharnier_schraube(1, "ph0")
+		check(not nb.scharnier_lose(), "Scharnier fest")
+		f.save_doc({"fa": true, "inst": true})
+		var rb := f.handover()
+		check(rb["medal"] == "bronze", "Offen übergeben: Bronze (%s)" % rb["medal"])
+		_check_fortschritt9("9.4", "bronze")
+		_finish()
+		return
+	if gm:
+		f.karton_dialog()
+		f.teil_nehmen("Schraubensicherung mittelfest")
+		for i in 2:
+			nb.scharnier_schraube(i, "ph0", true)
+		check(nb.schrauben_25 == 3 and nb.scharnier[0] == "fehlt", "Lockere Schrauben herausgedreht")
+		for i in 3:
+			nb.scharnier_schraube(i, "sicherung")
+			nb.scharnier_schraube(i, "s25")
+		check(f._gesichert() and not nb.scharnier_lose() and nb.schrauben_25 == 0, "Schraubensicherung aufgetragen, alle drei festgezogen")
+	else:
+		nb.scharnier_schraube(0, "ph0")
+		nb.scharnier_schraube(1, "ph0")
+		nb.scharnier_schraube(2, "s25")
+		check(not nb.scharnier_lose(), "Scharnierschrauben festgezogen")
+	await _shot_nb("9_4_03_fest")
+	await _nb_schliessen(f)
+	f.pc_alt(null)
+	await wait(0.8)
+	check(f.test_ok and nb.deckel_winkel < 115.0 and not nb._spalt.visible, "Scharniertest: Deckel hält, kein Spalt")
+	await _shot_nb_welt("9_4_04_test")
+	f.pc_alt(null)
+	await wait(0.6)
+	f.save_doc({"fa": true, "befund": gm, "sicher": gm, "inst": true, "test1": true, "kunde": gm})
+	if gm:
+		f.inform()
+		Game.hud.close_dialog()
+	var r := f.handover()
+	print("Ergebnis 9.4: ", r["medal"], "  Zeit ", Fall1.mmss(r["time"]), "  Punkte ", r["points"])
+	check(r["medal"] == ("gold" if gm else "silber"), "Medaille %s (%s, %s)" % ["gold" if gm else "silber", r["medal"], r["criteria"].filter(func(c): return not c[0])])
+	_check_fortschritt9("9.4", r["medal"])
+	if mode == "shot":
+		await _shot("9_4_05_ergebnis")
+	_finish()
+
+
+# ---------------------------------------------------------------- Fenster OS: Rundgang durch alle Apps
+
+const FUZZ_CMD := ["help", "ver", "hostname", "whoami", "dir", "ipconfig", "ipconfig /all", "ping 10.20.0.1", "ping fs01", "tracert fs01",
+	"nslookup fs01", "netstat -ano", "tasklist", "systeminfo", "chkdsk", "sfc /scannow", "echo %PATH%", "set", "path", "cd", "cd ..",
+	"net use", "net user", "net localgroup", "net start", "sc query", "powercfg /a", "route print", "arp -a", "getmac", "date /t", "time /t",
+	"tzutil /g", "w32tm /query /status", "cls", "exit"]
+
+func _os_fuzz() -> void:
+	await wait(0.5)
+	var bs: Bildschirmmodus = Game.hud.bildschirm
+	var fos: FensterOS = bs.os
+	fos.verbinden(Game.pc)
+	var apps: Array = fos.app_fabriken.keys()
+	apps.sort()
+	for app in apps:
+		if not fos.ist_gebaut(app):
+			continue
+		if app == "run":
+			continue
+		printerr("FUZZ %s app %s" % [Game.auftrag, app])
+		var f: FensterOSFenster = fos.starten(app)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if f == null:
+			check(false, "%s: App %s öffnet nicht" % [Game.auftrag, app])
+			continue
+		_fuzz_rahmen(f, app)
+		if OS.get_environment("SHOT_DIR") != "" and DisplayServer.get_name() != "headless":
+			await _os_bild(fos, "os_%s_%s" % [Game.auftrag, app])
+		if app == "cmd":
+			for c in FUZZ_CMD:
+				printerr("FUZZ %s cmd %s" % [Game.auftrag, c])
+				fos.tippen(c)
+				fos.druecken(KEY_ENTER)
+				await get_tree().process_frame
+				if is_instance_valid(f) and f.has_meta("ausgabe"):
+					var aus: String = f.get_meta("ausgabe").text
+					printerr("CMDOUT ", c, " => ", aus.right(400).replace("\n", " | "))
+				if not is_instance_valid(f) or f.is_queued_for_deletion():
+					f = fos.starten("cmd")
+			_fuzz_schliessen(fos)
+			continue
+		await _fuzz_fenster(fos, f, app, 0)
+		_fuzz_schliessen(fos)
+		await get_tree().process_frame
+	_finish()
+
+
+## Lage nur mit echter Schrift prüfen: Headless rechnet mit einer Ersatzschrift und anderen Höhen.
+func _fuzz_rahmen(f: FensterOSFenster, app: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var r := Rect2(f.position, f.size)
+	var bild := Rect2(0, 0, FensterOS.BREITE, FensterOS.HOEHE - FensterOS.LEISTE)
+	var passt := bild.encloses(r)
+	if passt:
+		return
+	check(passt, "%s: Fenster %s passt auf den Bildschirm (%s)" % [Game.auftrag, app, r])
+	for l in f.find_children("*", "Label", true, false):
+		printerr("  TEXT: ", l.text.left(300))
+	for c in f.inhalt.get_children():
+		printerr("  KIND: ", c.get_class(), " ", c.size, " ", c.get("text") if c.get("text") != null else "")
+
+
+func _fuzz_schliessen(fos: FensterOS) -> void:
+	for i in 40:
+		var o = fos.oberstes()
+		if o == null:
+			break
+		o.schliessen()
+	for f in fos._fenster_ebene.get_children():
+		f.queue_free()
+
+
+func _fuzz_fenster(fos: FensterOS, f: FensterOSFenster, app: String, tiefe: int) -> void:
+	var steuer: Array = f.find_children("*", "", true, false).filter(func(c): return c is BaseButton or c is Tree or c is LineEdit or c is ItemList or c is TabBar or c is TabContainer)
+	var n := 0
+	for c in steuer:
+		n += 1
+		if n > 60:
+			break
+		if not is_instance_valid(c) or not c.is_visible_in_tree():
+			continue
+		if c is Button and c.text == "×":
+			continue
+		var name_: String = c.text if c is Button else c.get_class()
+		printerr("FUZZ %s %s/%d %s" % [Game.auftrag, app, tiefe, name_])
+		var vorher: Array = fos._fenster_ebene.get_children()
+		if c is OptionButton:
+			for i in c.item_count:
+				c.select(i)
+				c.item_selected.emit(i)
+				await get_tree().process_frame
+		elif c is BaseButton:
+			if c.disabled:
+				continue
+			if c.toggle_mode:
+				c.button_pressed = not c.button_pressed
+			c.pressed.emit()
+		elif c is Tree:
+			var it: TreeItem = c.get_root()
+			var k := 0
+			while it != null and k < 12:
+				if is_instance_valid(c) and it.is_selectable(0):
+					it.select(0)
+					await get_tree().process_frame
+				k += 1
+				it = it.get_next_in_tree()
+				if not is_instance_valid(c):
+					break
+		elif c is LineEdit:
+			if c.editable:
+				c.text = "test"
+				c.text_changed.emit("test")
+				c.text_submitted.emit("test")
+		elif c is ItemList:
+			for i in mini(c.item_count, 8):
+				c.select(i)
+				c.item_selected.emit(i)
+		elif c is TabContainer:
+			for i in c.get_tab_count():
+				c.current_tab = i
+				await get_tree().process_frame
+		await get_tree().process_frame
+		# neue Fenster: eine Ebene tiefer prüfen, dann schließen
+		for neu in fos._fenster_ebene.get_children():
+			if neu in vorher or not neu is FensterOSFenster or neu.is_queued_for_deletion():
+				continue
+			_fuzz_rahmen(neu, app + ">" + neu.id)
+			if tiefe < 1:
+				await _fuzz_fenster(fos, neu, app + ">" + neu.id, tiefe + 1)
+			if is_instance_valid(neu):
+				neu.queue_free()
+		await get_tree().process_frame
+		if not is_instance_valid(f) or f.is_queued_for_deletion():
+			break
+
+
 # ---------------------------------------------------------------- Auftrag 3.32 „Altes Kalkulationsprogramm will .NET 3.5“
 
 func _run332() -> void:
@@ -29852,3 +30703,9 @@ func _run710() -> void:
 
 func _check_fortschritt710(medal: String) -> void:
 	check(Auftraege.medaille("7.10") == medal, "Fortschritt gespeichert: 7.10 = %s (%s)" % [medal, Auftraege.medaille("7.10")])
+	elif Game.auftrag == "7.8":
+		_run78.call_deferred()
+	elif Game.auftrag == "7.9":
+		_run79.call_deferred()
+	elif Game.auftrag == "7.10":
+		_run710.call_deferred()
