@@ -14,11 +14,16 @@ var jacks: Dictionary = {}   ## Patchpanel-Nummer -> Netzwerkdose
 ## Port Security (5.7): Switch-Port -> {aktiv, sticky (gelernte MAC, "" = lernt die nächste), errdisabled, verstoesse, gespeichert}.
 ## Wie bei verwalteten Switches: höchstens eine MAC je Port, Verstoß = Port wird abgeschaltet (err-disabled).
 var port_security: Dictionary = {}
+## Switch-Ports, die per Konsole administrativ abgeschaltet sind (shutdown, Notfall 8.1): Nummer -> true
+var abgeschaltet: Dictionary = {}
 ## Geschwindigkeit/Duplex je Switch-Port (5.10): n -> "auto" (Standard), "100-voll" (fest), "1000-voll" (fest, kein Link: 1000BASE-T braucht Autonegotiation)
 var port_modus: Dictionary = {}
 ## Fremder DHCP-Server (5.9): Ein Heimrouter mit LAN-Port im Werkstatt-VLAN verteilt 192.168.178.x. DHCP-Snooping
 ## lässt DHCP-Antworten nur vom vertrauenswürdigen Uplink (Port 24) durch. `fremd_lease`: der PC hält eine fremde Lease.
 var dhcp_snooping := false
+## Trunk statt Access (5.21): Switch-Port -> natives VLAN (0 = keins). Ein Trunk-Port erwartet getaggte Rahmen; ein
+## Endgerät sendet ungetaggt und landet im nativen VLAN – ohne natives VLAN in keinem Netz (Link, aber keine IP).
+var port_trunk: Dictionary = {}
 var fremd_lease := false
 var _t := 0.0
 
@@ -207,6 +212,10 @@ func port_status(pc, nic: Port) -> Dictionary:
 	if gesperrt(n):
 		return {"link": false, "vlan": 0, "text": "kein Link (Switch-Port %d abgeschaltet)" % n}
 	var v := ServerRack.vlan_of(n)
+	if port_trunk.has(n):
+		v = [int(port_trunk[n])]
+		if int(v[0]) == 0:
+			return {"link": true, "vlan": 0, "text": "Link · Switch-Port %d ist Trunk (nur getaggte VLANs) · keine IP" % n}
 	var net_ok := uplink_ok()
 	var m := mbit(nic)
 	if m == 0:
@@ -239,6 +248,8 @@ func status_short(pc) -> String:
 
 ## Ist der Switch-Port wegen eines Port-Security-Verstoßes abgeschaltet?
 func gesperrt(n: int) -> bool:
+	if abgeschaltet.has(n):
+		return true
 	return port_security.has(n) and port_security[n]["aktiv"] and port_security[n]["errdisabled"]
 
 

@@ -189,6 +189,64 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall331.new()
 		"3.32":
 			return Fall332.new()
+		"3.33":
+			return Fall333.new()
+		"3.34":
+			return Fall334.new()
+		"3.35":
+			return Fall335.new()
+		"3.36":
+			return Fall336.new()
+		"3.37":
+			return Fall337.new()
+		"3.38":
+			return Fall338.new()
+		"3.39":
+			return Fall339.new()
+		"3.40":
+			return Fall340.new()
+		"3.41":
+			return Fall341.new()
+		"3.42":
+			return Fall342.new()
+		"3.43":
+			return Fall343.new()
+		"3.44":
+			return Fall344.new()
+		"3.45":
+			return Fall345.new()
+		"3.46":
+			return Fall346.new()
+		"3.47":
+			return Fall347.new()
+		"3.48":
+			return Fall348.new()
+		"3.49":
+			return Fall349.new()
+		"3.50":
+			return Fall350.new()
+		"3.51":
+			return Fall351.new()
+		"3.52":
+			return Fall352.new()
+		"3.53":
+			return Fall353.new()
+		"3.54":
+			return Fall354.new()
+		"3.55":
+			return Fall355.new()
+		"3.56":
+			return Fall356.new()
+		"3.57":
+			return Fall357.new()
+		"3.58":
+			return Fall358.new()
+		"3.59":
+			return Fall359.new()
+		"3.60":
+			return Fall360.new()
+		"3.61":
+			return Fall361.new()
 		"4.1":
 			return Fall41.new()
 		"4.2":
@@ -271,6 +329,68 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall519.new()
 		"5.20":
 			return Fall520.new()
+		"5.21":
+			return Fall521.new()
+		"5.22":
+			return Fall522.new()
+		"5.23":
+			return Fall523.new()
+		"5.24":
+			return Fall524.new()
+		"5.25":
+			return Fall525.new()
+		"5.26":
+			return Fall526.new()
+		"5.27":
+			return Fall527.new()
+		"5.28":
+			return Fall528.new()
+		"5.29":
+			return Fall529.new()
+		"5.30":
+			return Fall530.new()
+		"5.31":
+			return Fall531.new()
+		"5.32":
+			return Fall532.new()
+		"5.33":
+			return Fall533.new()
+		"5.34":
+			return Fall534.new()
+		"5.35":
+			return Fall535.new()
+		"5.36":
+			return Fall536.new()
+		"5.37":
+			return Fall537.new()
+		"5.38":
+			return Fall538.new()
+		"5.39":
+			return Fall539.new()
+		"5.40":
+			return Fall540.new()
+		"5.41":
+			return Fall541.new()
+		"5.42":
+			return Fall542.new()
+		"5.43":
+			return Fall543.new()
+		"5.44":
+			return Fall544.new()
+		"5.45":
+			return Fall545.new()
+		"5.46":
+			return Fall546.new()
+		"5.47":
+			return Fall547.new()
+		"5.48":
+			return Fall548.new()
+		"5.49":
+			return Fall549.new()
+		"5.50":
+			return Fall550.new()
+		"5.51":
+			return Fall551.new()
 		"5.4":
 			return Fall54.new()
 		"6.1":
@@ -345,6 +465,72 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall450.new()
 		"4.51":
 			return Fall451.new()
+		"4.52":
+			return Fall452.new()
+		"4.53":
+			return Fall453.new()
+		"4.54":
+			return Fall454.new()
+		"4.55":
+			return Fall455.new()
+		"4.56":
+			return Fall456.new()
+		"4.57":
+			return Fall457.new()
+		"4.58":
+			return Fall458.new()
+		"4.59":
+			return Fall459.new()
+		"4.60":
+			return Fall460.new()
+		"4.61":
+			return Fall461.new()
+		"4.62":
+			return Fall462.new()
+		"4.63":
+			return Fall463.new()
+		"4.64":
+			return Fall464.new()
+		"4.65":
+			return Fall465.new()
+		"4.66":
+			return Fall466.new()
+		"4.67":
+			return Fall467.new()
+		"4.68":
+			return Fall468.new()
+		"4.69":
+			return Fall469.new()
+		"4.70":
+			return Fall470.new()
+		"4.71":
+			return Fall471.new()
+		"4.72":
+			return Fall472.new()
+		"4.73":
+			return Fall473.new()
+		"4.74":
+			return Fall474.new()
+		"4.75":
+			return Fall475.new()
+		"4.76":
+			return Fall476.new()
+		"4.77":
+			return Fall477.new()
+		"4.78":
+			return Fall478.new()
+		"4.79":
+			return Fall479.new()
+		"4.80":
+			return Fall480.new()
+		"4.81":
+			return Fall481.new()
+		"4.82":
+			return Fall482.new()
+		"4.83":
+			return Fall483.new()
+		"4.84":
+			return Fall484.new()
 		"6.9":
 			return Fall69.new()
 		"6.10":
@@ -359,6 +545,60 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall614.new()
 		"6.15":
 			return Fall615.new()
+		"6.16":
+			return Fall616.new()
+		"6.17":
+			return Fall617.new()
+		"6.18":
+			return Fall618.new()
+		"6.19":
+			return Fall619.new()
+		"6.20":
+			return Fall620.new()
+		"6.21":
+			return Fall621.new()
+		"6.22":
+			return Fall622.new()
+		"6.23":
+			return Fall623.new()
+		"6.24":
+			return Fall624.new()
+		"6.25":
+			return Fall625.new()
+		"6.26":
+			return Fall626.new()
+		"6.27":
+			return Fall627.new()
+		"6.28":
+			return Fall628.new()
+		"6.29":
+			return Fall629.new()
+		"6.30":
+			return Fall630.new()
+		"6.31":
+			return Fall631.new()
+		"6.32":
+			return Fall632.new()
+		"6.33":
+			return Fall633.new()
+		"6.34":
+			return Fall634.new()
+		"6.35":
+			return Fall635.new()
+		"6.36":
+			return Fall636.new()
+		"6.37":
+			return Fall637.new()
+		"6.38":
+			return Fall638.new()
+		"6.39":
+			return Fall639.new()
+		"6.40":
+			return Fall640.new()
+		"6.41":
+			return Fall641.new()
+		"6.42":
+			return Fall642.new()
 		"7.1":
 			return Fall71.new()
 		"7.2":
@@ -373,6 +613,10 @@ static func _neuer_fall(id: String) -> Fall1:
 			return Fall77.new()
 		"7.6":
 			return Fall76.new()
+		"8.1":
+			return Fall81.new()
+		"8.2":
+			return Fall82.new()
 		"tag":
 			return FallTages.new()
 	return Fall1.new()
