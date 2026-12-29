@@ -85,6 +85,8 @@ const US_ZEICHEN := {"z": "y", "y": "z", "Z": "Y", "Y": "Z", "ö": ";", "Ö": ":
 	"ß": "-", "?": "_", "-": "/", "_": "?", "#": "\\", "'": "|", "+": "]", "*": "}", "/": "&", "(": "*", ")": "(", "=": ")",
 	"\"": "@", "§": "#", "&": "^", "<": "\\", ">": "|"}
 var _leiste_mitte: HBoxContainer
+var _leiste_fenster: HBoxContainer  ## Schaltflächen der offenen Fenster
+var _leiste_stand := ""             ## zuletzt gezeigte Fensterliste (neu aufbauen nur bei Änderung)
 var _netz_symbol: FensterSymbol
 var _meta := false
 var _meta_genutzt := false
@@ -189,6 +191,12 @@ func _taskleiste() -> void:
 		mitte.add_child(b)
 	mitte.position = Vector2(BREITE / 2 - 150, 4)
 	mitte.size = Vector2(300, 40)
+	# Offene Fenster als Schaltflächen rechts neben den angehefteten Apps (wie unter Windows 11)
+	_leiste_fenster = HBoxContainer.new()
+	_leiste_fenster.add_theme_constant_override("separation", 4)
+	_leiste_fenster.position = Vector2(BREITE / 2 + 110, 4)
+	_leiste_fenster.size = Vector2(BREITE / 2 - 360, 40)
+	leiste.add_child(_leiste_fenster)
 	# Infobereich rechts: Netzwerk, Lautsprecher, Uhr
 	var rechts := HBoxContainer.new()
 	rechts.add_theme_constant_override("separation", 10)
@@ -513,6 +521,7 @@ func starten(app: String) -> FensterOSFenster:
 	for f in _fenster_ebene.get_children():
 		if f is FensterOSFenster and f.id == app and not f.is_queued_for_deletion():
 			_fenster_ebene.move_child(f, -1)
+			f.visible = true   # nach „Desktop anzeigen“ wieder einblenden
 			return f
 	if not ist_gebaut(app):
 		return null
@@ -521,7 +530,7 @@ func starten(app: String) -> FensterOSFenster:
 	_fenster_ebene.add_child(f)
 	f.reset_size()
 	if f.position == Vector2.ZERO:
-		f.position = ((Vector2(BREITE, HOEHE - LEISTE) - f.size) / 2).round()
+		f.position = ((Vector2(BREITE, HOEHE - LEISTE) - f.size) / 2).round().max(Vector2.ZERO)
 	if f.has_meta("fokus"):
 		var feld: LineEdit = f.get_meta("fokus")
 		feld.grab_focus()
@@ -546,9 +555,11 @@ func ausfuehren(eingabe: String, als_dialog: bool = true) -> String:
 			starten("run")
 			return ""
 		"desktop":
+			# Win+D wie unter Windows: blendet alle Fenster aus, ein zweites Mal wieder ein
 			menues_schliessen()
+			var zeigen := offene_fenster().is_empty()
 			for f in _fenster_ebene.get_children():
-				f.visible = false
+				f.visible = zeigen
 			return ""
 		"suchen":
 			start_umschalten(true, true)
@@ -683,7 +694,15 @@ func meldung(titel: String, t: String, symbol: String = "info") -> FensterOSFens
 	l.custom_minimum_size.x = 360
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", TEXT)
-	h.add_child(l)
+	if t.count("\n") > 26 or t.length() > 1600:
+		# Lange Ausgaben (z. B. Netzwerkverbindungsdetails) mit Bildlauf, damit OK auf dem Bildschirm bleibt
+		var rollen := ScrollContainer.new()
+		rollen.custom_minimum_size = Vector2(380, 440)
+		rollen.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		rollen.add_child(l)
+		h.add_child(rollen)
+	else:
+		h.add_child(l)
 	var knoepfe := HBoxContainer.new()
 	knoepfe.alignment = BoxContainer.ALIGNMENT_END
 	f.inhalt.add_child(knoepfe)
@@ -693,7 +712,7 @@ func meldung(titel: String, t: String, symbol: String = "info") -> FensterOSFens
 	f.id = "meldung"
 	_fenster_ebene.add_child(f)
 	f.reset_size()
-	f.position = ((Vector2(BREITE, HOEHE - LEISTE) - f.size) / 2).round()
+	f.position = ((Vector2(BREITE, HOEHE - LEISTE) - f.size) / 2).round().max(Vector2.ZERO)
 	return f
 
 
@@ -1037,6 +1056,53 @@ func _aktualisieren() -> void:
 			b.visible = ist_gebaut("hwmon")
 
 
+## Taskleiste: je offenes Fenster eine Schaltfläche mit Symbol; Strich darunter, breiter beim aktiven Fenster.
+## Klick holt das Fenster nach vorn bzw. blendet das aktive aus (wie Minimieren), ausgeblendete kommen zurück.
+func _leiste_fenster_aktualisieren() -> void:
+	if _leiste_fenster == null:
+		return
+	var liste: Array = []
+	for f in _fenster_ebene.get_children():
+		if f is FensterOSFenster and not f.is_queued_for_deletion():
+			liste.append(f)
+	var oben = oberstes()
+	var stand := ""
+	for f in liste:
+		stand += "%d:%s:%s:%s;" % [f.get_instance_id(), f.visible, f == oben, f.titel_label.text]
+	if stand == _leiste_stand:
+		return
+	_leiste_stand = stand
+	for k in _leiste_fenster.get_children():
+		_leiste_fenster.remove_child(k)
+		k.queue_free()
+	for f in liste.slice(maxi(0, liste.size() - 6)):
+		var b := _leisten_knopf(f.symbol_art, f.titel_label.text)
+		b.set_meta("fenster", f)
+		var aktiv: bool = f == oben
+		var strich := ColorRect.new()
+		strich.color = AKZENT if aktiv else GRAU
+		strich.size = Vector2(16 if aktiv else 6, 3)
+		strich.position = Vector2(20 - strich.size.x / 2, 36)
+		strich.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(strich)
+		if aktiv:
+			b.add_theme_stylebox_override("normal", FensterOSFenster.stil(Color(1, 1, 1, 0.6), 4))
+		b.pressed.connect(func(): fenster_umschalten(f))
+		_leiste_fenster.add_child(b)
+
+
+## Schaltfläche eines Fensters in der Taskleiste.
+func fenster_umschalten(f: FensterOSFenster) -> void:
+	if not is_instance_valid(f) or f.is_queued_for_deletion():
+		return
+	menues_schliessen()
+	if f.visible and f == oberstes():
+		f.visible = false
+		return
+	f.visible = true
+	_fenster_ebene.move_child(f, -1)
+
+
 ## Uhr im Infobereich: Mit CMOS-Batterie (Gaming-PC) zeigt sie die Systemuhr des PCs,
 ## nach einem CMOS-Reset also das Werksdatum – wie unter Windows ohne Zeitsynchronisierung.
 func uhr_text() -> String:
@@ -1105,6 +1171,7 @@ func _process(delta: float) -> void:
 	for f in _fenster_ebene.get_children():
 		if f.has_meta("aktualisieren"):
 			f.get_meta("aktualisieren").call()
+	_leiste_fenster_aktualisieren()
 	if not _geplant.is_empty():
 		_geplant[1] -= delta * Game.speed
 		if _geplant[1] <= 0.0:
